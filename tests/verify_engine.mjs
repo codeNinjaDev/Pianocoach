@@ -475,4 +475,75 @@ test('Pairs MIDI recorder takes and sequences into falling waterfall note blocks
   assert.equal(timedBlocks[0].endMs, 750);
 });
 
+import {
+  chooseArrangementStyle,
+  arrangeSongForPiano,
+  analyzeMidiTake,
+} from '../src/coach.js';
+
+console.log('\n8. Expressive Two-Hand Song Arranger & Positive Live Coach');
+test('Arranges songs into expressive two-hand piano performances with LH bass, RH chords, and CC 64 re-pedaling', () => {
+  const vienna = SONG_LIBRARY.find(s => /vienna/i.test(s.title));
+  const lesson = buildLessonFromSong({ ...parseChordSheet(vienna.sheet, vienna.title), bpm: vienna.bpm });
+  assert.equal(chooseArrangementStyle(lesson), 'ballad');
+
+  const arr = arrangeSongForPiano(lesson, { style: 'auto', speed: 1.0, barCount: 6 });
+  assert.ok(arr.events.length > 40, 'Expected rich two-hand note & pedal events');
+  assert.ok(arr.noteBlocks.some(b => b.midi < 55), 'Expected left-hand bass accompaniment');
+  assert.ok(arr.noteBlocks.some(b => b.midi >= 60), 'Expected right-hand voice-led chords');
+  assert.ok(arr.events.some(e => e.type === 'cc' && e.controller === 64 && e.value >= 70), 'Expected sustain pedal press');
+  assert.ok(arr.events.some(e => e.type === 'cc' && e.controller === 64 && e.value === 0), 'Expected clean sustain re-pedal lift');
+  assert.equal(arr.barTimings.length, 6);
+
+  const arp = arrangeSongForPiano(lesson, { style: 'arpeggio', speed: 0.75, barCount: 4 });
+  assert.equal(arp.style, 'arpeggio');
+  assert.ok(arp.noteBlocks.length >= 24);
+});
+
+test('Positive Live Coach gives 1 Win + 1 cause-linked Voice-Leading Focus, ghost bars, pedal blur detection & Kid Mode', () => {
+  // Simulated take: C4-E4-G4 (t=0) -> big jump to G4-B4-D5 (t=820, slight hesitation!) -> A4-C5-E5 (t=1500) -> F4-A4-C5 (t=2300)
+  const take = {
+    noteCount: 12,
+    durationMs: 2800,
+    events: [
+      { t: 0, type: 'cc', controller: 64, value: 110 },
+      { t: 0, type: 'noteOn', midi: 60, vel: 90 },
+      { t: 8, type: 'noteOn', midi: 64, vel: 88 },
+      { t: 12, type: 'noteOn', midi: 67, vel: 96 },
+      { t: 700, type: 'noteOff', midi: 60 },
+      { t: 700, type: 'noteOff', midi: 64 },
+      { t: 700, type: 'noteOff', midi: 67 },
+      // Big 7-semitone hand jump + pedal never lifted!
+      { t: 820, type: 'noteOn', midi: 67, vel: 90 },
+      { t: 825, type: 'noteOn', midi: 71, vel: 88 },
+      { t: 830, type: 'noteOn', midi: 74, vel: 96 },
+      { t: 1420, type: 'noteOff', midi: 67 },
+      { t: 1420, type: 'noteOff', midi: 71 },
+      { t: 1420, type: 'noteOff', midi: 74 },
+      // Am
+      { t: 1500, type: 'noteOn', midi: 69, vel: 90 },
+      { t: 1505, type: 'noteOn', midi: 72, vel: 88 },
+      { t: 1510, type: 'noteOn', midi: 76, vel: 96 },
+      { t: 2150, type: 'noteOff', midi: 69 },
+      { t: 2150, type: 'noteOff', midi: 72 },
+      { t: 2150, type: 'noteOff', midi: 76 },
+      // Final chord with slight natural ritardando (exempted!)
+      { t: 2300, type: 'noteOn', midi: 65, vel: 85 },
+      { t: 2305, type: 'noteOn', midi: 69, vel: 85 },
+      { t: 2310, type: 'noteOn', midi: 72, vel: 92 },
+    ],
+  };
+
+  const review = analyzeMidiTake(take, { kidMode: false, targetBpm: 88 });
+  assert.equal(review.ready, true);
+  assert.ok(review.win.length > 15, 'Coach must always lead with a specific positive Win');
+  assert.equal(review.primaryFocus.type, 'voicing', 'Should prioritize the big C -> G hand jump');
+  assert.ok(review.primaryFocus.yoursNotes && review.primaryFocus.smoothNotes, 'Should provide Ear-First compare voicings');
+  assert.ok(review.waterfallMarkers.some(m => m.ghostNotes && m.ghostNotes.length >= 3), 'Should emit ghost inversion bars for Waterfall Replay');
+  assert.ok(review.secondaryTips.some(t => t.type === 'pedal'), 'Should detect un-lifted pedal blur in secondary details');
+
+  const kidReview = analyzeMidiTake(take, { kidMode: true, targetBpm: 88 });
+  assert.ok(kidReview.primaryFocus.title.includes('Superglue'), 'Kid Mode should use playful Handel mission wording');
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);

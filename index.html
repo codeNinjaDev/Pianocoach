@@ -173,6 +173,7 @@
       }
     }
     #pianoDock.is-waterfall-full #waterfallSizeBtn,
+    #pianoDock.is-waterfall-full #coachReviewCard,
     #pianoDock.is-waterfall-full #pianoStatusBar {
       display: none !important;
     }
@@ -563,20 +564,31 @@
           <div id="songInsightsList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
         </div>
 
-        <!-- Stage 3: Tricky Drills -->
+        <!-- Stage 3: Tricky Drills (Practice Spots & Interleaving) -->
         <div id="song-stage-drills" class="hidden space-y-2.5">
-          <div id="drillActivePrompt" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="drillActivePrompt" class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"></div>
+            <button id="shuffleDrillsBtn" type="button" class="px-2.5 py-2 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-medium cursor-pointer">Shuffle Spot</button>
+          </div>
           <div id="songDrillsList" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
         </div>
 
-        <!-- Stage 4: Play Through -->
+        <!-- Stage 4: Play Through & Full Two-Hand Song Playback -->
         <div id="song-stage-play" class="hidden space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span class="text-[var(--muted-foreground)]">Wait Mode: play the highlighted chord (any inversion works) to advance.</span>
+            <span class="text-[var(--muted-foreground)]">Tap any bar to jump there, play along in Wait Mode, or listen to a full two-hand arrangement.</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button id="songHintBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Show Keys: On</button>
-              <button id="songMetronomeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Metronome: Off</button>
-              <button id="songPreviewBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">▶ Preview Chords</button>
+              <button id="songMetronomeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Click: Off</button>
+              <select id="songStyleSelect" aria-label="Piano Arrangement Style" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs">
+                <option value="auto">Style: Auto</option>
+                <option value="ballad">Ballad Pulse</option>
+                <option value="arpeggio">Arpeggio</option>
+                <option value="pop">Pop Groove</option>
+                <option value="jazz">Jazz Comp</option>
+              </select>
+              <button id="songSpeedBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-mono cursor-pointer">100%</button>
+              <button id="songPreviewBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Play Song</button>
             </div>
           </div>
           <div id="songPlayBars" class="flex flex-wrap items-start gap-1.5"></div>
@@ -735,6 +747,7 @@
           <button id="recBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">● Rec</button>
           <div id="recActions" class="hidden inline-flex flex-wrap items-center gap-1">
             <button id="recPlayBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">▶ Play</button>
+            <button id="recCoachBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">Coach</button>
             <button id="recCopyBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Copy MIDI</button>
             <button id="recDownloadBtn" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-mono cursor-pointer">.mid</button>
             <button id="recClearBtn" type="button" aria-label="Clear MIDI Recording" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
@@ -760,18 +773,60 @@
         </div>
       </div>
 
+      <!-- Positive Human-Teacher Coach Review Card (Appears cleanly after recording stops) -->
+      <div id="coachReviewCard" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-[var(--success)]">✨ Coach Note</span>
+            <span id="coachMetaPill" class="font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--muted-foreground)]"></span>
+            <span id="coachDeltaPill" class="hidden font-semibold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--success)] text-[var(--success)]"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="coachWatchBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Waterfall Replay</button>
+            <button id="coachDetailsBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Details</button>
+            <button id="coachAiBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--primary)] font-medium cursor-pointer">Ask AI</button>
+            <button id="coachCloseBtn" type="button" aria-label="Close Coach Note" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--success)] space-y-0.5">
+            <div class="font-bold text-[var(--success)]">What Sounded Great</div>
+            <div id="coachWinText" class="text-[var(--foreground)] leading-relaxed"></div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1.5">
+            <div id="coachFocusTitle" class="font-bold text-[var(--foreground)]"></div>
+            <div id="coachFocusDetail" class="text-[var(--muted-foreground)] leading-relaxed"></div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <button id="coachHearYoursBtn" type="button" class="hidden px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">▶ Hear Yours</button>
+              <button id="coachHearSmoothBtn" type="button" class="hidden px-2 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Hear Smoother ✨</button>
+              <button id="coachSpotSlowBtn" type="button" class="hidden px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">▶ Practice Spot (75%)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="coachSectionRow" class="hidden flex flex-wrap items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)] font-medium">Jump to spot:</span>
+          <div id="coachSectionChips" class="flex flex-wrap items-center gap-1"></div>
+        </div>
+
+        <div id="coachSecondaryBox" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1 text-[var(--muted-foreground)]"></div>
+        <div id="coachAiOutput" class="hidden p-2.5 rounded-lg bg-[var(--card)] border border-[var(--primary)] text-[var(--foreground)] leading-relaxed whitespace-pre-line"></div>
+      </div>
+
       <!-- Optional Piano Waterfall + Piano Keys (Flush alignment) -->
       <div id="pianoStage" class="w-full rounded-lg overflow-hidden border border-[var(--card-border)]">
         <div id="waterfallWrap" class="hidden bg-[#11141a] border-b border-white/10">
           <div class="flex items-center justify-between gap-2 px-2.5 py-1 bg-[#0b0d12] border-b border-white/10 text-xs flex-shrink-0">
-            <div class="flex items-center gap-2">
-              <span id="waterfallModeBadge" class="font-mono font-semibold text-[#2dd4bf]">Live ↑</span>
-              <span class="hidden sm:inline-flex items-center gap-2 text-zinc-400">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="waterfallModeBadge" class="font-mono font-semibold text-[#2dd4bf] shrink-0">Live ↑</span>
+              <span class="hidden sm:inline-flex items-center gap-2 text-zinc-400 shrink-0">
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#38bdf8]"></span>LH</span>
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#2dd4bf]"></span>RH</span>
               </span>
+              <span id="waterfallCaption" class="hidden truncate text-amber-300 font-medium"></span>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 shrink-0">
               <button id="waterfallSizeBtn" type="button" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-200 font-medium cursor-pointer">Tall</button>
               <button id="waterfallFullBtn" type="button" class="px-2 py-0.5 rounded border border-[#14b8a6]/60 bg-[#14b8a6]/15 text-[#2dd4bf] font-semibold cursor-pointer">⛶ Full</button>
               <button id="waterfallCloseBtn" type="button" aria-label="Close Waterfall" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-300 cursor-pointer">✕</button>
@@ -4337,9 +4392,12 @@ class SoundEngine {
     this.panicMidiOut();
   }
 
-  playChord(notes, strum = 0.028, dur = 1.35, velocity = 0.82) {
+  playChord(notes, strum = 0.028, dur = 1.35, velocity = 0.82, emitHook = true) {
     const sorted = [...notes].sort((a, b) => a - b);
     sorted.forEach((n, i) => this.playNote(n, velocity, i * strum, dur));
+    if (emitHook && this.onPlayChord) {
+      this.onPlayChord(sorted, dur, velocity);
+    }
   }
 
   cancelSequences() {
@@ -4359,7 +4417,7 @@ class SoundEngine {
     }
     chordArrays.forEach((notes, idx) => {
       const tid = setTimeout(() => {
-        this.playChord(notes, 0.025, Math.max(0.8, stepMs / 1000));
+        this.playChord(notes, 0.025, Math.max(0.8, stepMs / 1000), 0.82, false);
         if (onStep) onStep(notes, idx);
       }, leadIn + idx * stepMs);
       this._seqTimers.push(tid);
@@ -4407,24 +4465,32 @@ class SoundEngine {
     osc.stop(now + 0.06);
   }
 
-  toggleMetronome(bpm = 90, onBeat = null) {
-    if (this.metronomeTimer) {
-      clearInterval(this.metronomeTimer);
-      this.metronomeTimer = null;
-      return false;
-    }
+  startMetronome(bpm = 90, onBeat = null, mode = 'all') {
+    this.stopMetronome();
     this.ensureContext();
     this.metronomeBeat = 0;
     const interval = Math.max(250, Math.round(60000 / Math.max(40, Math.min(200, bpm))));
     const tick = () => {
       const beat = this.metronomeBeat % 4;
-      this.playClick(beat === 0);
+      const shouldClick =
+        mode === 'all' ||
+        (mode === 'backbeat' && (beat === 1 || beat === 3)) ||
+        (mode === 'bar1' && beat === 0);
+      if (shouldClick) this.playClick(beat === 0 || (mode === 'backbeat' && beat === 1));
       if (onBeat) onBeat(beat);
       this.metronomeBeat++;
     };
     tick();
     this.metronomeTimer = setInterval(tick, interval);
     return true;
+  }
+
+  toggleMetronome(bpm = 90, onBeat = null, mode = 'all') {
+    if (this.metronomeTimer) {
+      this.stopMetronome();
+      return false;
+    }
+    return this.startMetronome(bpm, onBeat, mode);
   }
 
   stopMetronome() {
@@ -4858,14 +4924,17 @@ class PianoWaterfall {
     this.blackDefs = opts.blackDefs || WF_DEFAULT_BLACKS;
     this.baseMidi = opts.baseMidi || 48;
     this.onModeChange = opts.onModeChange || null;
+    this.onActiveMarker = opts.onActiveMarker || null;
 
     this.visible = false;
     this.pxPerSec = 118;
     this.liveActive = new Map();  // midi -> { midi, startTime, endTime, vel }
     this.risingBars = [];         // released live bars drifting upward
     this.fallingNotes = [];       // [{ midi, startMs, endMs, vel }]
+    this.coachMarkers = [];       // [{ tMs, endMs, kind, badge, caption, ghostNotes }]
     this.fallingStartPerf = 0;
     this.fallingMaxEndMs = 0;
+    this._lastActiveMarkerIdx = -1;
 
     this.hintCommon = new Set();
     this.hintMove = new Set();
@@ -4957,13 +5026,15 @@ class PianoWaterfall {
     this.liveActive.clear();
   }
 
-  scheduleFallingNotes(noteBlocks, leadInMs = 0, now = performance.now()) {
+  scheduleFallingNotes(noteBlocks, leadInMs = 0, now = performance.now(), coachMarkers = []) {
     this.fallingNotes = (noteBlocks || []).map(b => ({
       midi: b.midi,
       startMs: Math.max(0, b.startMs || 0),
       endMs: Math.max((b.startMs || 0) + 90, b.endMs || ((b.startMs || 0) + 320)),
       vel: b.vel !== undefined ? b.vel : 100,
     }));
+    this.coachMarkers = Array.isArray(coachMarkers) ? coachMarkers : [];
+    this._lastActiveMarkerIdx = -1;
     this.fallingStartPerf = now + Math.max(0, leadInMs);
     this.fallingMaxEndMs = this.fallingNotes.reduce((m, n) => Math.max(m, n.endMs), 0);
     this._emitMode(this.fallingNotes.length ? 'falling' : 'live');
@@ -4971,8 +5042,11 @@ class PianoWaterfall {
 
   clearFalling() {
     this.fallingNotes = [];
+    this.coachMarkers = [];
     this.fallingStartPerf = 0;
     this.fallingMaxEndMs = 0;
+    this._lastActiveMarkerIdx = -1;
+    if (this.onActiveMarker) this.onActiveMarker(null);
     this._emitMode('live');
   }
 
@@ -5137,13 +5211,85 @@ class PianoWaterfall {
       ctx.restore();
     };
 
-    // 4. Falling Notes (MIDI Recorder playback, Handel demos, Song previews)
+    // 4. Falling Notes & Coach Replay Markers (MIDI Recorder, Song Arranger, Handel demos)
     if (this.fallingNotes.length > 0) {
       const elapsedMs = now - this.fallingStartPerf;
       if (elapsedMs > this.fallingMaxEndMs + 500) {
         this.clearFalling();
       } else {
         this._emitMode('falling');
+
+        // 4a. Coach Replay section lines & dashed ghost bars for suggested smoother inversions
+        if (this.coachMarkers.length > 0) {
+          let activeIdx = -1;
+          this.coachMarkers.forEach((mk, idx) => {
+            if (elapsedMs >= mk.tMs - 140 && elapsedMs <= mk.endMs + 220) activeIdx = idx;
+            const yLine = h - (mk.tMs - elapsedMs) * pxPerMs;
+            if (yLine < -20 || yLine > h + 20) return;
+
+            const strokeCol = mk.kind === 'voicing' ? '#fbbf24'
+              : (mk.kind === 'rhythm' ? '#f59e0b'
+              : (mk.kind === 'pedal' ? '#c084fc' : '#22c55e'));
+
+            ctx.save();
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = strokeCol;
+            ctx.globalAlpha = mk.kind === 'good' ? 0.22 : 0.55;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, yLine);
+            ctx.lineTo(w, yLine);
+            ctx.stroke();
+
+            // Draw dashed ghost bars showing the smoother inversion right alongside played notes
+            if (mk.ghostNotes && mk.ghostNotes.length) {
+              const yGhostTop = h - (mk.tMs + 420 - elapsedMs) * pxPerMs;
+              const barH = Math.max(10, yLine - yGhostTop);
+              ctx.setLineDash([4, 3]);
+              ctx.lineWidth = 1.6;
+              for (const gm of mk.ghostNotes) {
+                const gg = getKeyLaneGeometry(gm, this.baseMidi, w, this.whiteOffsets, this.blackDefs);
+                if (!gg.inRange) continue;
+                ctx.globalAlpha = 0.22;
+                ctx.fillStyle = '#22c55e';
+                drawRoundedRect(ctx, gg.x, Math.max(-4, yGhostTop), gg.w, barH, gg.w >= 12 ? 4 : 2);
+                ctx.fill();
+                ctx.globalAlpha = 0.85;
+                ctx.strokeStyle = '#4ade80';
+                ctx.stroke();
+              }
+            }
+
+            // Floating right-aligned callout pill
+            if (mk.badge && yLine >= 12 && yLine <= h - 8) {
+              ctx.setLineDash([]);
+              ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+              const tw = ctx.measureText(mk.badge).width + 12;
+              const bx = Math.max(6, w - tw - 8);
+              const by = yLine - 18;
+              ctx.globalAlpha = 0.9;
+              drawRoundedRect(ctx, bx, by, tw, 16, 4);
+              ctx.fillStyle = 'rgba(11, 13, 18, 0.88)';
+              ctx.fill();
+              ctx.strokeStyle = strokeCol;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              ctx.fillStyle = '#f8fafc';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(mk.badge, bx + tw / 2, by + 8.5);
+            }
+            ctx.restore();
+          });
+
+          if (activeIdx !== this._lastActiveMarkerIdx) {
+            this._lastActiveMarkerIdx = activeIdx;
+            if (this.onActiveMarker) {
+              this.onActiveMarker(activeIdx >= 0 ? this.coachMarkers[activeIdx] : null);
+            }
+          }
+        }
+
         // Draw white-key bars first, then black-key bars on top so overlap stays crisp
         for (let pass = 0; pass < 2; pass++) {
           for (const n of this.fallingNotes) {
@@ -5219,10 +5365,638 @@ class PianoWaterfall {
 }
 
 
+// ----- coach.js -----
+// ============================================================================
+// KeySense Musical Piano Arranger & Positive Human-Teacher Take Analyzer
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// 1. EXPRESSIVE TWO-HAND PIANO ARRANGER (Plays Songs Musically On Its Own)
+// ----------------------------------------------------------------------------
+
+function chooseArrangementStyle(song) {
+  if (!song) return 'ballad';
+  const title = (song.title || '').toLowerCase();
+  const bpm = song.bpm || 90;
+  const bars = song.bars || [];
+  const hasJazz7 = bars.filter(b => /maj7|m7|7|dim|ø/.test(b.q || '')).length >= Math.max(3, bars.length * 0.45);
+
+  if (/autumn leaves|fly me|blue bossa|jazz|all of me|georgia/.test(title) || hasJazz7) return 'jazz';
+  if (/hallelujah|clocks|someone like you|mad world|fix you|fur elise|moonlight/.test(title)) return 'arpeggio';
+  if (bpm >= 106 || /billie jean|stand by me|don't stop|sweet child|africa|take on me/.test(title)) return 'pop';
+  return 'ballad';
+}
+
+function chooseBassMidi(pc, prevBass = null) {
+  // Keep bass rich and clear in Yamaha's sweet spot (E2 [40] to G3 [55])
+  const candidates = [36 + pc, 48 + pc].filter(n => n >= 36 && n <= 55);
+  if (!candidates.length) return 36 + (pc % 12);
+  if (prevBass === null) {
+    return candidates.find(n => n >= 40 && n <= 52) || candidates[0];
+  }
+  return candidates.reduce((best, n) =>
+    Math.abs(n - prevBass) < Math.abs(best - prevBass) ? n : best
+  , candidates[0]);
+}
+
+function placeRhChord(rawNotes) {
+  // Keep RH voicing singing cleanly above the bass (G3 [55] to G5 [79])
+  const sorted = [...(rawNotes || [60, 64, 67])].sort((a, b) => a - b);
+  return sorted.map(n => {
+    let m = n;
+    while (m < 55) m += 12;
+    while (m > 79) m -= 12;
+    return m;
+  }).sort((a, b) => a - b);
+}
+
+/**
+ * Arrange a song lesson into an expressive two-hand piano performance with
+ * voice-led RH chords, walking/arpeggiated LH bass, dynamic shaping, clean
+ * CC 64 re-pedaling, and phrase-ending ritardando.
+ */
+function arrangeSongForPiano(song, opts = {}) {
+  const allBars = song?.bars || [];
+  if (!allBars.length) {
+    return { events: [], noteBlocks: [], barTimings: [], durationMs: 0, style: 'ballad', bpm: 90 };
+  }
+
+  const startBar = Math.max(0, opts.startBar || 0);
+  const count = opts.barCount ? Math.min(opts.barCount, allBars.length - startBar) : (allBars.length - startBar);
+  const bars = allBars.slice(startBar, startBar + count);
+  const style = opts.style && opts.style !== 'auto' ? opts.style : chooseArrangementStyle(song);
+  const speed = Math.max(0.5, Math.min(1.5, opts.speed || 1.0));
+  const baseBpm = Math.max(52, Math.min(160, Math.round((song.bpm || 90) * speed)));
+  const beatMs = 60000 / baseBpm;
+  const beatsPerBar = style === 'arpeggio' && /hallelujah/i.test(song.title || '') ? 3 : 4;
+
+  const events = [];
+  const noteBlocks = [];
+  const barTimings = [];
+
+  const pushNote = (midi, startMs, durMs, vel) => {
+    const t0 = Math.max(0, Math.round(startMs));
+    const t1 = t0 + Math.max(90, Math.round(durMs));
+    const v = Math.max(28, Math.min(118, Math.round(vel)));
+    events.push({ t: t0, type: 'noteOn', midi, vel: v });
+    events.push({ t: t1, type: 'noteOff', midi, vel: 0 });
+    noteBlocks.push({ midi, startMs: t0, endMs: t1, vel: v });
+  };
+
+  const pushPedal = (tMs, val) => {
+    events.push({ t: Math.max(0, Math.round(tMs)), type: 'cc', controller: 64, value: val });
+  };
+
+  let cursorMs = 0;
+  let prevBass = null;
+
+  bars.forEach((bar, localIdx) => {
+    const isLast = localIdx === bars.length - 1;
+    const isPenultimate = bars.length >= 3 && localIdx === bars.length - 2;
+    // Gentle musical ritardando on the final 2 bars
+    const localBeat = isLast ? beatMs * 1.18 : (isPenultimate ? beatMs * 1.07 : beatMs);
+    const barDur = localBeat * beatsPerBar;
+    const barStart = cursorMs;
+
+    barTimings.push({ barIdx: startBar + localIdx, startMs: Math.round(barStart), endMs: Math.round(barStart + barDur) });
+    events.push({ t: Math.round(barStart), type: 'bar', barIdx: startBar + localIdx });
+
+    const bassPc = bar.bass !== undefined && bar.bass !== null ? bar.bass : (bar.root || 0);
+    const bass = chooseBassMidi(bassPc, prevBass);
+    prevBass = bass;
+    const fifth = bass + 7 <= 60 ? bass + 7 : bass - 5;
+    const rh = placeRhChord(bar.voicing?.notes);
+    const topNote = rh[rh.length - 1];
+
+    // Clean re-pedaling: brief lift right before chord lands, then press smoothly after attack
+    if (localIdx > 0) pushPedal(barStart - 30, 0);
+    pushPedal(barStart + 45, style === 'pop' ? 76 : 110);
+
+    // Expressive chord-strum helper (top note sings slightly louder!)
+    const playRhVoicing = (t, dur, baseVel, strumMs = 14) => {
+      rh.forEach((m, i) => {
+        const isTop = m === topNote;
+        const v = baseVel + (isTop ? 12 : (i === 0 ? -4 : 0));
+        pushNote(m, t + i * strumMs, dur, v);
+      });
+    };
+
+    if (isLast) {
+      // Warm resolved ending chord with lush roll & hold
+      pushNote(bass, barStart, barDur * 0.92, 82);
+      if (bass - 12 >= 28) pushNote(bass - 12, barStart + 8, barDur * 0.9, 68);
+      playRhVoicing(barStart + 20, barDur * 0.9, 80, 28);
+      pushPedal(barStart + barDur * 0.95, 0);
+      cursorMs += barDur;
+      return;
+    }
+
+    if (style === 'arpeggio') {
+      // Flowing broken-chord accompaniment (LH root-5th-octave + RH ripple)
+      const eighth = localBeat / 2;
+      const steps = beatsPerBar * 2;
+      const lhPattern = [bass, fifth, bass + 12 <= 62 ? bass + 12 : fifth, fifth];
+      for (let s = 0; s < steps; s++) {
+        const t = barStart + s * eighth;
+        const accent = s === 0 ? 84 : (s % 2 === 0 ? 72 : 62);
+        if (s < 3) {
+          pushNote(lhPattern[s % lhPattern.length], t, eighth * 2.2, accent);
+        } else if (s === 4 && beatsPerBar === 4) {
+          pushNote(bass, t, eighth * 2.2, 70);
+        }
+        const rhNote = rh[s % rh.length];
+        const isTop = rhNote === topNote;
+        pushNote(rhNote, t + (s === 0 ? 10 : 0), eighth * 1.9, accent + (isTop ? 11 : 2));
+      }
+    } else if (style === 'pop') {
+      // Punchy pop/rock piano comp: beat 1, "and" of 2, beat 3.5/4 + crisp bass
+      pushNote(bass, barStart, localBeat * 1.4, 88);
+      playRhVoicing(barStart + 8, localBeat * 0.85, 84, 10);
+
+      pushNote(fifth, barStart + localBeat * 1.5, localBeat * 0.6, 72);
+      playRhVoicing(barStart + localBeat * 1.5, localBeat * 0.75, 76, 8);
+
+      pushNote(bass, barStart + localBeat * 2.5, localBeat * 0.9, 78);
+      playRhVoicing(barStart + localBeat * 3.0, localBeat * 0.85, 80, 10);
+    } else if (style === 'jazz') {
+      // Warm swung comping with LH bass + 7th/3rd shell & gentle off-beat push
+      const swing = localBeat * 0.64;
+      pushNote(bass, barStart, localBeat * 1.75, 80);
+      playRhVoicing(barStart + 10, localBeat * 1.15, 78, 18);
+
+      // Gentle swung comp hit on "and" of 2
+      playRhVoicing(barStart + localBeat + swing, localBeat * 0.95, 70, 14);
+      // Walking approach bass on beat 3
+      pushNote(fifth, barStart + localBeat * 2, localBeat * 1.6, 72);
+      // Soft top-note shimmer on beat 4
+      pushNote(topNote, barStart + localBeat * 3, localBeat * 0.85, 74);
+    } else {
+      // 'ballad': Classic Billy Joel / Beatles piano ballad pulse
+      pushNote(bass, barStart, localBeat * 1.85, 84);
+      if (bass + 12 <= 58) pushNote(bass + 12, barStart + 14, localBeat * 1.7, 68);
+      playRhVoicing(barStart + 10, localBeat * 0.92, 82, 16);
+
+      // Beat 2: gentle RH chord pulse
+      playRhVoicing(barStart + localBeat, localBeat * 0.88, 66, 12);
+
+      // Beat 3: warm LH 5th + RH pulse
+      pushNote(fifth, barStart + localBeat * 2, localBeat * 1.7, 74);
+      playRhVoicing(barStart + localBeat * 2 + 8, localBeat * 0.92, 74, 14);
+
+      // Beat 4: delicate RH lift leading into next bar
+      if (beatsPerBar >= 4) {
+        playRhVoicing(barStart + localBeat * 3, localBeat * 0.82, 64, 12);
+      }
+    }
+
+    cursorMs += barDur;
+  });
+
+  // Sort events cleanly by timestamp (bar events and pedal lifts before noteOns at same ms)
+  const order = { bar: 0, cc: 1, noteOff: 2, noteOn: 3 };
+  events.sort((a, b) => a.t - b.t || (order[a.type] ?? 4) - (order[b.type] ?? 4));
+  noteBlocks.sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
+
+  return {
+    events,
+    noteBlocks,
+    barTimings,
+    durationMs: Math.round(cursorMs),
+    style,
+    bpm: baseBpm,
+  };
+}
+
+// ----------------------------------------------------------------------------
+// 2. POSITIVE HUMAN-TEACHER MIDI TAKE ANALYZER
+// ----------------------------------------------------------------------------
+
+function median(arr) {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+function handLeapCost(fromNotes, toNotes) {
+  if (!fromNotes.length || !toNotes.length) return 0;
+  const avgA = fromNotes.reduce((a, b) => a + b, 0) / fromNotes.length;
+  const avgB = toNotes.reduce((a, b) => a + b, 0) / toNotes.length;
+  return Math.abs(avgB - avgA);
+}
+
+/**
+ * Analyze a recorded MIDI take using real piano-teacher pedagogy:
+ * - Never floods the student: returns 1 specific Win + 1 primary Focus + secondary details
+ * - Links timing hesitations to big hand jumps (cause over symptom)
+ * - Exempts gentle phrase-ending ritardando
+ * - Produces Waterfall Replay markers & 2-bar Practice Spot jump ranges
+ */
+function analyzeMidiTake(take, opts = {}) {
+  const kidMode = !!opts.kidMode;
+  const prevAnalysis = opts.prevAnalysis || null;
+  const targetBpm = opts.targetBpm || null;
+  const events = take?.events || [];
+  const noteOns = events.filter(e => e.type === 'noteOn').sort((a, b) => a.t - b.t);
+
+  if (noteOns.length < 2) {
+    return {
+      ready: false,
+      noteCount: noteOns.length,
+      win: kidMode
+        ? 'Great start! Record a few chords or a short melody so I can listen.'
+        : 'Record at least a few notes or chords so Coach can review your groove and voicings.',
+      primaryFocus: null,
+      secondaryTips: [],
+      sections: [],
+      waterfallMarkers: [],
+      scores: { groove: 100, smooth: 100, balance: 100, pedal: 100 },
+      bpm: targetBpm || 90,
+      deltaVsPrev: null,
+    };
+  }
+
+  // 1. Group simultaneous note-ons into musical clusters (chords / beats) within 80ms
+  const clusters = [];
+  for (const ev of noteOns) {
+    const last = clusters[clusters.length - 1];
+    if (last && ev.t - last.startMs <= 80 && !last.notes.some(n => n.midi === ev.midi)) {
+      last.notes.push(ev);
+      last.endOnsetMs = ev.t;
+    } else {
+      clusters.push({
+        index: clusters.length,
+        startMs: ev.t,
+        endOnsetMs: ev.t,
+        notes: [ev],
+      });
+    }
+  }
+
+  // Detect chords & split high/low hands per cluster
+  clusters.forEach(c => {
+    const midis = c.notes.map(n => n.midi).sort((a, b) => a - b);
+    c.midis = midis;
+    c.spreadMs = c.endOnsetMs - c.startMs;
+    c.avgVel = c.notes.reduce((s, n) => s + (n.vel || 88), 0) / c.notes.length;
+    c.lowNotes = c.notes.filter(n => n.midi < 60);
+    c.highNotes = c.notes.filter(n => n.midi >= 60);
+    c.rhMidis = c.highNotes.length >= 2 ? c.highNotes.map(n => n.midi).sort((a, b) => a - b) : midis;
+    c.chord = midis.length >= 2 ? detectChord(midis, false) : null;
+    if (c.chord && (c.chord.isSingle || c.chord.unknown)) c.chord = null;
+    c.label = c.chord ? c.chord.symbol : midiName(midis[midis.length - 1]);
+  });
+
+  // 2. Estimate natural pulse (BPM) & beat-grid deviations (exempting final-note ritardando!)
+  const iois = [];
+  for (let i = 1; i < clusters.length; i++) {
+    const gap = clusters[i].startMs - clusters[i - 1].startMs;
+    if (gap >= 160 && gap <= 2400) iois.push(gap);
+  }
+  const medIoi = iois.length ? median(iois) : 650;
+  let estBpm = targetBpm || Math.round(60000 / medIoi);
+  while (estBpm < 56) estBpm *= 2;
+  while (estBpm > 156) estBpm = Math.round(estBpm / 2);
+  const gridUnitMs = targetBpm ? (60000 / targetBpm) : medIoi;
+
+  const rhythmIssues = [];
+  const devPcts = [];
+  for (let i = 1; i < clusters.length; i++) {
+    const gap = clusters[i].startMs - clusters[i - 1].startMs;
+    const isFinalCluster = i === clusters.length - 1 && clusters.length >= 4;
+    const expectedMult = Math.max(1, Math.round(gap / gridUnitMs));
+    const expectedMs = expectedMult * gridUnitMs;
+    const deltaMs = Math.round(gap - expectedMs);
+    const ratio = Math.abs(deltaMs) / Math.max(200, expectedMs);
+
+    // Exempt gentle phrase-ending slow-down (musical ritardando!)
+    const isMusicalRit = isFinalCluster && deltaMs > 0 && ratio < 0.35;
+    if (!isMusicalRit) {
+      devPcts.push(Math.min(1, ratio));
+      if (Math.abs(deltaMs) >= 55 && ratio >= 0.11) {
+        rhythmIssues.push({
+          clusterIdx: i,
+          tMs: clusters[i].startMs,
+          deltaMs,
+          rushed: deltaMs < 0,
+          label: clusters[i].label,
+        });
+      }
+    }
+    clusters[i].timingDeltaMs = isMusicalRit ? 0 : deltaMs;
+  }
+
+  const avgDev = devPcts.length ? devPcts.reduce((a, b) => a + b, 0) / devPcts.length : 0;
+  const grooveScore = Math.max(45, Math.min(99, Math.round(100 - avgDev * 170)));
+
+  // 3. Voice-Leading & Smoother Inversion Analysis
+  const voicingIssues = [];
+  let chordChanges = 0;
+  let smoothChanges = 0;
+  const chordClusters = clusters.filter(c => c.chord && c.rhMidis.length >= 3);
+
+  for (let i = 1; i < chordClusters.length; i++) {
+    const prev = chordClusters[i - 1];
+    const curr = chordClusters[i];
+    if (prev.chord.baseSymbol === curr.chord.baseSymbol) continue;
+    chordChanges++;
+
+    const leap = handLeapCost(prev.rhMidis, curr.rhMidis);
+    const vl = bestVoiceLeading(curr.chord.root, curr.chord.q, prev.rhMidis, useFlats(curr.chord.root, 'maj'));
+    const altLeap = handLeapCost(prev.rhMidis, vl.notes);
+    const saved = Math.round(leap - altLeap);
+
+    if (leap >= 4.5 && saved >= 2) {
+      const keepNames = vl.common.map(m => midiName(m)).join(', ');
+      const altNames = vl.notes.map(m => midiName(m)).join('–');
+      const linkedHesitation = (curr.timingDeltaMs || 0) >= 50;
+      voicingIssues.push({
+        clusterIdx: curr.index,
+        prevClusterIdx: prev.index,
+        tMs: curr.startMs,
+        fromSym: prev.chord.symbol,
+        toSym: curr.chord.symbol,
+        leapSemitones: Math.round(leap),
+        savedSemitones: saved,
+        yoursNotes: [prev.rhMidis, curr.rhMidis],
+        smoothNotes: [prev.rhMidis, vl.notes],
+        ghostNotes: vl.notes,
+        keepNames,
+        altNames,
+        linkedHesitation,
+      });
+    } else {
+      smoothChanges++;
+    }
+  }
+  const smoothScore = chordChanges > 0
+    ? Math.max(50, Math.min(99, Math.round(62 + (smoothChanges / chordChanges) * 37)))
+    : 94;
+
+  // 4. Sustain Pedal (CC 64) Harmonic Overlap Analysis
+  const cc64 = events.filter(e => e.type === 'cc' && e.controller === 64).sort((a, b) => a.t - b.t);
+  const pedalIssues = [];
+  if (cc64.length > 0 && chordClusters.length >= 2) {
+    const pedalAt = (t) => {
+      let val = 0;
+      for (const e of cc64) {
+        if (e.t <= t) val = e.value;
+        else break;
+      }
+      return val;
+    };
+    const dippedBetween = (t0, t1) => cc64.some(e => e.t >= t0 && e.t <= t1 && e.value < 35);
+
+    for (let i = 1; i < chordClusters.length; i++) {
+      const prev = chordClusters[i - 1];
+      const curr = chordClusters[i];
+      if (prev.chord.root === curr.chord.root) continue;
+      const beforeDown = pedalAt(curr.startMs - 40) >= 55;
+      const afterDown = pedalAt(curr.startMs + 220) >= 55;
+      const cleanLift = dippedBetween(curr.startMs - 140, curr.startMs + 260);
+      if (beforeDown && afterDown && !cleanLift) {
+        pedalIssues.push({
+          clusterIdx: curr.index,
+          tMs: curr.startMs,
+          fromSym: prev.chord.symbol,
+          toSym: curr.chord.symbol,
+        });
+      }
+    }
+  }
+  const pedalScore = pedalIssues.length === 0 ? 96 : Math.max(58, 94 - pedalIssues.length * 14);
+
+  // 5. Touch & Hand Balance (High / RH melody vs Low / LH bass)
+  const lowVels = noteOns.filter(n => n.midi < 60).map(n => n.vel || 85);
+  const highVels = noteOns.filter(n => n.midi >= 60).map(n => n.vel || 85);
+  let balanceScore = 92;
+  let balanceTip = null;
+  if (lowVels.length >= 2 && highVels.length >= 2) {
+    const avgLow = lowVels.reduce((a, b) => a + b, 0) / lowVels.length;
+    const avgHigh = highVels.reduce((a, b) => a + b, 0) / highVels.length;
+    if (avgLow > avgHigh + 12) {
+      balanceScore = 76;
+      balanceTip = kidMode
+        ? 'Your low notes were super strong! Try letting the high melody notes sing a tiny bit louder while the low notes whisper.'
+        : 'Your left-hand bass had great energy — try letting the left hand play ~15% softer so the top melody sings cleanly above it.';
+    } else {
+      balanceScore = 95;
+    }
+  }
+
+  // 6. Pick 1 Specific, Earned Win (Always First!)
+  const chordTrail = chordClusters.slice(0, 5).map(c => c.chord.symbol).join(' → ');
+  let win = '';
+  if (grooveScore >= 85 && chordTrail) {
+    win = kidMode
+      ? `Awesome steady beat (~${estBpm} BPM) on ${chordTrail}! Your fingers marched right in time.`
+      : `Locked-in pulse (~${estBpm} BPM, ${grooveScore}% steady) on ${chordTrail} — grounded, confident flow.`;
+  } else if (smoothScore >= 88 && chordChanges >= 2) {
+    win = kidMode
+      ? `Super smooth finger gliding between ${chordTrail} — barely any big jumps!`
+      : `Really smooth voice leading across ${chordTrail} — your hands stayed relaxed and close to the keys.`;
+  } else if (balanceScore >= 92 && highVels.length >= 2 && lowVels.length >= 2) {
+    win = kidMode
+      ? `Lovely balance! Your high melody notes sang right over the low notes.`
+      : `Nice musical touch balance — your top melody voices came through clearly over the bass.`;
+  } else if (pedalScore >= 94 && cc64.length >= 2) {
+    win = kidMode
+      ? `Super clean sustain pedal lifts — every chord sounded crystal clear!`
+      : `Clean, thoughtful sustain pedaling — your chord changes stayed crisp without harmonic blur.`;
+  } else {
+    win = kidMode
+      ? `Awesome take (${noteOns.length} notes played)! You kept the music moving all the way through.`
+      : `Great full pass (${noteOns.length} notes at ~${estBpm} BPM) — you kept the musical flow going without stopping.`;
+  }
+
+  // 7. Build Candidate Tips & Pick 1 Highest-Leverage Primary Focus
+  const candidates = [];
+
+  if (voicingIssues.length > 0) {
+    const v = voicingIssues[0];
+    const loopStart = Math.max(0, clusters[v.prevClusterIdx].startMs - 150);
+    const loopEnd = Math.min(take.durationMs || (v.tMs + 1200), v.tMs + 1100);
+    const causePrefix = v.linkedHesitation
+      ? (kidMode
+        ? `Your hand paused a tiny bit before ${v.toSym} because it had to leap! `
+        : `You hesitated slightly entering ${v.toSym} because your hand jumped ${v.leapSemitones} keys — fixing the shape fixes the timing too! `)
+      : '';
+    const glueText = v.keepNames
+      ? (kidMode
+        ? `Glue one finger onto ${v.keepNames} like superglue and play ${v.altNames}.`
+        : `Keep ${v.keepNames} anchored and shift to ${v.altNames} (saves ${v.savedSemitones} keys of motion).`)
+      : `Try the closer voicing ${v.altNames} right under your fingers.`;
+
+    candidates.push({
+      priority: v.linkedHesitation ? 100 : 88,
+      type: 'voicing',
+      title: kidMode ? `Superglue Mission: ${v.fromSym} → ${v.toSym}` : `Smoother Inversion: ${v.fromSym} → ${v.toSym}`,
+      detail: `${causePrefix}${glueText}`,
+      tMs: v.tMs,
+      clusterIdx: v.clusterIdx,
+      yoursNotes: v.yoursNotes,
+      smoothNotes: v.smoothNotes,
+      loopStartMs: loopStart,
+      loopEndMs: loopEnd,
+    });
+  }
+
+  // Only surface pure rhythm issue if it wasn't already explained by a linked hand jump
+  const unlinkedRhythm = rhythmIssues.find(r => !voicingIssues.some(v => v.clusterIdx === r.clusterIdx && v.linkedHesitation));
+  if (unlinkedRhythm) {
+    const prevIdx = Math.max(0, unlinkedRhythm.clusterIdx - 1);
+    const loopStart = Math.max(0, clusters[prevIdx].startMs - 150);
+    const loopEnd = Math.min(take.durationMs || (unlinkedRhythm.tMs + 1000), unlinkedRhythm.tMs + 950);
+    const dirWord = unlinkedRhythm.rushed ? 'a hair early' : 'a touch late';
+    const advice = unlinkedRhythm.rushed
+      ? (kidMode ? 'Take one tiny breath before landing on it — try 3 calm passes!' : 'Take a relaxed breath before landing on it, or try 2 slow passes at 75% speed.')
+      : (kidMode ? 'Peek ahead to the next key one beat early — try 3 smooth passes!' : 'Look ahead to the next shape half a beat early, or loop this spot at 75% speed.');
+    candidates.push({
+      priority: Math.abs(unlinkedRhythm.deltaMs) >= 90 ? 94 : 82,
+      type: 'rhythm',
+      title: kidMode ? `Steady Beat Spot: ${unlinkedRhythm.label}` : `Timing Pocket: ${unlinkedRhythm.label} (${unlinkedRhythm.deltaMs > 0 ? '+' : ''}${unlinkedRhythm.deltaMs}ms)`,
+      detail: `Beat ${unlinkedRhythm.clusterIdx + 1} (${unlinkedRhythm.label}) landed ${dirWord}. ${advice}`,
+      tMs: unlinkedRhythm.tMs,
+      clusterIdx: unlinkedRhythm.clusterIdx,
+      loopStartMs: loopStart,
+      loopEndMs: loopEnd,
+    });
+  }
+
+  if (pedalIssues.length > 0) {
+    const p = pedalIssues[0];
+    const prevIdx = Math.max(0, p.clusterIdx - 1);
+    candidates.push({
+      priority: 76,
+      type: 'pedal',
+      title: `Clean Pedal Lift: ${p.fromSym} → ${p.toSym}`,
+      detail: kidMode
+        ? `Your pedal held ${p.fromSym} and ${p.toSym} together like paint mixing! Try a quick foot bounce right when ${p.toSym} lands.`
+        : `The sustain pedal stayed down from ${p.fromSym} into ${p.toSym}. Try a quick up-down re-pedal right as ${p.toSym} lands so both chords ring crystal clear.`,
+      tMs: p.tMs,
+      clusterIdx: p.clusterIdx,
+      loopStartMs: Math.max(0, clusters[prevIdx].startMs - 150),
+      loopEndMs: Math.min(take.durationMs || (p.tMs + 1000), p.tMs + 950),
+    });
+  }
+
+  if (balanceTip) {
+    candidates.push({
+      priority: 65,
+      type: 'balance',
+      title: kidMode ? 'Make the High Melody Sing!' : 'Touch Balance (LH vs. RH)',
+      detail: balanceTip,
+      tMs: 0,
+      clusterIdx: 0,
+      loopStartMs: 0,
+      loopEndMs: take.durationMs || 2000,
+    });
+  }
+
+  candidates.sort((a, b) => b.priority - a.priority);
+  const primaryFocus = candidates[0] || {
+    type: 'celebrate',
+    title: kidMode ? 'Ready for a Fun Challenge!' : 'Solid Pass — Ready to Level Up',
+    detail: kidMode
+      ? 'Super clean take! Try playing it once softly like a whisper, or slightly faster.'
+      : 'Everything sat cleanly in pocket with smooth hands. Next pass, experiment with shaping dynamics (crescendo into bar 3, soft landing at the end).',
+    tMs: 0,
+    clusterIdx: 0,
+    loopStartMs: 0,
+    loopEndMs: take.durationMs || 2000,
+  };
+  const secondaryTips = candidates.slice(1, 4);
+
+  // 8. Build Waterfall Replay Markers & Clickable Section Chips (max 8 clean landmarks)
+  const sections = [];
+  const waterfallMarkers = [];
+  const step = Math.max(1, Math.ceil(clusters.length / 8));
+
+  for (let i = 0; i < clusters.length; i += step) {
+    const c = clusters[i];
+    const nextT = clusters[Math.min(clusters.length - 1, i + step)]?.startMs || (take.durationMs || c.startMs + 800);
+    const vHit = voicingIssues.find(v => v.clusterIdx >= i && v.clusterIdx < i + step);
+    const rHit = rhythmIssues.find(r => r.clusterIdx >= i && r.clusterIdx < i + step);
+    const pHit = pedalIssues.find(p => p.clusterIdx >= i && p.clusterIdx < i + step);
+
+    let kind = 'good';
+    let badge = '✓';
+    let caption = `${c.label} — Steady & clean`;
+    let ghostNotes = null;
+
+    if (vHit) {
+      kind = 'voicing';
+      badge = '💡';
+      caption = `${vHit.fromSym} → ${vHit.toSym}: Try smoother ${vHit.altNames}`;
+      ghostNotes = vHit.ghostNotes;
+    } else if (rHit) {
+      kind = 'rhythm';
+      badge = '⏱';
+      caption = `${rHit.label}: ${rHit.rushed ? 'Slightly early' : 'Slightly late'} (${rHit.deltaMs > 0 ? '+' : ''}${rHit.deltaMs}ms)`;
+    } else if (pHit) {
+      kind = 'pedal';
+      badge = '🫧';
+      caption = `${pHit.fromSym} → ${pHit.toSym}: Quick pedal lift here`;
+    }
+
+    const secStart = Math.max(0, (i > 0 ? clusters[i - 1].startMs : c.startMs) - 120);
+    const secEnd = Math.min(take.durationMs || (nextT + 400), nextT + 500);
+    sections.push({
+      id: sections.length + 1,
+      label: c.label,
+      kind,
+      badge,
+      caption,
+      startMs: secStart,
+      endMs: Math.max(secStart + 500, secEnd),
+    });
+
+    waterfallMarkers.push({
+      tMs: (vHit?.tMs ?? rHit?.tMs ?? pHit?.tMs ?? c.startMs),
+      endMs: Math.max((vHit?.tMs ?? rHit?.tMs ?? pHit?.tMs ?? c.startMs) + 650, nextT),
+      kind,
+      badge: `${badge} ${c.label}`,
+      caption,
+      ghostNotes,
+    });
+  }
+
+  // 9. Take-to-Take Progress Delta
+  let deltaVsPrev = null;
+  if (prevAnalysis && prevAnalysis.ready && prevAnalysis.scores) {
+    const gDiff = grooveScore - prevAnalysis.scores.groove;
+    const sDiff = smoothScore - prevAnalysis.scores.smooth;
+    if (gDiff >= 4) deltaVsPrev = `Groove +${gDiff}% steadier than your last take!`;
+    else if (sDiff >= 4) deltaVsPrev = `Hand smoothness +${sDiff}% closer than your last take!`;
+    else if (grooveScore >= 85 && smoothScore >= 85) deltaVsPrev = 'Consistently solid across back-to-back takes!';
+  }
+
+  return {
+    ready: true,
+    noteCount: noteOns.length,
+    bpm: estBpm,
+    scores: {
+      groove: grooveScore,
+      smooth: smoothScore,
+      balance: balanceScore,
+      pedal: pedalScore,
+    },
+    win,
+    primaryFocus,
+    secondaryTips,
+    sections,
+    waterfallMarkers,
+    deltaVsPrev,
+    chordTrail: chordTrail || clusters.slice(0, 5).map(c => c.label).join(' → '),
+  };
+}
+
+
 // ----- app.js -----
 // ============================================================================
 // KeySense 2-Week Piano & Theory Coach — Main Application Controller
 // ============================================================================
+
 
 
 
@@ -5326,12 +6100,21 @@ function initApp() {
     songBarIdx: 0,
     songShowHint: true,
     songMetronomeOn: false,
+    songMetronomeMode: 'off', // 'off' | 'all' | 'backbeat' | 'bar1'
+    songPlaying: false,
+    songPlayTimers: [],
+    songStyle: 'auto',
+    songSpeed: 1.0,
     songEditorOpen: false,
 
-    // MIDI Recorder playback state
+    // MIDI Recorder & Positive Live Coach state
     recPlaying: false,
     recPlayTimers: [],
     recTickTimer: null,
+    coachReview: null,
+    prevCoachReview: null,
+    coachOpen: false,
+    coachDetailsOpen: false,
 
     // Audio / MP3 & Links state
     audioAnalysis: null, // { title, duration, bpm, key, keyLabel, peaks, segments }
@@ -5395,8 +6178,22 @@ function initApp() {
       if (!badge) return;
       badge.textContent = mode === 'falling' ? 'Falling ↓' : 'Live ↑';
       badge.className = mode === 'falling'
-        ? 'font-mono font-semibold text-[#38bdf8]'
-        : 'font-mono font-semibold text-[#2dd4bf]';
+        ? 'font-mono font-semibold text-[#38bdf8] shrink-0'
+        : 'font-mono font-semibold text-[#2dd4bf] shrink-0';
+    },
+    onActiveMarker: (mk) => {
+      const cap = $('waterfallCaption');
+      if (!cap) return;
+      if (!mk) {
+        cap.classList.add('hidden');
+        cap.textContent = '';
+        return;
+      }
+      cap.classList.remove('hidden');
+      cap.textContent = mk.caption || mk.badge || '';
+      cap.className = mk.kind === 'good'
+        ? 'truncate text-emerald-300 font-medium'
+        : (mk.kind === 'pedal' ? 'truncate text-purple-300 font-medium' : 'truncate text-amber-300 font-medium');
     },
   });
 
@@ -5457,6 +6254,11 @@ function initApp() {
   // ==========================================================================
   sound.onStateChange = () => updateTopBadges();
   sound.onCancelSequences = () => waterfall.clearFalling();
+  sound.onPlayChord = (notes, dur, vel) => {
+    if (!state.waterfallOpen) return;
+    const ms = Math.max(320, Math.round((dur || 1.1) * 700));
+    notes.forEach(m => waterfall.pulseNote(m, ms, vel || 0.82));
+  };
   sound.onScheduleSequence = (payload) => {
     if (!state.waterfallOpen) return;
     if (payload.kind === 'sequence') {
@@ -7154,6 +7956,199 @@ function initApp() {
     }
   }
 
+  function stopArrangedSong() {
+    state.songPlayTimers.forEach(t => clearTimeout(t));
+    state.songPlayTimers = [];
+    if (state.songPlaying) {
+      state.songPlaying = false;
+      sound.setSustain(false);
+      sound.allNotesOff();
+      waterfall.clearFalling();
+      waterfall.setSustain(0);
+      state.activeNotes.clear();
+      state.sustainedNotes.clear();
+      state.sustainPedal = false;
+      $('pedalBadge')?.classList.add('hidden');
+      onNotesChanged(false);
+      const btn = $('songPreviewBtn');
+      if (btn) btn.textContent = '▶ Play Song';
+    }
+  }
+
+  function toggleArrangedSongPlayback() {
+    if (state.songPlaying) {
+      stopArrangedSong();
+      return;
+    }
+    const song = state.activeSong;
+    if (!song || !song.bars.length) return;
+    stopMidiPlayback();
+    sound.cancelSequences();
+
+    const arr = arrangeSongForPiano(song, {
+      startBar: state.songBarIdx,
+      style: state.songStyle,
+      speed: state.songSpeed,
+    });
+    if (!arr.events.length) return;
+
+    state.songPlaying = true;
+    state.activeNotes.clear();
+    state.sustainedNotes.clear();
+    sound.allNotesOff();
+    const btn = $('songPreviewBtn');
+    if (btn) btn.textContent = '■ Stop Song';
+
+    const leadIn = (state.waterfallOpen && state.waterfallFull) ? 1400 : (state.waterfallOpen ? 900 : 0);
+    if (state.waterfallOpen) {
+      waterfall.scheduleFallingNotes(arr.noteBlocks, leadIn);
+    }
+
+    const toYamaha = !!(sound.midiOut && sound.useMidiOut);
+    arr.events.forEach(ev => {
+      const tid = setTimeout(() => {
+        if (!state.songPlaying) return;
+        if (ev.type === 'bar') {
+          state.songBarIdx = Math.min(song.bars.length - 1, ev.barIdx);
+          renderSongPlayThrough(song);
+        } else if (ev.type === 'noteOn') {
+          state.sustainedNotes.delete(ev.midi);
+          state.activeNotes.add(ev.midi);
+          if (toYamaha) sound.sendMidiNoteOn(ev.midi, ev.vel || 88);
+          else sound.noteOn(ev.midi, Math.max(0.22, (ev.vel || 88) / 127));
+          updatePianoVisuals();
+        } else if (ev.type === 'noteOff') {
+          if (toYamaha) sound.sendMidiNoteOff(ev.midi);
+          else sound.noteOff(ev.midi);
+          if (state.sustainPedal) {
+            state.sustainedNotes.add(ev.midi);
+          } else {
+            state.activeNotes.delete(ev.midi);
+            updatePianoVisuals();
+          }
+        } else if (ev.type === 'cc' && ev.controller === 64) {
+          const prevDown = state.sustainPedal;
+          if (toYamaha) {
+            sound.sendMidiSustainCC(ev.value);
+            state.sustainPedal = prevDown ? ev.value >= 26 : ev.value >= 38;
+          } else {
+            state.sustainPedal = sound.setSustainCC(ev.value);
+          }
+          waterfall.setSustain(ev.value / 127);
+          updatePedalBadge(ev.value, state.sustainPedal);
+          if (prevDown && !state.sustainPedal && state.sustainedNotes.size) {
+            state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
+            state.sustainedNotes.clear();
+            updatePianoVisuals();
+          }
+        }
+      }, leadIn + ev.t);
+      state.songPlayTimers.push(tid);
+    });
+
+    const endTid = setTimeout(() => {
+      stopArrangedSong();
+    }, leadIn + arr.durationMs + 500);
+    state.songPlayTimers.push(endTid);
+  }
+
+  function renderCoachReview() {
+    const card = $('coachReviewCard');
+    if (!card) return;
+    const rev = state.coachReview;
+    if (!rev || !rev.ready || !state.coachOpen) {
+      card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    $('coachMetaPill').textContent = `~${rev.bpm} BPM · Groove ${rev.scores.groove}% · Smooth ${rev.scores.smooth}%`;
+    const deltaEl = $('coachDeltaPill');
+    if (rev.deltaVsPrev) {
+      deltaEl.textContent = rev.deltaVsPrev;
+      deltaEl.classList.remove('hidden');
+    } else {
+      deltaEl.classList.add('hidden');
+    }
+
+    $('coachWinText').textContent = rev.win;
+    const focus = rev.primaryFocus;
+    $('coachFocusTitle').textContent = focus ? `🎯 ${focus.title}` : '';
+    $('coachFocusDetail').textContent = focus ? focus.detail : '';
+
+    const hasVoicingCompare = !!(focus && focus.yoursNotes && focus.smoothNotes);
+    $('coachHearYoursBtn').classList.toggle('hidden', !hasVoicingCompare);
+    $('coachHearSmoothBtn').classList.toggle('hidden', !hasVoicingCompare);
+    $('coachSpotSlowBtn').classList.toggle('hidden', !(focus && focus.loopEndMs > focus.loopStartMs));
+
+    const secRow = $('coachSectionRow');
+    const secChips = $('coachSectionChips');
+    secChips.innerHTML = '';
+    if (rev.sections && rev.sections.length > 1) {
+      secRow.classList.remove('hidden');
+      rev.sections.forEach(sec => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const colCls = sec.kind === 'good'
+          ? 'border-[var(--success)] text-[var(--success)]'
+          : (sec.kind === 'pedal' ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-[var(--warning)] text-[var(--warning)]');
+        b.className = `px-2 py-0.5 rounded-md border bg-[var(--card)] font-mono font-semibold cursor-pointer ${colCls}`;
+        b.textContent = `${sec.badge} ${sec.label}`;
+        b.title = sec.caption;
+        b.addEventListener('click', () => playRecordedRange(sec.startMs, sec.endMs, 0.85, true));
+        secChips.appendChild(b);
+      });
+    } else {
+      secRow.classList.add('hidden');
+    }
+
+    const secBox = $('coachSecondaryBox');
+    if (state.coachDetailsOpen) {
+      const extras = (rev.secondaryTips || []).map(t => `• <strong>${t.title}:</strong> ${t.detail}`);
+      extras.push(`• <strong>Scorecard:</strong> Groove ${rev.scores.groove}% · Smooth Hands ${rev.scores.smooth}% · Balance ${rev.scores.balance}% · Pedal ${rev.scores.pedal}%`);
+      extras.push('• <strong>Physical check-in:</strong> Shoulders dropped & wrists loose? (MIDI hears timing & touch, not posture!)');
+      secBox.innerHTML = extras.map(line => `<div>${line}</div>`).join('');
+      secBox.classList.remove('hidden');
+    } else {
+      secBox.classList.add('hidden');
+    }
+  }
+
+  async function askAiAboutTake() {
+    const out = $('coachAiOutput');
+    const rev = state.coachReview;
+    if (!out || !rev || !rev.ready) return;
+    if (!state.aiKey) {
+      out.textContent = 'Tip: Local Coach already works 100% offline above! To unlock optional AI musicality & style coaching on your takes, add your Gemini/OpenAI/Claude key in Tools ▾ → AI Key (saved locally on your device only).';
+      out.classList.remove('hidden');
+      return;
+    }
+    out.textContent = 'Listening to your take and thinking like a piano teacher…';
+    out.classList.remove('hidden');
+    const context = {
+      takeBpm: rev.bpm,
+      chords: rev.chordTrail,
+      scores: rev.scores,
+      win: rev.win,
+      primaryFocus: rev.primaryFocus?.title + ' — ' + rev.primaryFocus?.detail,
+      kidMode: state.tab === 'handel',
+      songTitle: state.tab === 'sheet' && state.activeSong ? state.activeSong.title : 'Free Play / Practice',
+    };
+    const prompt = state.tab === 'handel'
+      ? 'Give a warm, playful 3-sentence coaching tip for a 7-year-old pianist based on this take. Use High/Low instead of Left/Right, celebrate one win first, and give one fun mission.'
+      : 'Act as a warm, encouraging piano teacher. Give concise (3-4 sentences) positive-first musical feedback on this recorded take: celebrate what worked, explain the one highest-leverage rhythm or voice-leading tweak, and suggest one expressive phrasing or stylistic reharmonization idea.';
+    try {
+      const reply = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        question: prompt,
+        context,
+      });
+      out.textContent = reply || 'Coach had nothing extra to add right now — keep playing!';
+    } catch (err) {
+      out.textContent = `Could not reach AI Coach (${err.message || 'network error'}). Local Coach analysis above is always ready offline.`;
+    }
+  }
+
   function updateRecUI() {
     const recBtn = $('recBtn');
     const actions = $('recActions');
@@ -7185,26 +8180,67 @@ function initApp() {
 
   function toggleMidiRecording() {
     stopMidiPlayback();
+    stopArrangedSong();
     if (recorder.recording) {
       clearInterval(state.recTickTimer);
       state.recTickTimer = null;
-      recorder.stop();
+      const take = recorder.stop();
       updateRecUI();
+      if (take && take.noteCount >= 2) {
+        const prev = state.coachReview;
+        const review = analyzeMidiTake(take, {
+          kidMode: state.tab === 'handel',
+          prevAnalysis: prev,
+          targetBpm: state.tab === 'sheet' && state.activeSong ? state.activeSong.bpm : null,
+        });
+        state.prevCoachReview = prev;
+        state.coachReview = review;
+        state.coachOpen = true;
+        state.coachDetailsOpen = false;
+        $('coachAiOutput')?.classList.add('hidden');
+        renderCoachReview();
+      }
       return;
     }
+    state.coachOpen = false;
+    renderCoachReview();
     recorder.start();
     updateRecUI();
     state.recTickTimer = setInterval(updateRecUI, 400);
   }
 
-  function toggleMidiPlayback() {
-    if (state.recPlaying) {
-      stopMidiPlayback();
-      return;
-    }
+  function playRecordedRange(rangeStartMs = 0, rangeEndMs = null, speed = 1.0, forceWaterfall = false) {
     const take = recorder.lastTake;
     if (!take || !take.events.length) return;
     if (recorder.recording) toggleMidiRecording();
+    stopArrangedSong();
+    stopMidiPlayback();
+
+    if (forceWaterfall && !state.waterfallOpen) {
+      state.waterfallOpen = true;
+      updateWaterfallUI();
+    }
+
+    const start = Math.max(0, Math.round(rangeStartMs || 0));
+    const end = rangeEndMs !== null ? Math.max(start + 250, Math.round(rangeEndMs)) : (take.durationMs + 100);
+    const spd = Math.max(0.5, Math.min(1.5, speed || 1.0));
+
+    // Slice events within [start, end] and re-zero timestamps scaled by speed
+    const sliced = [];
+    const opened = new Set();
+    take.events.forEach(ev => {
+      if (ev.t < start || ev.t > end) return;
+      const tScaled = Math.round((ev.t - start) / spd);
+      if (ev.type === 'noteOn') opened.add(ev.midi);
+      else if (ev.type === 'noteOff') {
+        if (!opened.has(ev.midi)) return;
+        opened.delete(ev.midi);
+      }
+      sliced.push({ ...ev, t: tScaled });
+    });
+    const sliceDurMs = Math.max(300, Math.round((end - start) / spd));
+    // Close any hanging notes cleanly at end of slice
+    opened.forEach(m => sliced.push({ t: sliceDurMs, type: 'noteOff', midi: m, vel: 0 }));
 
     state.recPlaying = true;
     state.activeNotes.clear();
@@ -7214,11 +8250,19 @@ function initApp() {
 
     const leadIn = (state.waterfallOpen && state.waterfallFull) ? 1400 : (state.waterfallOpen ? 900 : 0);
     if (state.waterfallOpen) {
-      waterfall.scheduleFallingNotes(pairMidiEventsToNotes(take.events, take.durationMs), leadIn);
+      const blocks = pairMidiEventsToNotes(sliced, sliceDurMs);
+      const markers = (state.coachReview?.waterfallMarkers || [])
+        .filter(mk => mk.tMs >= start - 100 && mk.tMs <= end + 100)
+        .map(mk => ({
+          ...mk,
+          tMs: Math.max(0, Math.round((mk.tMs - start) / spd)),
+          endMs: Math.max(200, Math.round((mk.endMs - start) / spd)),
+        }));
+      waterfall.scheduleFallingNotes(blocks, leadIn, performance.now(), markers);
     }
 
     const toYamaha = !!(sound.midiOut && sound.useMidiOut);
-    take.events.forEach(ev => {
+    sliced.forEach(ev => {
       const tid = setTimeout(() => {
         if (!state.recPlaying) return;
         if (ev.type === 'noteOn') {
@@ -7261,8 +8305,16 @@ function initApp() {
 
     const endTid = setTimeout(() => {
       stopMidiPlayback();
-    }, leadIn + take.durationMs + 500);
+    }, leadIn + sliceDurMs + 500);
     state.recPlayTimers.push(endTid);
+  }
+
+  function toggleMidiPlayback() {
+    if (state.recPlaying) {
+      stopMidiPlayback();
+      return;
+    }
+    playRecordedRange(0, null, 1.0, false);
   }
 
   async function copyRecordedMidi() {
@@ -7313,6 +8365,9 @@ function initApp() {
     clearInterval(state.recTickTimer);
     state.recTickTimer = null;
     recorder.clear();
+    state.coachReview = null;
+    state.coachOpen = false;
+    renderCoachReview();
     updateRecUI();
   }
 
@@ -7367,14 +8422,60 @@ function initApp() {
     buildPiano();
   });
 
-  // MIDI Recorder Buttons
+  // MIDI Recorder & Positive Coach Buttons
   $('recBtn').addEventListener('click', toggleMidiRecording);
   $('recPlayBtn').addEventListener('click', toggleMidiPlayback);
+  $('recCoachBtn').addEventListener('click', () => {
+    if (!state.coachReview && recorder.lastTake?.noteCount >= 2) {
+      state.coachReview = analyzeMidiTake(recorder.lastTake, { kidMode: state.tab === 'handel' });
+    }
+    state.coachOpen = !state.coachOpen;
+    renderCoachReview();
+  });
   $('recCopyBtn').addEventListener('click', copyRecordedMidi);
   $('recDownloadBtn').addEventListener('click', downloadRecordedMidi);
   $('recClearBtn').addEventListener('click', clearRecordedMidi);
 
-  document.querySelectorAll('.main-tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $('coachCloseBtn').addEventListener('click', () => {
+    state.coachOpen = false;
+    renderCoachReview();
+  });
+  $('coachDetailsBtn').addEventListener('click', () => {
+    state.coachDetailsOpen = !state.coachDetailsOpen;
+    renderCoachReview();
+  });
+  $('coachWatchBtn').addEventListener('click', () => {
+    playRecordedRange(0, null, 1.0, true);
+  });
+  $('coachAiBtn').addEventListener('click', askAiAboutTake);
+  $('coachHearYoursBtn').addEventListener('click', () => {
+    const f = state.coachReview?.primaryFocus;
+    if (!f || !f.yoursNotes) return;
+    sound.playSequence(f.yoursNotes, 820, (notes) => setHints([], notes));
+  });
+  $('coachHearSmoothBtn').addEventListener('click', () => {
+    const f = state.coachReview?.primaryFocus;
+    if (!f || !f.smoothNotes) return;
+    sound.playSequence(f.smoothNotes, 820, (notes, idx) => {
+      if (idx === 1 && f.smoothNotes[0]) {
+        const common = notes.filter(n => f.smoothNotes[0].includes(n));
+        const moved = notes.filter(n => !f.smoothNotes[0].includes(n));
+        setHints(common, moved);
+      } else {
+        setHints([], notes);
+      }
+    });
+  });
+  $('coachSpotSlowBtn').addEventListener('click', () => {
+    const f = state.coachReview?.primaryFocus;
+    if (!f) return;
+    playRecordedRange(f.loopStartMs || 0, f.loopEndMs || null, 0.75, true);
+  });
+
+  document.querySelectorAll('.main-tab-btn').forEach(b => b.addEventListener('click', () => {
+    stopArrangedSong();
+    switchTab(b.dataset.tab);
+  }));
   document.querySelectorAll('.song-stage-btn').forEach(b => b.addEventListener('click', () => {
     state.songStage = b.dataset.stage;
     renderSongTab();
@@ -7567,24 +8668,59 @@ function initApp() {
       renderSongTab();
     }
   });
+  $('shuffleDrillsBtn').addEventListener('click', () => {
+    const song = state.activeSong;
+    if (!song || !song.drills || song.drills.length < 2) return;
+    let next = state.activeDrillIdx;
+    while (next === state.activeDrillIdx) {
+      next = Math.floor(Math.random() * song.drills.length);
+    }
+    state.activeDrillIdx = next;
+    state.drillPhase = 0;
+    state.drillReps = 0;
+    renderSongDrills(song);
+    const d = song.drills[next];
+    if (d) sound.playSequence([d.from.voicing.notes, d.to.voicing.notes], 780);
+  });
   $('songHintBtn').addEventListener('click', () => {
     state.songShowHint = !state.songShowHint;
     $('songHintBtn').textContent = `Show Keys: ${state.songShowHint ? 'On' : 'Off'}`;
     renderSongTab();
   });
-  $('songPreviewBtn').addEventListener('click', () => {
-    const song = state.activeSong;
-    if (!song) return;
-    const slice = song.bars.slice(state.songBarIdx, state.songBarIdx + 8);
-    sound.playSequence(slice.map(b => b.voicing.notes), Math.round(60000 / Math.max(60, song.bpm || 90) * 2), (_, i) => {
-      state.songBarIdx = Math.min(song.bars.length - 1, state.songBarIdx + (i > 0 ? 1 : 0));
-      renderSongPlayThrough(song);
-    });
+  $('songStyleSelect').addEventListener('change', (e) => {
+    state.songStyle = e.target.value || 'auto';
+    if (state.songPlaying) {
+      stopArrangedSong();
+      toggleArrangedSongPlayback();
+    }
   });
+  $('songSpeedBtn').addEventListener('click', () => {
+    state.songSpeed = state.songSpeed === 1.0 ? 0.75 : 1.0;
+    $('songSpeedBtn').textContent = `${Math.round(state.songSpeed * 100)}%`;
+    if (state.songPlaying) {
+      stopArrangedSong();
+      toggleArrangedSongPlayback();
+    }
+  });
+  $('songPreviewBtn').addEventListener('click', toggleArrangedSongPlayback);
   $('songMetronomeBtn').addEventListener('click', () => {
-    const bpm = state.activeSong?.bpm || 90;
-    state.songMetronomeOn = sound.toggleMetronome(bpm);
-    $('songMetronomeBtn').textContent = `Metronome: ${state.songMetronomeOn ? bpm + ' BPM' : 'Off'}`;
+    const bpm = Math.round((state.activeSong?.bpm || 90) * state.songSpeed);
+    const order = ['off', 'all', 'backbeat', 'bar1'];
+    const labels = {
+      off: 'Click: Off',
+      all: `Click: All (${bpm})`,
+      backbeat: `Click: 2 & 4 (${bpm})`,
+      bar1: `Click: Bar 1 (${bpm})`,
+    };
+    const next = order[(order.indexOf(state.songMetronomeMode) + 1) % order.length];
+    state.songMetronomeMode = next;
+    if (next === 'off') {
+      sound.stopMetronome();
+      state.songMetronomeOn = false;
+    } else {
+      state.songMetronomeOn = sound.startMetronome(bpm, null, next);
+    }
+    $('songMetronomeBtn').textContent = labels[next];
   });
 
   // Audio / MP3 & Link Buttons
@@ -7606,6 +8742,22 @@ function initApp() {
     ], 1.9, 22050);
     analyzeAudioFile(encodePcmToWavBuffer(samples, sampleRate), 'Demo Track — Jazz ii–V–I Turnaround');
   });
+  function syncAudioTrackToWaterfall() {
+    if (!state.waterfallOpen || !state.audioAnalysis || !state.audioEl) return;
+    const curSec = state.audioEl.currentTime || 0;
+    const spd = state.audioSpeed || 1.0;
+    const blocks = [];
+    const markers = [];
+    (state.audioAnalysis.segments || []).forEach(seg => {
+      if (seg.end <= curSec) return;
+      const startMs = Math.max(0, Math.round(((seg.start - curSec) * 1000) / spd));
+      const endMs = Math.max(startMs + 220, Math.round(((seg.end - curSec) * 1000) / spd));
+      const notes = buildVoicing(seg.root, seg.q, 0);
+      notes.forEach(m => blocks.push({ midi: m, startMs, endMs: endMs - 40, vel: 96 }));
+      markers.push({ tMs: startMs, endMs, kind: 'good', badge: seg.symbol, caption: `Track chord: ${seg.symbol}` });
+    });
+    if (blocks.length) waterfall.scheduleFallingNotes(blocks, 0, performance.now(), markers);
+  }
   $('audioPlayBtn').addEventListener('click', () => {
     if (!state.audioEl) return;
     if (state.audioPlaying) {
@@ -7613,17 +8765,20 @@ function initApp() {
       state.audioPlaying = false;
       $('audioPlayBtn').textContent = '▶ Play Track';
       cancelAnimationFrame(state.audioAnimId);
+      waterfall.clearFalling();
     } else {
       state.audioEl.playbackRate = state.audioSpeed;
       state.audioEl.play().catch(() => {});
       state.audioPlaying = true;
       $('audioPlayBtn').textContent = '⏸ Pause';
+      syncAudioTrackToWaterfall();
       tickAudioPlayback();
     }
   });
   $('audioSpeedSelect').addEventListener('change', (e) => {
     state.audioSpeed = parseFloat(e.target.value) || 1.0;
     if (state.audioEl) state.audioEl.playbackRate = state.audioSpeed;
+    if (state.audioPlaying) syncAudioTrackToWaterfall();
   });
   $('waveformCanvas').addEventListener('click', (e) => {
     if (!state.audioEl || !state.audioAnalysis) return;
@@ -7757,6 +8912,8 @@ function initApp() {
     buildPiano();
   });
   $('clearBtn').addEventListener('click', () => {
+    stopArrangedSong();
+    stopMidiPlayback();
     state.activeNotes.clear();
     state.sustainedNotes.clear();
     state.sustainPedal = false;

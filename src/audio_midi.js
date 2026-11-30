@@ -849,9 +849,12 @@ export class SoundEngine {
     this.panicMidiOut();
   }
 
-  playChord(notes, strum = 0.028, dur = 1.35, velocity = 0.82) {
+  playChord(notes, strum = 0.028, dur = 1.35, velocity = 0.82, emitHook = true) {
     const sorted = [...notes].sort((a, b) => a - b);
     sorted.forEach((n, i) => this.playNote(n, velocity, i * strum, dur));
+    if (emitHook && this.onPlayChord) {
+      this.onPlayChord(sorted, dur, velocity);
+    }
   }
 
   cancelSequences() {
@@ -871,7 +874,7 @@ export class SoundEngine {
     }
     chordArrays.forEach((notes, idx) => {
       const tid = setTimeout(() => {
-        this.playChord(notes, 0.025, Math.max(0.8, stepMs / 1000));
+        this.playChord(notes, 0.025, Math.max(0.8, stepMs / 1000), 0.82, false);
         if (onStep) onStep(notes, idx);
       }, leadIn + idx * stepMs);
       this._seqTimers.push(tid);
@@ -919,24 +922,32 @@ export class SoundEngine {
     osc.stop(now + 0.06);
   }
 
-  toggleMetronome(bpm = 90, onBeat = null) {
-    if (this.metronomeTimer) {
-      clearInterval(this.metronomeTimer);
-      this.metronomeTimer = null;
-      return false;
-    }
+  startMetronome(bpm = 90, onBeat = null, mode = 'all') {
+    this.stopMetronome();
     this.ensureContext();
     this.metronomeBeat = 0;
     const interval = Math.max(250, Math.round(60000 / Math.max(40, Math.min(200, bpm))));
     const tick = () => {
       const beat = this.metronomeBeat % 4;
-      this.playClick(beat === 0);
+      const shouldClick =
+        mode === 'all' ||
+        (mode === 'backbeat' && (beat === 1 || beat === 3)) ||
+        (mode === 'bar1' && beat === 0);
+      if (shouldClick) this.playClick(beat === 0 || (mode === 'backbeat' && beat === 1));
       if (onBeat) onBeat(beat);
       this.metronomeBeat++;
     };
     tick();
     this.metronomeTimer = setInterval(tick, interval);
     return true;
+  }
+
+  toggleMetronome(bpm = 90, onBeat = null, mode = 'all') {
+    if (this.metronomeTimer) {
+      this.stopMetronome();
+      return false;
+    }
+    return this.startMetronome(bpm, onBeat, mode);
   }
 
   stopMetronome() {

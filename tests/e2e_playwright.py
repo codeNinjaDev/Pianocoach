@@ -142,13 +142,38 @@ def run_tests():
         page.locator("#recBtn").click()
         assert page.locator("#recActions").is_visible(), "MIDI Recorder actions should appear after stopping"
         assert "Play (3)" in page.locator("#recPlayBtn").inner_text()
-        page.locator("#recPlayBtn").click()
-        page.wait_for_timeout(200)
+        assert page.locator("#coachReviewCard").is_visible(), "Positive Coach Note should appear after stopping a take"
+        assert len(page.locator("#coachWinText").inner_text().strip()) > 10, "Coach Note should always show a specific Win"
+        page.locator("#coachWatchBtn").click()
+        assert page.locator("#waterfallWrap").is_visible(), "Waterfall Replay button should open Waterfall"
+        page.wait_for_timeout(180)
         page.locator("#recCopyBtn").click()
         page.wait_for_timeout(100)
         page.locator("#recClearBtn").click()
         assert page.locator("#recActions").is_hidden(), "MIDI Recorder actions should hide after Clear"
-        print("  PASS  MIDI Recorder (record, play back, copy MIDI, clear)")
+        assert page.locator("#coachReviewCard").is_hidden(), "Coach Note should hide after Clear"
+        page.locator("#waterfallCloseBtn").click()
+        print("  PASS  MIDI Recorder & Positive Coach Review (record, Coach Note, Waterfall Replay, copy, clear)")
+
+        # 2b-song. Verify Expressive Two-Hand Song Player & Gapped Metronome in Stage 4
+        page.locator('.song-stage-btn[data-stage="play"]').click()
+        page.locator("#songStyleSelect").select_option("arpeggio")
+        page.locator("#songSpeedBtn").click()
+        assert "75%" in page.locator("#songSpeedBtn").inner_text()
+        page.locator("#songMetronomeBtn").click()
+        assert "All" in page.locator("#songMetronomeBtn").inner_text()
+        page.locator("#songMetronomeBtn").click()
+        assert "2 & 4" in page.locator("#songMetronomeBtn").inner_text()
+        page.locator("#songMetronomeBtn").click()
+        assert "Bar 1" in page.locator("#songMetronomeBtn").inner_text()
+        page.locator("#songMetronomeBtn").click()
+        assert "Off" in page.locator("#songMetronomeBtn").inner_text()
+        page.locator("#songPreviewBtn").click()
+        page.wait_for_timeout(160)
+        assert "Stop Song" in page.locator("#songPreviewBtn").inner_text()
+        page.locator("#songPreviewBtn").click()
+        assert "Play Song" in page.locator("#songPreviewBtn").inner_text()
+        print("  PASS  Expressive Two-Hand Song Player (styles, 75% speed, Play/Stop) & Gapped Metronome")
 
         # 2c. Verify Piano Waterfall View, Full-Screen Waterfall & 61/88-Key Full Keyboard View
         assert page.locator("#waterfallWrap").is_hidden(), "Waterfall should start closed by default"

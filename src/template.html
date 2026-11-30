@@ -140,6 +140,7 @@
       }
     }
     #pianoDock.is-waterfall-full #waterfallSizeBtn,
+    #pianoDock.is-waterfall-full #coachReviewCard,
     #pianoDock.is-waterfall-full #pianoStatusBar {
       display: none !important;
     }
@@ -530,20 +531,31 @@
           <div id="songInsightsList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
         </div>
 
-        <!-- Stage 3: Tricky Drills -->
+        <!-- Stage 3: Tricky Drills (Practice Spots & Interleaving) -->
         <div id="song-stage-drills" class="hidden space-y-2.5">
-          <div id="drillActivePrompt" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="drillActivePrompt" class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"></div>
+            <button id="shuffleDrillsBtn" type="button" class="px-2.5 py-2 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-medium cursor-pointer">Shuffle Spot</button>
+          </div>
           <div id="songDrillsList" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
         </div>
 
-        <!-- Stage 4: Play Through -->
+        <!-- Stage 4: Play Through & Full Two-Hand Song Playback -->
         <div id="song-stage-play" class="hidden space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span class="text-[var(--muted-foreground)]">Wait Mode: play the highlighted chord (any inversion works) to advance.</span>
+            <span class="text-[var(--muted-foreground)]">Tap any bar to jump there, play along in Wait Mode, or listen to a full two-hand arrangement.</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button id="songHintBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Show Keys: On</button>
-              <button id="songMetronomeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Metronome: Off</button>
-              <button id="songPreviewBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">▶ Preview Chords</button>
+              <button id="songMetronomeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Click: Off</button>
+              <select id="songStyleSelect" aria-label="Piano Arrangement Style" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs">
+                <option value="auto">Style: Auto</option>
+                <option value="ballad">Ballad Pulse</option>
+                <option value="arpeggio">Arpeggio</option>
+                <option value="pop">Pop Groove</option>
+                <option value="jazz">Jazz Comp</option>
+              </select>
+              <button id="songSpeedBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-mono cursor-pointer">100%</button>
+              <button id="songPreviewBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Play Song</button>
             </div>
           </div>
           <div id="songPlayBars" class="flex flex-wrap items-start gap-1.5"></div>
@@ -702,6 +714,7 @@
           <button id="recBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">● Rec</button>
           <div id="recActions" class="hidden inline-flex flex-wrap items-center gap-1">
             <button id="recPlayBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">▶ Play</button>
+            <button id="recCoachBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">Coach</button>
             <button id="recCopyBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Copy MIDI</button>
             <button id="recDownloadBtn" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-mono cursor-pointer">.mid</button>
             <button id="recClearBtn" type="button" aria-label="Clear MIDI Recording" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
@@ -727,18 +740,60 @@
         </div>
       </div>
 
+      <!-- Positive Human-Teacher Coach Review Card (Appears cleanly after recording stops) -->
+      <div id="coachReviewCard" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-[var(--success)]">✨ Coach Note</span>
+            <span id="coachMetaPill" class="font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--muted-foreground)]"></span>
+            <span id="coachDeltaPill" class="hidden font-semibold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--success)] text-[var(--success)]"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="coachWatchBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Waterfall Replay</button>
+            <button id="coachDetailsBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Details</button>
+            <button id="coachAiBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--primary)] font-medium cursor-pointer">Ask AI</button>
+            <button id="coachCloseBtn" type="button" aria-label="Close Coach Note" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--success)] space-y-0.5">
+            <div class="font-bold text-[var(--success)]">What Sounded Great</div>
+            <div id="coachWinText" class="text-[var(--foreground)] leading-relaxed"></div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1.5">
+            <div id="coachFocusTitle" class="font-bold text-[var(--foreground)]"></div>
+            <div id="coachFocusDetail" class="text-[var(--muted-foreground)] leading-relaxed"></div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <button id="coachHearYoursBtn" type="button" class="hidden px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">▶ Hear Yours</button>
+              <button id="coachHearSmoothBtn" type="button" class="hidden px-2 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Hear Smoother ✨</button>
+              <button id="coachSpotSlowBtn" type="button" class="hidden px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">▶ Practice Spot (75%)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="coachSectionRow" class="hidden flex flex-wrap items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)] font-medium">Jump to spot:</span>
+          <div id="coachSectionChips" class="flex flex-wrap items-center gap-1"></div>
+        </div>
+
+        <div id="coachSecondaryBox" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1 text-[var(--muted-foreground)]"></div>
+        <div id="coachAiOutput" class="hidden p-2.5 rounded-lg bg-[var(--card)] border border-[var(--primary)] text-[var(--foreground)] leading-relaxed whitespace-pre-line"></div>
+      </div>
+
       <!-- Optional Piano Waterfall + Piano Keys (Flush alignment) -->
       <div id="pianoStage" class="w-full rounded-lg overflow-hidden border border-[var(--card-border)]">
         <div id="waterfallWrap" class="hidden bg-[#11141a] border-b border-white/10">
           <div class="flex items-center justify-between gap-2 px-2.5 py-1 bg-[#0b0d12] border-b border-white/10 text-xs flex-shrink-0">
-            <div class="flex items-center gap-2">
-              <span id="waterfallModeBadge" class="font-mono font-semibold text-[#2dd4bf]">Live ↑</span>
-              <span class="hidden sm:inline-flex items-center gap-2 text-zinc-400">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="waterfallModeBadge" class="font-mono font-semibold text-[#2dd4bf] shrink-0">Live ↑</span>
+              <span class="hidden sm:inline-flex items-center gap-2 text-zinc-400 shrink-0">
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#38bdf8]"></span>LH</span>
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#2dd4bf]"></span>RH</span>
               </span>
+              <span id="waterfallCaption" class="hidden truncate text-amber-300 font-medium"></span>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 shrink-0">
               <button id="waterfallSizeBtn" type="button" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-200 font-medium cursor-pointer">Tall</button>
               <button id="waterfallFullBtn" type="button" class="px-2 py-0.5 rounded border border-[#14b8a6]/60 bg-[#14b8a6]/15 text-[#2dd4bf] font-semibold cursor-pointer">⛶ Full</button>
               <button id="waterfallCloseBtn" type="button" aria-label="Close Waterfall" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-300 cursor-pointer">✕</button>

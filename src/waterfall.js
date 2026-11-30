@@ -198,14 +198,17 @@ export class PianoWaterfall {
     this.blackDefs = opts.blackDefs || WF_DEFAULT_BLACKS;
     this.baseMidi = opts.baseMidi || 48;
     this.onModeChange = opts.onModeChange || null;
+    this.onActiveMarker = opts.onActiveMarker || null;
 
     this.visible = false;
     this.pxPerSec = 118;
     this.liveActive = new Map();  // midi -> { midi, startTime, endTime, vel }
     this.risingBars = [];         // released live bars drifting upward
     this.fallingNotes = [];       // [{ midi, startMs, endMs, vel }]
+    this.coachMarkers = [];       // [{ tMs, endMs, kind, badge, caption, ghostNotes }]
     this.fallingStartPerf = 0;
     this.fallingMaxEndMs = 0;
+    this._lastActiveMarkerIdx = -1;
 
     this.hintCommon = new Set();
     this.hintMove = new Set();
@@ -297,13 +300,15 @@ export class PianoWaterfall {
     this.liveActive.clear();
   }
 
-  scheduleFallingNotes(noteBlocks, leadInMs = 0, now = performance.now()) {
+  scheduleFallingNotes(noteBlocks, leadInMs = 0, now = performance.now(), coachMarkers = []) {
     this.fallingNotes = (noteBlocks || []).map(b => ({
       midi: b.midi,
       startMs: Math.max(0, b.startMs || 0),
       endMs: Math.max((b.startMs || 0) + 90, b.endMs || ((b.startMs || 0) + 320)),
       vel: b.vel !== undefined ? b.vel : 100,
     }));
+    this.coachMarkers = Array.isArray(coachMarkers) ? coachMarkers : [];
+    this._lastActiveMarkerIdx = -1;
     this.fallingStartPerf = now + Math.max(0, leadInMs);
     this.fallingMaxEndMs = this.fallingNotes.reduce((m, n) => Math.max(m, n.endMs), 0);
     this._emitMode(this.fallingNotes.length ? 'falling' : 'live');
@@ -311,8 +316,11 @@ export class PianoWaterfall {
 
   clearFalling() {
     this.fallingNotes = [];
+    this.coachMarkers = [];
     this.fallingStartPerf = 0;
     this.fallingMaxEndMs = 0;
+    this._lastActiveMarkerIdx = -1;
+    if (this.onActiveMarker) this.onActiveMarker(null);
     this._emitMode('live');
   }
 
@@ -477,13 +485,85 @@ export class PianoWaterfall {
       ctx.restore();
     };
 
-    // 4. Falling Notes (MIDI Recorder playback, Handel demos, Song previews)
+    // 4. Falling Notes & Coach Replay Markers (MIDI Recorder, Song Arranger, Handel demos)
     if (this.fallingNotes.length > 0) {
       const elapsedMs = now - this.fallingStartPerf;
       if (elapsedMs > this.fallingMaxEndMs + 500) {
         this.clearFalling();
       } else {
         this._emitMode('falling');
+
+        // 4a. Coach Replay section lines & dashed ghost bars for suggested smoother inversions
+        if (this.coachMarkers.length > 0) {
+          let activeIdx = -1;
+          this.coachMarkers.forEach((mk, idx) => {
+            if (elapsedMs >= mk.tMs - 140 && elapsedMs <= mk.endMs + 220) activeIdx = idx;
+            const yLine = h - (mk.tMs - elapsedMs) * pxPerMs;
+            if (yLine < -20 || yLine > h + 20) return;
+
+            const strokeCol = mk.kind === 'voicing' ? '#fbbf24'
+              : (mk.kind === 'rhythm' ? '#f59e0b'
+              : (mk.kind === 'pedal' ? '#c084fc' : '#22c55e'));
+
+            ctx.save();
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = strokeCol;
+            ctx.globalAlpha = mk.kind === 'good' ? 0.22 : 0.55;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, yLine);
+            ctx.lineTo(w, yLine);
+            ctx.stroke();
+
+            // Draw dashed ghost bars showing the smoother inversion right alongside played notes
+            if (mk.ghostNotes && mk.ghostNotes.length) {
+              const yGhostTop = h - (mk.tMs + 420 - elapsedMs) * pxPerMs;
+              const barH = Math.max(10, yLine - yGhostTop);
+              ctx.setLineDash([4, 3]);
+              ctx.lineWidth = 1.6;
+              for (const gm of mk.ghostNotes) {
+                const gg = getKeyLaneGeometry(gm, this.baseMidi, w, this.whiteOffsets, this.blackDefs);
+                if (!gg.inRange) continue;
+                ctx.globalAlpha = 0.22;
+                ctx.fillStyle = '#22c55e';
+                drawRoundedRect(ctx, gg.x, Math.max(-4, yGhostTop), gg.w, barH, gg.w >= 12 ? 4 : 2);
+                ctx.fill();
+                ctx.globalAlpha = 0.85;
+                ctx.strokeStyle = '#4ade80';
+                ctx.stroke();
+              }
+            }
+
+            // Floating right-aligned callout pill
+            if (mk.badge && yLine >= 12 && yLine <= h - 8) {
+              ctx.setLineDash([]);
+              ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+              const tw = ctx.measureText(mk.badge).width + 12;
+              const bx = Math.max(6, w - tw - 8);
+              const by = yLine - 18;
+              ctx.globalAlpha = 0.9;
+              drawRoundedRect(ctx, bx, by, tw, 16, 4);
+              ctx.fillStyle = 'rgba(11, 13, 18, 0.88)';
+              ctx.fill();
+              ctx.strokeStyle = strokeCol;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              ctx.fillStyle = '#f8fafc';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(mk.badge, bx + tw / 2, by + 8.5);
+            }
+            ctx.restore();
+          });
+
+          if (activeIdx !== this._lastActiveMarkerIdx) {
+            this._lastActiveMarkerIdx = activeIdx;
+            if (this.onActiveMarker) {
+              this.onActiveMarker(activeIdx >= 0 ? this.coachMarkers[activeIdx] : null);
+            }
+          }
+        }
+
         // Draw white-key bars first, then black-key bars on top so overlap stays crisp
         for (let pass = 0; pass < 2; pass++) {
           for (const n of this.fallingNotes) {

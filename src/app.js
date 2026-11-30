@@ -57,6 +57,10 @@ import {
   buildSequenceNoteBlocks,
   buildTimedEventNoteBlocks,
 } from './waterfall.js';
+import {
+  arrangeSongForPiano,
+  analyzeMidiTake,
+} from './coach.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
 
@@ -154,12 +158,21 @@ export function initApp() {
     songBarIdx: 0,
     songShowHint: true,
     songMetronomeOn: false,
+    songMetronomeMode: 'off', // 'off' | 'all' | 'backbeat' | 'bar1'
+    songPlaying: false,
+    songPlayTimers: [],
+    songStyle: 'auto',
+    songSpeed: 1.0,
     songEditorOpen: false,
 
-    // MIDI Recorder playback state
+    // MIDI Recorder & Positive Live Coach state
     recPlaying: false,
     recPlayTimers: [],
     recTickTimer: null,
+    coachReview: null,
+    prevCoachReview: null,
+    coachOpen: false,
+    coachDetailsOpen: false,
 
     // Audio / MP3 & Links state
     audioAnalysis: null, // { title, duration, bpm, key, keyLabel, peaks, segments }
@@ -223,8 +236,22 @@ export function initApp() {
       if (!badge) return;
       badge.textContent = mode === 'falling' ? 'Falling ↓' : 'Live ↑';
       badge.className = mode === 'falling'
-        ? 'font-mono font-semibold text-[#38bdf8]'
-        : 'font-mono font-semibold text-[#2dd4bf]';
+        ? 'font-mono font-semibold text-[#38bdf8] shrink-0'
+        : 'font-mono font-semibold text-[#2dd4bf] shrink-0';
+    },
+    onActiveMarker: (mk) => {
+      const cap = $('waterfallCaption');
+      if (!cap) return;
+      if (!mk) {
+        cap.classList.add('hidden');
+        cap.textContent = '';
+        return;
+      }
+      cap.classList.remove('hidden');
+      cap.textContent = mk.caption || mk.badge || '';
+      cap.className = mk.kind === 'good'
+        ? 'truncate text-emerald-300 font-medium'
+        : (mk.kind === 'pedal' ? 'truncate text-purple-300 font-medium' : 'truncate text-amber-300 font-medium');
     },
   });
 
@@ -285,6 +312,11 @@ export function initApp() {
   // ==========================================================================
   sound.onStateChange = () => updateTopBadges();
   sound.onCancelSequences = () => waterfall.clearFalling();
+  sound.onPlayChord = (notes, dur, vel) => {
+    if (!state.waterfallOpen) return;
+    const ms = Math.max(320, Math.round((dur || 1.1) * 700));
+    notes.forEach(m => waterfall.pulseNote(m, ms, vel || 0.82));
+  };
   sound.onScheduleSequence = (payload) => {
     if (!state.waterfallOpen) return;
     if (payload.kind === 'sequence') {
@@ -1982,6 +2014,199 @@ export function initApp() {
     }
   }
 
+  function stopArrangedSong() {
+    state.songPlayTimers.forEach(t => clearTimeout(t));
+    state.songPlayTimers = [];
+    if (state.songPlaying) {
+      state.songPlaying = false;
+      sound.setSustain(false);
+      sound.allNotesOff();
+      waterfall.clearFalling();
+      waterfall.setSustain(0);
+      state.activeNotes.clear();
+      state.sustainedNotes.clear();
+      state.sustainPedal = false;
+      $('pedalBadge')?.classList.add('hidden');
+      onNotesChanged(false);
+      const btn = $('songPreviewBtn');
+      if (btn) btn.textContent = '▶ Play Song';
+    }
+  }
+
+  function toggleArrangedSongPlayback() {
+    if (state.songPlaying) {
+      stopArrangedSong();
+      return;
+    }
+    const song = state.activeSong;
+    if (!song || !song.bars.length) return;
+    stopMidiPlayback();
+    sound.cancelSequences();
+
+    const arr = arrangeSongForPiano(song, {
+      startBar: state.songBarIdx,
+      style: state.songStyle,
+      speed: state.songSpeed,
+    });
+    if (!arr.events.length) return;
+
+    state.songPlaying = true;
+    state.activeNotes.clear();
+    state.sustainedNotes.clear();
+    sound.allNotesOff();
+    const btn = $('songPreviewBtn');
+    if (btn) btn.textContent = '■ Stop Song';
+
+    const leadIn = (state.waterfallOpen && state.waterfallFull) ? 1400 : (state.waterfallOpen ? 900 : 0);
+    if (state.waterfallOpen) {
+      waterfall.scheduleFallingNotes(arr.noteBlocks, leadIn);
+    }
+
+    const toYamaha = !!(sound.midiOut && sound.useMidiOut);
+    arr.events.forEach(ev => {
+      const tid = setTimeout(() => {
+        if (!state.songPlaying) return;
+        if (ev.type === 'bar') {
+          state.songBarIdx = Math.min(song.bars.length - 1, ev.barIdx);
+          renderSongPlayThrough(song);
+        } else if (ev.type === 'noteOn') {
+          state.sustainedNotes.delete(ev.midi);
+          state.activeNotes.add(ev.midi);
+          if (toYamaha) sound.sendMidiNoteOn(ev.midi, ev.vel || 88);
+          else sound.noteOn(ev.midi, Math.max(0.22, (ev.vel || 88) / 127));
+          updatePianoVisuals();
+        } else if (ev.type === 'noteOff') {
+          if (toYamaha) sound.sendMidiNoteOff(ev.midi);
+          else sound.noteOff(ev.midi);
+          if (state.sustainPedal) {
+            state.sustainedNotes.add(ev.midi);
+          } else {
+            state.activeNotes.delete(ev.midi);
+            updatePianoVisuals();
+          }
+        } else if (ev.type === 'cc' && ev.controller === 64) {
+          const prevDown = state.sustainPedal;
+          if (toYamaha) {
+            sound.sendMidiSustainCC(ev.value);
+            state.sustainPedal = prevDown ? ev.value >= 26 : ev.value >= 38;
+          } else {
+            state.sustainPedal = sound.setSustainCC(ev.value);
+          }
+          waterfall.setSustain(ev.value / 127);
+          updatePedalBadge(ev.value, state.sustainPedal);
+          if (prevDown && !state.sustainPedal && state.sustainedNotes.size) {
+            state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
+            state.sustainedNotes.clear();
+            updatePianoVisuals();
+          }
+        }
+      }, leadIn + ev.t);
+      state.songPlayTimers.push(tid);
+    });
+
+    const endTid = setTimeout(() => {
+      stopArrangedSong();
+    }, leadIn + arr.durationMs + 500);
+    state.songPlayTimers.push(endTid);
+  }
+
+  function renderCoachReview() {
+    const card = $('coachReviewCard');
+    if (!card) return;
+    const rev = state.coachReview;
+    if (!rev || !rev.ready || !state.coachOpen) {
+      card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    $('coachMetaPill').textContent = `~${rev.bpm} BPM · Groove ${rev.scores.groove}% · Smooth ${rev.scores.smooth}%`;
+    const deltaEl = $('coachDeltaPill');
+    if (rev.deltaVsPrev) {
+      deltaEl.textContent = rev.deltaVsPrev;
+      deltaEl.classList.remove('hidden');
+    } else {
+      deltaEl.classList.add('hidden');
+    }
+
+    $('coachWinText').textContent = rev.win;
+    const focus = rev.primaryFocus;
+    $('coachFocusTitle').textContent = focus ? `🎯 ${focus.title}` : '';
+    $('coachFocusDetail').textContent = focus ? focus.detail : '';
+
+    const hasVoicingCompare = !!(focus && focus.yoursNotes && focus.smoothNotes);
+    $('coachHearYoursBtn').classList.toggle('hidden', !hasVoicingCompare);
+    $('coachHearSmoothBtn').classList.toggle('hidden', !hasVoicingCompare);
+    $('coachSpotSlowBtn').classList.toggle('hidden', !(focus && focus.loopEndMs > focus.loopStartMs));
+
+    const secRow = $('coachSectionRow');
+    const secChips = $('coachSectionChips');
+    secChips.innerHTML = '';
+    if (rev.sections && rev.sections.length > 1) {
+      secRow.classList.remove('hidden');
+      rev.sections.forEach(sec => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const colCls = sec.kind === 'good'
+          ? 'border-[var(--success)] text-[var(--success)]'
+          : (sec.kind === 'pedal' ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-[var(--warning)] text-[var(--warning)]');
+        b.className = `px-2 py-0.5 rounded-md border bg-[var(--card)] font-mono font-semibold cursor-pointer ${colCls}`;
+        b.textContent = `${sec.badge} ${sec.label}`;
+        b.title = sec.caption;
+        b.addEventListener('click', () => playRecordedRange(sec.startMs, sec.endMs, 0.85, true));
+        secChips.appendChild(b);
+      });
+    } else {
+      secRow.classList.add('hidden');
+    }
+
+    const secBox = $('coachSecondaryBox');
+    if (state.coachDetailsOpen) {
+      const extras = (rev.secondaryTips || []).map(t => `• <strong>${t.title}:</strong> ${t.detail}`);
+      extras.push(`• <strong>Scorecard:</strong> Groove ${rev.scores.groove}% · Smooth Hands ${rev.scores.smooth}% · Balance ${rev.scores.balance}% · Pedal ${rev.scores.pedal}%`);
+      extras.push('• <strong>Physical check-in:</strong> Shoulders dropped & wrists loose? (MIDI hears timing & touch, not posture!)');
+      secBox.innerHTML = extras.map(line => `<div>${line}</div>`).join('');
+      secBox.classList.remove('hidden');
+    } else {
+      secBox.classList.add('hidden');
+    }
+  }
+
+  async function askAiAboutTake() {
+    const out = $('coachAiOutput');
+    const rev = state.coachReview;
+    if (!out || !rev || !rev.ready) return;
+    if (!state.aiKey) {
+      out.textContent = 'Tip: Local Coach already works 100% offline above! To unlock optional AI musicality & style coaching on your takes, add your Gemini/OpenAI/Claude key in Tools ▾ → AI Key (saved locally on your device only).';
+      out.classList.remove('hidden');
+      return;
+    }
+    out.textContent = 'Listening to your take and thinking like a piano teacher…';
+    out.classList.remove('hidden');
+    const context = {
+      takeBpm: rev.bpm,
+      chords: rev.chordTrail,
+      scores: rev.scores,
+      win: rev.win,
+      primaryFocus: rev.primaryFocus?.title + ' — ' + rev.primaryFocus?.detail,
+      kidMode: state.tab === 'handel',
+      songTitle: state.tab === 'sheet' && state.activeSong ? state.activeSong.title : 'Free Play / Practice',
+    };
+    const prompt = state.tab === 'handel'
+      ? 'Give a warm, playful 3-sentence coaching tip for a 7-year-old pianist based on this take. Use High/Low instead of Left/Right, celebrate one win first, and give one fun mission.'
+      : 'Act as a warm, encouraging piano teacher. Give concise (3-4 sentences) positive-first musical feedback on this recorded take: celebrate what worked, explain the one highest-leverage rhythm or voice-leading tweak, and suggest one expressive phrasing or stylistic reharmonization idea.';
+    try {
+      const reply = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        question: prompt,
+        context,
+      });
+      out.textContent = reply || 'Coach had nothing extra to add right now — keep playing!';
+    } catch (err) {
+      out.textContent = `Could not reach AI Coach (${err.message || 'network error'}). Local Coach analysis above is always ready offline.`;
+    }
+  }
+
   function updateRecUI() {
     const recBtn = $('recBtn');
     const actions = $('recActions');
@@ -2013,26 +2238,67 @@ export function initApp() {
 
   function toggleMidiRecording() {
     stopMidiPlayback();
+    stopArrangedSong();
     if (recorder.recording) {
       clearInterval(state.recTickTimer);
       state.recTickTimer = null;
-      recorder.stop();
+      const take = recorder.stop();
       updateRecUI();
+      if (take && take.noteCount >= 2) {
+        const prev = state.coachReview;
+        const review = analyzeMidiTake(take, {
+          kidMode: state.tab === 'handel',
+          prevAnalysis: prev,
+          targetBpm: state.tab === 'sheet' && state.activeSong ? state.activeSong.bpm : null,
+        });
+        state.prevCoachReview = prev;
+        state.coachReview = review;
+        state.coachOpen = true;
+        state.coachDetailsOpen = false;
+        $('coachAiOutput')?.classList.add('hidden');
+        renderCoachReview();
+      }
       return;
     }
+    state.coachOpen = false;
+    renderCoachReview();
     recorder.start();
     updateRecUI();
     state.recTickTimer = setInterval(updateRecUI, 400);
   }
 
-  function toggleMidiPlayback() {
-    if (state.recPlaying) {
-      stopMidiPlayback();
-      return;
-    }
+  function playRecordedRange(rangeStartMs = 0, rangeEndMs = null, speed = 1.0, forceWaterfall = false) {
     const take = recorder.lastTake;
     if (!take || !take.events.length) return;
     if (recorder.recording) toggleMidiRecording();
+    stopArrangedSong();
+    stopMidiPlayback();
+
+    if (forceWaterfall && !state.waterfallOpen) {
+      state.waterfallOpen = true;
+      updateWaterfallUI();
+    }
+
+    const start = Math.max(0, Math.round(rangeStartMs || 0));
+    const end = rangeEndMs !== null ? Math.max(start + 250, Math.round(rangeEndMs)) : (take.durationMs + 100);
+    const spd = Math.max(0.5, Math.min(1.5, speed || 1.0));
+
+    // Slice events within [start, end] and re-zero timestamps scaled by speed
+    const sliced = [];
+    const opened = new Set();
+    take.events.forEach(ev => {
+      if (ev.t < start || ev.t > end) return;
+      const tScaled = Math.round((ev.t - start) / spd);
+      if (ev.type === 'noteOn') opened.add(ev.midi);
+      else if (ev.type === 'noteOff') {
+        if (!opened.has(ev.midi)) return;
+        opened.delete(ev.midi);
+      }
+      sliced.push({ ...ev, t: tScaled });
+    });
+    const sliceDurMs = Math.max(300, Math.round((end - start) / spd));
+    // Close any hanging notes cleanly at end of slice
+    opened.forEach(m => sliced.push({ t: sliceDurMs, type: 'noteOff', midi: m, vel: 0 }));
 
     state.recPlaying = true;
     state.activeNotes.clear();
@@ -2042,11 +2308,19 @@ export function initApp() {
 
     const leadIn = (state.waterfallOpen && state.waterfallFull) ? 1400 : (state.waterfallOpen ? 900 : 0);
     if (state.waterfallOpen) {
-      waterfall.scheduleFallingNotes(pairMidiEventsToNotes(take.events, take.durationMs), leadIn);
+      const blocks = pairMidiEventsToNotes(sliced, sliceDurMs);
+      const markers = (state.coachReview?.waterfallMarkers || [])
+        .filter(mk => mk.tMs >= start - 100 && mk.tMs <= end + 100)
+        .map(mk => ({
+          ...mk,
+          tMs: Math.max(0, Math.round((mk.tMs - start) / spd)),
+          endMs: Math.max(200, Math.round((mk.endMs - start) / spd)),
+        }));
+      waterfall.scheduleFallingNotes(blocks, leadIn, performance.now(), markers);
     }
 
     const toYamaha = !!(sound.midiOut && sound.useMidiOut);
-    take.events.forEach(ev => {
+    sliced.forEach(ev => {
       const tid = setTimeout(() => {
         if (!state.recPlaying) return;
         if (ev.type === 'noteOn') {
@@ -2089,8 +2363,16 @@ export function initApp() {
 
     const endTid = setTimeout(() => {
       stopMidiPlayback();
-    }, leadIn + take.durationMs + 500);
+    }, leadIn + sliceDurMs + 500);
     state.recPlayTimers.push(endTid);
+  }
+
+  function toggleMidiPlayback() {
+    if (state.recPlaying) {
+      stopMidiPlayback();
+      return;
+    }
+    playRecordedRange(0, null, 1.0, false);
   }
 
   async function copyRecordedMidi() {
@@ -2141,6 +2423,9 @@ export function initApp() {
     clearInterval(state.recTickTimer);
     state.recTickTimer = null;
     recorder.clear();
+    state.coachReview = null;
+    state.coachOpen = false;
+    renderCoachReview();
     updateRecUI();
   }
 
@@ -2195,14 +2480,60 @@ export function initApp() {
     buildPiano();
   });
 
-  // MIDI Recorder Buttons
+  // MIDI Recorder & Positive Coach Buttons
   $('recBtn').addEventListener('click', toggleMidiRecording);
   $('recPlayBtn').addEventListener('click', toggleMidiPlayback);
+  $('recCoachBtn').addEventListener('click', () => {
+    if (!state.coachReview && recorder.lastTake?.noteCount >= 2) {
+      state.coachReview = analyzeMidiTake(recorder.lastTake, { kidMode: state.tab === 'handel' });
+    }
+    state.coachOpen = !state.coachOpen;
+    renderCoachReview();
+  });
   $('recCopyBtn').addEventListener('click', copyRecordedMidi);
   $('recDownloadBtn').addEventListener('click', downloadRecordedMidi);
   $('recClearBtn').addEventListener('click', clearRecordedMidi);
 
-  document.querySelectorAll('.main-tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $('coachCloseBtn').addEventListener('click', () => {
+    state.coachOpen = false;
+    renderCoachReview();
+  });
+  $('coachDetailsBtn').addEventListener('click', () => {
+    state.coachDetailsOpen = !state.coachDetailsOpen;
+    renderCoachReview();
+  });
+  $('coachWatchBtn').addEventListener('click', () => {
+    playRecordedRange(0, null, 1.0, true);
+  });
+  $('coachAiBtn').addEventListener('click', askAiAboutTake);
+  $('coachHearYoursBtn').addEventListener('click', () => {
+    const f = state.coachReview?.primaryFocus;
+    if (!f || !f.yoursNotes) return;
+    sound.playSequence(f.yoursNotes, 820, (notes) => setHints([], notes));
+  });
+  $('coachHearSmoothBtn').addEventListener('click', () => {
+    const f = state.coachReview?.primaryFocus;
+    if (!f || !f.smoothNotes) return;
+    sound.playSequence(f.smoothNotes, 820, (notes, idx) => {
+      if (idx === 1 && f.smoothNotes[0]) {
+        const common = notes.filter(n => f.smoothNotes[0].includes(n));
+        const moved = notes.filter(n => !f.smoothNotes[0].includes(n));
+        setHints(common, moved);
+      } else {
+        setHints([], notes);
+      }
+    });
+  });
+  $('coachSpotSlowBtn').addEventListener('click', () => {
+    const f = state.coachReview?.primaryFocus;
+    if (!f) return;
+    playRecordedRange(f.loopStartMs || 0, f.loopEndMs || null, 0.75, true);
+  });
+
+  document.querySelectorAll('.main-tab-btn').forEach(b => b.addEventListener('click', () => {
+    stopArrangedSong();
+    switchTab(b.dataset.tab);
+  }));
   document.querySelectorAll('.song-stage-btn').forEach(b => b.addEventListener('click', () => {
     state.songStage = b.dataset.stage;
     renderSongTab();
@@ -2395,24 +2726,59 @@ export function initApp() {
       renderSongTab();
     }
   });
+  $('shuffleDrillsBtn').addEventListener('click', () => {
+    const song = state.activeSong;
+    if (!song || !song.drills || song.drills.length < 2) return;
+    let next = state.activeDrillIdx;
+    while (next === state.activeDrillIdx) {
+      next = Math.floor(Math.random() * song.drills.length);
+    }
+    state.activeDrillIdx = next;
+    state.drillPhase = 0;
+    state.drillReps = 0;
+    renderSongDrills(song);
+    const d = song.drills[next];
+    if (d) sound.playSequence([d.from.voicing.notes, d.to.voicing.notes], 780);
+  });
   $('songHintBtn').addEventListener('click', () => {
     state.songShowHint = !state.songShowHint;
     $('songHintBtn').textContent = `Show Keys: ${state.songShowHint ? 'On' : 'Off'}`;
     renderSongTab();
   });
-  $('songPreviewBtn').addEventListener('click', () => {
-    const song = state.activeSong;
-    if (!song) return;
-    const slice = song.bars.slice(state.songBarIdx, state.songBarIdx + 8);
-    sound.playSequence(slice.map(b => b.voicing.notes), Math.round(60000 / Math.max(60, song.bpm || 90) * 2), (_, i) => {
-      state.songBarIdx = Math.min(song.bars.length - 1, state.songBarIdx + (i > 0 ? 1 : 0));
-      renderSongPlayThrough(song);
-    });
+  $('songStyleSelect').addEventListener('change', (e) => {
+    state.songStyle = e.target.value || 'auto';
+    if (state.songPlaying) {
+      stopArrangedSong();
+      toggleArrangedSongPlayback();
+    }
   });
+  $('songSpeedBtn').addEventListener('click', () => {
+    state.songSpeed = state.songSpeed === 1.0 ? 0.75 : 1.0;
+    $('songSpeedBtn').textContent = `${Math.round(state.songSpeed * 100)}%`;
+    if (state.songPlaying) {
+      stopArrangedSong();
+      toggleArrangedSongPlayback();
+    }
+  });
+  $('songPreviewBtn').addEventListener('click', toggleArrangedSongPlayback);
   $('songMetronomeBtn').addEventListener('click', () => {
-    const bpm = state.activeSong?.bpm || 90;
-    state.songMetronomeOn = sound.toggleMetronome(bpm);
-    $('songMetronomeBtn').textContent = `Metronome: ${state.songMetronomeOn ? bpm + ' BPM' : 'Off'}`;
+    const bpm = Math.round((state.activeSong?.bpm || 90) * state.songSpeed);
+    const order = ['off', 'all', 'backbeat', 'bar1'];
+    const labels = {
+      off: 'Click: Off',
+      all: `Click: All (${bpm})`,
+      backbeat: `Click: 2 & 4 (${bpm})`,
+      bar1: `Click: Bar 1 (${bpm})`,
+    };
+    const next = order[(order.indexOf(state.songMetronomeMode) + 1) % order.length];
+    state.songMetronomeMode = next;
+    if (next === 'off') {
+      sound.stopMetronome();
+      state.songMetronomeOn = false;
+    } else {
+      state.songMetronomeOn = sound.startMetronome(bpm, null, next);
+    }
+    $('songMetronomeBtn').textContent = labels[next];
   });
 
   // Audio / MP3 & Link Buttons
@@ -2434,6 +2800,22 @@ export function initApp() {
     ], 1.9, 22050);
     analyzeAudioFile(encodePcmToWavBuffer(samples, sampleRate), 'Demo Track — Jazz ii–V–I Turnaround');
   });
+  function syncAudioTrackToWaterfall() {
+    if (!state.waterfallOpen || !state.audioAnalysis || !state.audioEl) return;
+    const curSec = state.audioEl.currentTime || 0;
+    const spd = state.audioSpeed || 1.0;
+    const blocks = [];
+    const markers = [];
+    (state.audioAnalysis.segments || []).forEach(seg => {
+      if (seg.end <= curSec) return;
+      const startMs = Math.max(0, Math.round(((seg.start - curSec) * 1000) / spd));
+      const endMs = Math.max(startMs + 220, Math.round(((seg.end - curSec) * 1000) / spd));
+      const notes = buildVoicing(seg.root, seg.q, 0);
+      notes.forEach(m => blocks.push({ midi: m, startMs, endMs: endMs - 40, vel: 96 }));
+      markers.push({ tMs: startMs, endMs, kind: 'good', badge: seg.symbol, caption: `Track chord: ${seg.symbol}` });
+    });
+    if (blocks.length) waterfall.scheduleFallingNotes(blocks, 0, performance.now(), markers);
+  }
   $('audioPlayBtn').addEventListener('click', () => {
     if (!state.audioEl) return;
     if (state.audioPlaying) {
@@ -2441,17 +2823,20 @@ export function initApp() {
       state.audioPlaying = false;
       $('audioPlayBtn').textContent = '▶ Play Track';
       cancelAnimationFrame(state.audioAnimId);
+      waterfall.clearFalling();
     } else {
       state.audioEl.playbackRate = state.audioSpeed;
       state.audioEl.play().catch(() => {});
       state.audioPlaying = true;
       $('audioPlayBtn').textContent = '⏸ Pause';
+      syncAudioTrackToWaterfall();
       tickAudioPlayback();
     }
   });
   $('audioSpeedSelect').addEventListener('change', (e) => {
     state.audioSpeed = parseFloat(e.target.value) || 1.0;
     if (state.audioEl) state.audioEl.playbackRate = state.audioSpeed;
+    if (state.audioPlaying) syncAudioTrackToWaterfall();
   });
   $('waveformCanvas').addEventListener('click', (e) => {
     if (!state.audioEl || !state.audioAnalysis) return;
@@ -2585,6 +2970,8 @@ export function initApp() {
     buildPiano();
   });
   $('clearBtn').addEventListener('click', () => {
+    stopArrangedSong();
+    stopMidiPlayback();
     state.activeNotes.clear();
     state.sustainedNotes.clear();
     state.sustainPedal = false;
