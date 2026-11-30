@@ -546,4 +546,37 @@ test('Positive Live Coach gives 1 Win + 1 cause-linked Voice-Leading Focus, ghos
   assert.ok(kidReview.primaryFocus.title.includes('Superglue'), 'Kid Mode should use playful Handel mission wording');
 });
 
+test('Calibrates cleanly on real mid-register ballad playing (Hey Jude F3–C4 RH + alternating LH bass + syncopated pedal)', () => {
+  // Authentic Hey Jude voicing: RH F3-A3-C4 (53,57,60) -> C/E E3-G3-C4 (52,55,60) -> Fmaj7 -> F7 (pedal blur!) -> 1.48s hesitation -> Bb
+  const events = [
+    // Bar 1: F with alternating LH F2 offbeats + textbook syncopated legato pedal (+36ms after attack)
+    { t: 1406, type: 'noteOn', midi: 53, vel: 66 }, { t: 1407, type: 'noteOn', midi: 57, vel: 72 }, { t: 1409, type: 'noteOn', midi: 60, vel: 68 },
+    { t: 1442, type: 'cc', controller: 64, value: 0 }, { t: 1444, type: 'noteOn', midi: 29, vel: 53 }, { t: 1626, type: 'cc', controller: 64, value: 127 },
+    { t: 1874, type: 'noteOn', midi: 41, vel: 46 }, // LH off-beat F2
+    { t: 2315, type: 'noteOn', midi: 53, vel: 66 }, { t: 2316, type: 'noteOn', midi: 57, vel: 72 }, { t: 2322, type: 'noteOn', midi: 60, vel: 68 },
+    { t: 2783, type: 'noteOn', midi: 41, vel: 45 },
+    { t: 3229, type: 'noteOn', midi: 53, vel: 67 }, { t: 3234, type: 'noteOn', midi: 57, vel: 74 }, { t: 3234, type: 'noteOn', midi: 60, vel: 72 },
+    { t: 3690, type: 'noteOn', midi: 41, vel: 44 },
+    // Bar 2: Smooth C (E3-G3-C4) with clean syncopated re-pedal (+10ms after attack!)
+    { t: 4120, type: 'noteOn', midi: 52, vel: 64 }, { t: 4122, type: 'noteOn', midi: 55, vel: 72 }, { t: 4125, type: 'noteOn', midi: 60, vel: 66 },
+    { t: 4132, type: 'cc', controller: 64, value: 0 }, { t: 4145, type: 'noteOn', midi: 36, vel: 52 }, { t: 4320, type: 'cc', controller: 64, value: 127 },
+    { t: 4580, type: 'noteOn', midi: 48, vel: 46 },
+    { t: 5030, type: 'noteOn', midi: 52, vel: 65 }, { t: 5032, type: 'noteOn', midi: 55, vel: 72 }, { t: 5035, type: 'noteOn', midi: 60, vel: 66 },
+    // Bar 3: Fmaj7 (53,57,60,64) -> F7 (53,57,60,63) with NO pedal lift (half-step E4 vs Eb4 clash!)
+    { t: 5930, type: 'noteOn', midi: 53, vel: 70 }, { t: 5932, type: 'noteOn', midi: 57, vel: 78 }, { t: 5935, type: 'noteOn', midi: 60, vel: 74 }, { t: 5936, type: 'noteOn', midi: 64, vel: 72 },
+    { t: 5945, type: 'cc', controller: 64, value: 0 }, { t: 5950, type: 'noteOn', midi: 29, vel: 52 }, { t: 6090, type: 'cc', controller: 64, value: 127 },
+    { t: 6820, type: 'noteOn', midi: 53, vel: 72 }, { t: 6822, type: 'noteOn', midi: 57, vel: 78 }, { t: 6825, type: 'noteOn', midi: 60, vel: 74 }, { t: 6826, type: 'noteOn', midi: 63, vel: 80 },
+    // Real 1.48s hesitation before Bb (53,58,62)
+    { t: 8300, type: 'noteOn', midi: 53, vel: 68 }, { t: 8302, type: 'noteOn', midi: 58, vel: 74 }, { t: 8304, type: 'noteOn', midi: 62, vel: 68 },
+    { t: 8315, type: 'cc', controller: 64, value: 0 }, { t: 8320, type: 'noteOn', midi: 34, vel: 54 }, { t: 8460, type: 'cc', controller: 64, value: 127 },
+  ];
+  const rev = analyzeMidiTake({ durationMs: 9200, events }, { kidMode: false });
+  assert.equal(rev.ready, true);
+  assert.ok(rev.bpm >= 60 && rev.bpm <= 74, `Expected ~66 BPM pulse (ignoring offbeat LH F2), got ${rev.bpm}`);
+  assert.ok(rev.scores.smooth >= 90, `Smooth F->C->Bb voice leading should score high, got ${rev.scores.smooth}`);
+  assert.ok(rev.scores.balance >= 92, `Supportive soft LH bass (vel 45-53) under RH (vel 66-78) should score high, got ${rev.scores.balance}`);
+  assert.equal(rev.primaryFocus.type, 'rhythm', `Should catch the 1.48s hesitation as primary focus, got ${rev.primaryFocus.type}`);
+  assert.ok(rev.secondaryTips.some(t => t.type === 'pedal'), 'Should detect half-step Fmaj7 -> F7 pedal blur while crediting syncopated lifts');
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);

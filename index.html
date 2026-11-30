@@ -5585,12 +5585,60 @@ function handLeapCost(fromNotes, toNotes) {
   return Math.abs(avgB - avgA);
 }
 
+function formatMmSs(ms) {
+  const sec = Math.max(0, Math.round((ms || 0) / 1000));
+  const m = Math.floor(sec / 60);
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+/**
+ * Split a chord/beat cluster into Left Hand (bass) vs Right Hand (upper chord/melody)
+ * adaptively by pitch gap so mid-register ballads (e.g. F3–A3–C4 over F1–F2) never
+ * misclassify RH chords as LH notes.
+ */
+function splitHandsCluster(notes) {
+  const sorted = [...notes].sort((a, b) => a.midi - b.midi);
+  if (sorted.length === 1) {
+    return sorted[0].midi <= 48
+      ? { low: sorted, high: [] }
+      : { low: [], high: sorted };
+  }
+  // Find widest pitch gap >= 7 semitones where lower side sits in bass register (<= 50)
+  let bestGap = 0;
+  let splitIdx = -1;
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = sorted[i].midi - sorted[i - 1].midi;
+    if (gap >= 7 && sorted[i - 1].midi <= 50 && gap > bestGap) {
+      bestGap = gap;
+      splitIdx = i;
+    }
+  }
+  if (splitIdx !== -1) {
+    return { low: sorted.slice(0, splitIdx), high: sorted.slice(splitIdx) };
+  }
+  // Fallback split at C3 (48) if any bass notes <= 48 exist, else keep all in upper hand
+  const low = sorted.filter(n => n.midi <= 48);
+  const high = sorted.filter(n => n.midi > 48);
+  return { low, high };
+}
+
+function hasHalfStepClash(prevMidis, currMidis) {
+  for (const a of prevMidis) {
+    for (const b of currMidis) {
+      const diff = Math.abs(a - b);
+      if (diff === 1 || diff === 11) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Analyze a recorded MIDI take using real piano-teacher pedagogy:
- * - Never floods the student: returns 1 specific Win + 1 primary Focus + secondary details
- * - Links timing hesitations to big hand jumps (cause over symptom)
- * - Exempts gentle phrase-ending ritardando
- * - Produces Waterfall Replay markers & 2-bar Practice Spot jump ranges
+ * - Adaptive LH/RH pitch-gap split (handles mid-register ballads like Hey Jude cleanly)
+ * - Separates alternating LH bass pulses from main beat/chord pulse
+ * - Detects real hesitations, cause-linked hand jumps, and half-step pedal blurs (honoring syncopated legato re-pedaling)
+ * - Returns 1 specific Win + 1 primary Focus + timestamped Waterfall Replay markers
  */
 function analyzeMidiTake(take, opts = {}) {
   const kidMode = !!opts.kidMode;
@@ -5616,11 +5664,11 @@ function analyzeMidiTake(take, opts = {}) {
     };
   }
 
-  // 1. Group simultaneous note-ons into musical clusters (chords / beats) within 80ms
+  // 1. Group simultaneous note-ons into musical clusters within 85ms
   const clusters = [];
   for (const ev of noteOns) {
     const last = clusters[clusters.length - 1];
-    if (last && ev.t - last.startMs <= 80 && !last.notes.some(n => n.midi === ev.midi)) {
+    if (last && ev.t - last.startMs <= 85 && !last.notes.some(n => n.midi === ev.midi)) {
       last.notes.push(ev);
       last.endOnsetMs = ev.t;
     } else {
@@ -5633,27 +5681,35 @@ function analyzeMidiTake(take, opts = {}) {
     }
   }
 
-  // Detect chords & split high/low hands per cluster
+  // Detect chords & split LH bass vs RH chords adaptively
   clusters.forEach(c => {
     const midis = c.notes.map(n => n.midi).sort((a, b) => a - b);
+    const { low, high } = splitHandsCluster(c.notes);
     c.midis = midis;
     c.spreadMs = c.endOnsetMs - c.startMs;
     c.avgVel = c.notes.reduce((s, n) => s + (n.vel || 88), 0) / c.notes.length;
-    c.lowNotes = c.notes.filter(n => n.midi < 60);
-    c.highNotes = c.notes.filter(n => n.midi >= 60);
-    c.rhMidis = c.highNotes.length >= 2 ? c.highNotes.map(n => n.midi).sort((a, b) => a - b) : midis;
-    c.chord = midis.length >= 2 ? detectChord(midis, false) : null;
-    if (c.chord && (c.chord.isSingle || c.chord.unknown)) c.chord = null;
+    c.lowNotes = low;
+    c.highNotes = high;
+    c.isBassPulseOnly = low.length > 0 && high.length === 0;
+    c.rhMidis = high.length >= 2 ? high.map(n => n.midi).sort((a, b) => a - b) : (high.length ? high.map(n => n.midi) : midis);
+    // Prefer full chord detection (includes bass slash notes), fallback to RH triad
+    let ch = midis.length >= 2 ? detectChord(midis, false) : null;
+    if (!ch || ch.isSingle || ch.unknown) {
+      ch = c.rhMidis.length >= 2 ? detectChord(c.rhMidis, false) : null;
+    }
+    c.chord = ch && !ch.isSingle && !ch.unknown ? ch : null;
     c.label = c.chord ? c.chord.symbol : midiName(midis[midis.length - 1]);
   });
 
-  // 2. Estimate natural pulse (BPM) & beat-grid deviations (exempting final-note ritardando!)
+  // 2. Estimate natural beat pulse on primary RH/chord beats (ignore alternating off-beat single bass pulses)
+  const beatClusters = clusters.filter(c => !c.isBassPulseOnly);
+  const pulseStream = beatClusters.length >= 3 ? beatClusters : clusters;
   const iois = [];
-  for (let i = 1; i < clusters.length; i++) {
-    const gap = clusters[i].startMs - clusters[i - 1].startMs;
-    if (gap >= 160 && gap <= 2400) iois.push(gap);
+  for (let i = 1; i < pulseStream.length; i++) {
+    const gap = pulseStream[i].startMs - pulseStream[i - 1].startMs;
+    if (gap >= 220 && gap <= 2400) iois.push(gap);
   }
-  const medIoi = iois.length ? median(iois) : 650;
+  const medIoi = iois.length ? median(iois) : 700;
   let estBpm = targetBpm || Math.round(60000 / medIoi);
   while (estBpm < 56) estBpm *= 2;
   while (estBpm > 156) estBpm = Math.round(estBpm / 2);
@@ -5661,58 +5717,95 @@ function analyzeMidiTake(take, opts = {}) {
 
   const rhythmIssues = [];
   const devPcts = [];
-  for (let i = 1; i < clusters.length; i++) {
-    const gap = clusters[i].startMs - clusters[i - 1].startMs;
-    const isFinalCluster = i === clusters.length - 1 && clusters.length >= 4;
+  for (let i = 1; i < pulseStream.length; i++) {
+    const prev = pulseStream[i - 1];
+    const curr = pulseStream[i];
+    const gap = curr.startMs - prev.startMs;
+    const isFinalCluster = i === pulseStream.length - 1 && pulseStream.length >= 4;
     const expectedMult = Math.max(1, Math.round(gap / gridUnitMs));
     const expectedMs = expectedMult * gridUnitMs;
     const deltaMs = Math.round(gap - expectedMs);
-    const ratio = Math.abs(deltaMs) / Math.max(200, expectedMs);
+    const ratio = Math.abs(deltaMs) / Math.max(220, expectedMs);
 
     // Exempt gentle phrase-ending slow-down (musical ritardando!)
     const isMusicalRit = isFinalCluster && deltaMs > 0 && ratio < 0.35;
+    // Detect real mid-song stumble / hesitation (e.g. 1.4s+ freeze between chord hits)
+    const isBigHesitation = !isFinalCluster && gap > gridUnitMs * 1.48 && gap < gridUnitMs * 2.4 && Math.abs(deltaMs) >= 140;
+
     if (!isMusicalRit) {
       devPcts.push(Math.min(1, ratio));
-      if (Math.abs(deltaMs) >= 55 && ratio >= 0.11) {
+      if (isBigHesitation || (Math.abs(deltaMs) >= 75 && ratio >= 0.13)) {
         rhythmIssues.push({
-          clusterIdx: i,
-          tMs: clusters[i].startMs,
-          deltaMs,
-          rushed: deltaMs < 0,
-          label: clusters[i].label,
+          clusterIdx: curr.index,
+          prevClusterIdx: prev.index,
+          tMs: curr.startMs,
+          deltaMs: isBigHesitation ? Math.round(gap - gridUnitMs) : deltaMs,
+          rushed: !isBigHesitation && deltaMs < 0,
+          isHesitation: isBigHesitation,
+          label: curr.label,
+          severity: isBigHesitation ? 2 : 1,
         });
       }
     }
-    clusters[i].timingDeltaMs = isMusicalRit ? 0 : deltaMs;
+    curr.timingDeltaMs = isMusicalRit ? 0 : (isBigHesitation ? Math.round(gap - gridUnitMs) : deltaMs);
   }
+  rhythmIssues.sort((a, b) => b.severity - a.severity || Math.abs(b.deltaMs) - Math.abs(a.deltaMs));
 
   const avgDev = devPcts.length ? devPcts.reduce((a, b) => a + b, 0) / devPcts.length : 0;
-  const grooveScore = Math.max(45, Math.min(99, Math.round(100 - avgDev * 170)));
+  const grooveScore = Math.max(48, Math.min(99, Math.round(100 - avgDev * 165)));
 
-  // 3. Voice-Leading & Smoother Inversion Analysis
+  // 3. Collapse repeated same-chord pulses into harmonic spans for accurate voice-leading & pedal checks
+  const rawChordClusters = clusters.filter(c => c.chord && c.rhMidis.length >= 3);
+  const chordSpans = [];
+  for (const c of rawChordClusters) {
+    const prevSpan = chordSpans[chordSpans.length - 1];
+    const sameHarmony = prevSpan
+      && prevSpan.chord.baseSymbol === c.chord.baseSymbol
+      && (prevSpan.lowNotes[0]?.midi ?? -1) % 12 === (c.lowNotes[0]?.midi ?? -1) % 12
+      && (c.startMs - prevSpan.lastMs) < Math.max(2600, gridUnitMs * 3.5);
+    if (sameHarmony) {
+      prevSpan.lastMs = c.startMs;
+      prevSpan.hits.push(c);
+    } else {
+      chordSpans.push({
+        index: chordSpans.length,
+        clusterIdx: c.index,
+        startMs: c.startMs,
+        lastMs: c.startMs,
+        chord: c.chord,
+        rhMidis: c.rhMidis,
+        lowNotes: c.lowNotes,
+        timingDeltaMs: c.timingDeltaMs || 0,
+        hits: [c],
+      });
+    }
+  }
+
+  // Voice-leading & smoother inversion check across actual chord changes
   const voicingIssues = [];
   let chordChanges = 0;
   let smoothChanges = 0;
-  const chordClusters = clusters.filter(c => c.chord && c.rhMidis.length >= 3);
 
-  for (let i = 1; i < chordClusters.length; i++) {
-    const prev = chordClusters[i - 1];
-    const curr = chordClusters[i];
+  for (let i = 1; i < chordSpans.length; i++) {
+    const prev = chordSpans[i - 1];
+    const curr = chordSpans[i];
     if (prev.chord.baseSymbol === curr.chord.baseSymbol) continue;
     chordChanges++;
 
     const leap = handLeapCost(prev.rhMidis, curr.rhMidis);
-    const vl = bestVoiceLeading(curr.chord.root, curr.chord.q, prev.rhMidis, useFlats(curr.chord.root, 'maj'));
+    const minM = Math.max(48, Math.min(...prev.rhMidis) - 5);
+    const maxM = Math.min(84, Math.max(...prev.rhMidis) + 5);
+    const vl = bestVoiceLeading(curr.chord.root, curr.chord.q, prev.rhMidis, useFlats(curr.chord.root, 'maj'), minM, maxM);
     const altLeap = handLeapCost(prev.rhMidis, vl.notes);
     const saved = Math.round(leap - altLeap);
 
     if (leap >= 4.5 && saved >= 2) {
       const keepNames = vl.common.map(m => midiName(m)).join(', ');
       const altNames = vl.notes.map(m => midiName(m)).join('–');
-      const linkedHesitation = (curr.timingDeltaMs || 0) >= 50;
+      const linkedHesitation = (curr.timingDeltaMs || 0) >= 65;
       voicingIssues.push({
-        clusterIdx: curr.index,
-        prevClusterIdx: prev.index,
+        clusterIdx: curr.clusterIdx,
+        prevClusterIdx: prev.clusterIdx,
         tMs: curr.startMs,
         fromSym: prev.chord.symbol,
         toSym: curr.chord.symbol,
@@ -5730,13 +5823,13 @@ function analyzeMidiTake(take, opts = {}) {
     }
   }
   const smoothScore = chordChanges > 0
-    ? Math.max(50, Math.min(99, Math.round(62 + (smoothChanges / chordChanges) * 37)))
+    ? Math.max(52, Math.min(99, Math.round(62 + (smoothChanges / chordChanges) * 37)))
     : 94;
 
-  // 4. Sustain Pedal (CC 64) Harmonic Overlap Analysis
+  // 4. Sustain Pedal (CC 64) Clarity — honors syncopated legato re-pedaling & catches half-step blurs (e.g. Fmaj7 -> F7)
   const cc64 = events.filter(e => e.type === 'cc' && e.controller === 64).sort((a, b) => a.t - b.t);
   const pedalIssues = [];
-  if (cc64.length > 0 && chordClusters.length >= 2) {
+  if (cc64.length > 0 && chordSpans.length >= 2) {
     const pedalAt = (t) => {
       let val = 0;
       for (const e of cc64) {
@@ -5747,47 +5840,63 @@ function analyzeMidiTake(take, opts = {}) {
     };
     const dippedBetween = (t0, t1) => cc64.some(e => e.t >= t0 && e.t <= t1 && e.value < 35);
 
-    for (let i = 1; i < chordClusters.length; i++) {
-      const prev = chordClusters[i - 1];
-      const curr = chordClusters[i];
-      if (prev.chord.root === curr.chord.root) continue;
-      const beforeDown = pedalAt(curr.startMs - 40) >= 55;
-      const afterDown = pedalAt(curr.startMs + 220) >= 55;
-      const cleanLift = dippedBetween(curr.startMs - 140, curr.startMs + 260);
+    for (let i = 1; i < chordSpans.length; i++) {
+      const prev = chordSpans[i - 1];
+      const curr = chordSpans[i];
+      const rootChanged = prev.chord.root !== curr.chord.root;
+      const halfStepClash = prev.chord.baseSymbol !== curr.chord.baseSymbol && hasHalfStepClash(prev.rhMidis, curr.rhMidis);
+      if (!rootChanged && !halfStepClash) continue;
+
+      const beforeDown = pedalAt(curr.startMs - 50) >= 55;
+      const afterDown = pedalAt(curr.startMs + 240) >= 55;
+      // Real pianists use syncopated legato pedaling: lifting 0..180ms right after the new chord lands!
+      const cleanLift = dippedBetween(curr.startMs - 140, curr.startMs + 240);
       if (beforeDown && afterDown && !cleanLift) {
         pedalIssues.push({
-          clusterIdx: curr.index,
+          clusterIdx: curr.clusterIdx,
+          prevClusterIdx: prev.clusterIdx,
           tMs: curr.startMs,
           fromSym: prev.chord.symbol,
           toSym: curr.chord.symbol,
+          halfStepClash,
         });
       }
     }
   }
-  const pedalScore = pedalIssues.length === 0 ? 96 : Math.max(58, 94 - pedalIssues.length * 14);
+  const pedalScore = pedalIssues.length === 0 ? 96 : Math.max(60, 95 - pedalIssues.length * 10);
 
-  // 5. Touch & Hand Balance (High / RH melody vs Low / LH bass)
-  const lowVels = noteOns.filter(n => n.midi < 60).map(n => n.vel || 85);
-  const highVels = noteOns.filter(n => n.midi >= 60).map(n => n.vel || 85);
-  let balanceScore = 92;
+  // 5. Touch & Hand Balance (using adaptive LH bass vs RH chord velocities!)
+  const lowVels = clusters.flatMap(c => c.lowNotes).map(n => n.vel || 65);
+  const highVels = clusters.flatMap(c => c.highNotes).map(n => n.vel || 80);
+  let balanceScore = 94;
   let balanceTip = null;
   if (lowVels.length >= 2 && highVels.length >= 2) {
     const avgLow = lowVels.reduce((a, b) => a + b, 0) / lowVels.length;
     const avgHigh = highVels.reduce((a, b) => a + b, 0) / highVels.length;
-    if (avgLow > avgHigh + 12) {
+    if (avgLow > avgHigh + 10) {
       balanceScore = 76;
       balanceTip = kidMode
         ? 'Your low notes were super strong! Try letting the high melody notes sing a tiny bit louder while the low notes whisper.'
-        : 'Your left-hand bass had great energy — try letting the left hand play ~15% softer so the top melody sings cleanly above it.';
+        : 'Your left-hand bass had great energy — try letting the left hand play ~15% softer so your right hand sings cleanly above it.';
     } else {
-      balanceScore = 95;
+      balanceScore = 96;
     }
   }
 
   // 6. Pick 1 Specific, Earned Win (Always First!)
-  const chordTrail = chordClusters.slice(0, 5).map(c => c.chord.symbol).join(' → ');
+  const uniqueTrail = [];
+  for (const sp of chordSpans) {
+    if (uniqueTrail[uniqueTrail.length - 1] !== sp.chord.symbol) uniqueTrail.push(sp.chord.symbol);
+    if (uniqueTrail.length >= 6) break;
+  }
+  const chordTrail = uniqueTrail.join(' → ');
+
   let win = '';
-  if (grooveScore >= 85 && chordTrail) {
+  if (grooveScore >= 84 && smoothScore >= 88 && chordTrail) {
+    win = kidMode
+      ? `Awesome steady beat (~${estBpm} BPM) and super smooth gliding on ${chordTrail}!`
+      : `Rock-solid groove (~${estBpm} BPM, ${grooveScore}% steady) and really smooth voice leading across ${chordTrail} — your hands barely had to jump!`;
+  } else if (grooveScore >= 84 && chordTrail) {
     win = kidMode
       ? `Awesome steady beat (~${estBpm} BPM) on ${chordTrail}! Your fingers marched right in time.`
       : `Locked-in pulse (~${estBpm} BPM, ${grooveScore}% steady) on ${chordTrail} — grounded, confident flow.`;
@@ -5795,14 +5904,10 @@ function analyzeMidiTake(take, opts = {}) {
     win = kidMode
       ? `Super smooth finger gliding between ${chordTrail} — barely any big jumps!`
       : `Really smooth voice leading across ${chordTrail} — your hands stayed relaxed and close to the keys.`;
-  } else if (balanceScore >= 92 && highVels.length >= 2 && lowVels.length >= 2) {
+  } else if (balanceScore >= 94 && highVels.length >= 2 && lowVels.length >= 2) {
     win = kidMode
-      ? `Lovely balance! Your high melody notes sang right over the low notes.`
-      : `Nice musical touch balance — your top melody voices came through clearly over the bass.`;
-  } else if (pedalScore >= 94 && cc64.length >= 2) {
-    win = kidMode
-      ? `Super clean sustain pedal lifts — every chord sounded crystal clear!`
-      : `Clean, thoughtful sustain pedaling — your chord changes stayed crisp without harmonic blur.`;
+      ? `Lovely balance! Your high notes sang right over the gentle low bass.`
+      : `Great hand balance — your left-hand bass stayed warm and supportive underneath your right-hand chords.`;
   } else {
     win = kidMode
       ? `Awesome take (${noteOns.length} notes played)! You kept the music moving all the way through.`
@@ -5815,7 +5920,8 @@ function analyzeMidiTake(take, opts = {}) {
   if (voicingIssues.length > 0) {
     const v = voicingIssues[0];
     const loopStart = Math.max(0, clusters[v.prevClusterIdx].startMs - 150);
-    const loopEnd = Math.min(take.durationMs || (v.tMs + 1200), v.tMs + 1100);
+    const loopEnd = Math.min(take.durationMs || (v.tMs + 1400), v.tMs + 1300);
+    const timeTag = take.durationMs > 15000 ? ` (${formatMmSs(v.tMs)})` : '';
     const causePrefix = v.linkedHesitation
       ? (kidMode
         ? `Your hand paused a tiny bit before ${v.toSym} because it had to leap! `
@@ -5830,7 +5936,7 @@ function analyzeMidiTake(take, opts = {}) {
     candidates.push({
       priority: v.linkedHesitation ? 100 : 88,
       type: 'voicing',
-      title: kidMode ? `Superglue Mission: ${v.fromSym} → ${v.toSym}` : `Smoother Inversion: ${v.fromSym} → ${v.toSym}`,
+      title: kidMode ? `Superglue Mission: ${v.fromSym} → ${v.toSym}${timeTag}` : `Smoother Inversion: ${v.fromSym} → ${v.toSym}${timeTag}`,
       detail: `${causePrefix}${glueText}`,
       tMs: v.tMs,
       clusterIdx: v.clusterIdx,
@@ -5841,21 +5947,23 @@ function analyzeMidiTake(take, opts = {}) {
     });
   }
 
-  // Only surface pure rhythm issue if it wasn't already explained by a linked hand jump
   const unlinkedRhythm = rhythmIssues.find(r => !voicingIssues.some(v => v.clusterIdx === r.clusterIdx && v.linkedHesitation));
   if (unlinkedRhythm) {
-    const prevIdx = Math.max(0, unlinkedRhythm.clusterIdx - 1);
-    const loopStart = Math.max(0, clusters[prevIdx].startMs - 150);
-    const loopEnd = Math.min(take.durationMs || (unlinkedRhythm.tMs + 1000), unlinkedRhythm.tMs + 950);
-    const dirWord = unlinkedRhythm.rushed ? 'a hair early' : 'a touch late';
+    const prevIdx = unlinkedRhythm.prevClusterIdx ?? Math.max(0, unlinkedRhythm.clusterIdx - 1);
+    const loopStart = Math.max(0, clusters[prevIdx].startMs - 400);
+    const loopEnd = Math.min(take.durationMs || (unlinkedRhythm.tMs + 1200), unlinkedRhythm.tMs + 1200);
+    const timeTag = take.durationMs > 15000 ? ` at ${formatMmSs(unlinkedRhythm.tMs)}` : '';
+    const dirWord = unlinkedRhythm.isHesitation
+      ? `paused briefly (+${unlinkedRhythm.deltaMs}ms)`
+      : (unlinkedRhythm.rushed ? `landed a hair early (${unlinkedRhythm.deltaMs}ms)` : `landed a touch late (+${unlinkedRhythm.deltaMs}ms)`);
     const advice = unlinkedRhythm.rushed
-      ? (kidMode ? 'Take one tiny breath before landing on it — try 3 calm passes!' : 'Take a relaxed breath before landing on it, or try 2 slow passes at 75% speed.')
-      : (kidMode ? 'Peek ahead to the next key one beat early — try 3 smooth passes!' : 'Look ahead to the next shape half a beat early, or loop this spot at 75% speed.');
+      ? (kidMode ? 'Take one tiny breath before landing on it — try 3 calm passes!' : 'Take a relaxed breath before landing on it, or loop this spot at 75% speed.')
+      : (kidMode ? 'Peek ahead to the next shape one beat early — try 3 smooth passes!' : 'Look ahead to the next shape half a beat early, or loop this 2-bar seam at 75% speed.');
     candidates.push({
-      priority: Math.abs(unlinkedRhythm.deltaMs) >= 90 ? 94 : 82,
+      priority: unlinkedRhythm.isHesitation ? 96 : (Math.abs(unlinkedRhythm.deltaMs) >= 95 ? 90 : 80),
       type: 'rhythm',
-      title: kidMode ? `Steady Beat Spot: ${unlinkedRhythm.label}` : `Timing Pocket: ${unlinkedRhythm.label} (${unlinkedRhythm.deltaMs > 0 ? '+' : ''}${unlinkedRhythm.deltaMs}ms)`,
-      detail: `Beat ${unlinkedRhythm.clusterIdx + 1} (${unlinkedRhythm.label}) landed ${dirWord}. ${advice}`,
+      title: kidMode ? `Steady Beat Spot: ${unlinkedRhythm.label}${timeTag}` : `Timing Seam: ${unlinkedRhythm.label}${timeTag}`,
+      detail: `Transition into ${unlinkedRhythm.label}${timeTag} ${dirWord}. ${advice}`,
       tMs: unlinkedRhythm.tMs,
       clusterIdx: unlinkedRhythm.clusterIdx,
       loopStartMs: loopStart,
@@ -5865,18 +5973,19 @@ function analyzeMidiTake(take, opts = {}) {
 
   if (pedalIssues.length > 0) {
     const p = pedalIssues[0];
-    const prevIdx = Math.max(0, p.clusterIdx - 1);
+    const prevIdx = p.prevClusterIdx ?? Math.max(0, p.clusterIdx - 1);
+    const timeTag = take.durationMs > 15000 ? ` (${formatMmSs(p.tMs)})` : '';
     candidates.push({
-      priority: 76,
+      priority: p.halfStepClash ? 86 : 76,
       type: 'pedal',
-      title: `Clean Pedal Lift: ${p.fromSym} → ${p.toSym}`,
+      title: `Clean Pedal Lift: ${p.fromSym} → ${p.toSym}${timeTag}`,
       detail: kidMode
         ? `Your pedal held ${p.fromSym} and ${p.toSym} together like paint mixing! Try a quick foot bounce right when ${p.toSym} lands.`
-        : `The sustain pedal stayed down from ${p.fromSym} into ${p.toSym}. Try a quick up-down re-pedal right as ${p.toSym} lands so both chords ring crystal clear.`,
+        : `The sustain pedal stayed down from ${p.fromSym} into ${p.toSym}${timeTag}. A quick up-down legato lift right as ${p.toSym} lands will keep the harmony crystal clear.`,
       tMs: p.tMs,
       clusterIdx: p.clusterIdx,
-      loopStartMs: Math.max(0, clusters[prevIdx].startMs - 150),
-      loopEndMs: Math.min(take.durationMs || (p.tMs + 1000), p.tMs + 950),
+      loopStartMs: Math.max(0, clusters[prevIdx].startMs - 300),
+      loopEndMs: Math.min(take.durationMs || (p.tMs + 1200), p.tMs + 1200),
     });
   }
 
@@ -5898,8 +6007,8 @@ function analyzeMidiTake(take, opts = {}) {
     type: 'celebrate',
     title: kidMode ? 'Ready for a Fun Challenge!' : 'Solid Pass — Ready to Level Up',
     detail: kidMode
-      ? 'Super clean take! Try playing it once softly like a whisper, or slightly faster.'
-      : 'Everything sat cleanly in pocket with smooth hands. Next pass, experiment with shaping dynamics (crescendo into bar 3, soft landing at the end).',
+      ? 'Super clean take! Try playing it once softly like a whisper, or climb one octave higher on the ending.'
+      : 'Everything sat cleanly in pocket with smooth hands and crisp pedaling. Next pass, try lifting your right hand up an inversion on the chorus/ending for extra lift.',
     tMs: 0,
     clusterIdx: 0,
     loopStartMs: 0,
@@ -5907,59 +6016,62 @@ function analyzeMidiTake(take, opts = {}) {
   };
   const secondaryTips = candidates.slice(1, 4);
 
-  // 8. Build Waterfall Replay Markers & Clickable Section Chips (max 8 clean landmarks)
-  const sections = [];
-  const waterfallMarkers = [];
-  const step = Math.max(1, Math.ceil(clusters.length / 8));
-
-  for (let i = 0; i < clusters.length; i += step) {
-    const c = clusters[i];
-    const nextT = clusters[Math.min(clusters.length - 1, i + step)]?.startMs || (take.durationMs || c.startMs + 800);
-    const vHit = voicingIssues.find(v => v.clusterIdx >= i && v.clusterIdx < i + step);
-    const rHit = rhythmIssues.find(r => r.clusterIdx >= i && r.clusterIdx < i + step);
-    const pHit = pedalIssues.find(p => p.clusterIdx >= i && p.clusterIdx < i + step);
-
-    let kind = 'good';
-    let badge = '✓';
-    let caption = `${c.label} — Steady & clean`;
-    let ghostNotes = null;
-
-    if (vHit) {
-      kind = 'voicing';
-      badge = '💡';
-      caption = `${vHit.fromSym} → ${vHit.toSym}: Try smoother ${vHit.altNames}`;
-      ghostNotes = vHit.ghostNotes;
-    } else if (rHit) {
-      kind = 'rhythm';
-      badge = '⏱';
-      caption = `${rHit.label}: ${rHit.rushed ? 'Slightly early' : 'Slightly late'} (${rHit.deltaMs > 0 ? '+' : ''}${rHit.deltaMs}ms)`;
-    } else if (pHit) {
-      kind = 'pedal';
-      badge = '🫧';
-      caption = `${pHit.fromSym} → ${pHit.toSym}: Quick pedal lift here`;
+  // 8. Build Smart Landmark Sections & Waterfall Replay Markers (Prioritizing real flagged spots!)
+  const showTimes = (take.durationMs || 0) >= 15000;
+  const landmarkMap = new Map();
+  const addLandmark = (tMs, endMs, label, kind, badge, caption, ghostNotes = null) => {
+    const bucket = Math.round(tMs / 1800);
+    const existing = landmarkMap.get(bucket);
+    const rank = { voicing: 4, rhythm: 3, pedal: 2, good: 1 };
+    if (!existing || (rank[kind] || 0) > (rank[existing.kind] || 0)) {
+      landmarkMap.set(bucket, { tMs, endMs, label, kind, badge, caption, ghostNotes });
     }
+  };
 
-    const secStart = Math.max(0, (i > 0 ? clusters[i - 1].startMs : c.startMs) - 120);
-    const secEnd = Math.min(take.durationMs || (nextT + 400), nextT + 500);
-    sections.push({
-      id: sections.length + 1,
-      label: c.label,
-      kind,
-      badge,
-      caption,
-      startMs: secStart,
-      endMs: Math.max(secStart + 500, secEnd),
-    });
+  voicingIssues.slice(0, 3).forEach(v => {
+    addLandmark(v.tMs, v.tMs + 1200, v.toSym, 'voicing', '💡', `${v.fromSym} → ${v.toSym}: Try smoother ${v.altNames}`, v.ghostNotes);
+  });
+  rhythmIssues.slice(0, 3).forEach(r => {
+    const desc = r.isHesitation ? `Hesitation (+${r.deltaMs}ms)` : (r.rushed ? `Early (${r.deltaMs}ms)` : `Late (+${r.deltaMs}ms)`);
+    addLandmark(r.tMs, r.tMs + 1200, r.label, 'rhythm', '⏱', `${r.label}: ${desc}`);
+  });
+  pedalIssues.slice(0, 3).forEach(p => {
+    addLandmark(p.tMs, p.tMs + 1200, p.toSym, 'pedal', '🫧', `${p.fromSym} → ${p.toSym}: Quick pedal lift here`);
+  });
 
-    waterfallMarkers.push({
-      tMs: (vHit?.tMs ?? rHit?.tMs ?? pHit?.tMs ?? c.startMs),
-      endMs: Math.max((vHit?.tMs ?? rHit?.tMs ?? pHit?.tMs ?? c.startMs) + 650, nextT),
-      kind,
-      badge: `${badge} ${c.label}`,
-      caption,
-      ghostNotes,
-    });
+  // Fill remaining slots (up to 8 total) with evenly spaced clean harmonic anchors
+  const anchorSource = chordSpans.length >= 2 ? chordSpans : pulseStream;
+  const anchorStep = Math.max(1, Math.ceil(anchorSource.length / 6));
+  for (let i = 0; i < anchorSource.length && landmarkMap.size < 8; i += anchorStep) {
+    const a = anchorSource[i];
+    const lbl = a.chord ? a.chord.symbol : a.label;
+    addLandmark(a.startMs, a.startMs + 1200, lbl, 'good', '✓', `${lbl} — Steady & clean`);
   }
+
+  const orderedLandmarks = [...landmarkMap.values()].sort((a, b) => a.tMs - b.tMs).slice(0, 8);
+  const sections = orderedLandmarks.map((lm, idx) => {
+    const startMs = Math.max(0, lm.tMs - 1400);
+    const endMs = Math.min(take.durationMs || (lm.tMs + 2200), lm.tMs + 2200);
+    const lbl = showTimes ? `${formatMmSs(lm.tMs)} ${lm.label}` : lm.label;
+    return {
+      id: idx + 1,
+      label: lbl,
+      kind: lm.kind,
+      badge: lm.badge,
+      caption: lm.caption,
+      startMs,
+      endMs: Math.max(startMs + 700, endMs),
+    };
+  });
+
+  const waterfallMarkers = orderedLandmarks.map(lm => ({
+    tMs: lm.tMs,
+    endMs: lm.endMs,
+    kind: lm.kind,
+    badge: `${lm.badge} ${lm.label}`,
+    caption: lm.caption,
+    ghostNotes: lm.ghostNotes,
+  }));
 
   // 9. Take-to-Take Progress Delta
   let deltaVsPrev = null;
