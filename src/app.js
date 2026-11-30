@@ -2182,24 +2182,20 @@ export function initApp() {
     }
     out.textContent = 'Listening to your take and thinking like a piano teacher…';
     out.classList.remove('hidden');
-    const context = {
-      takeBpm: rev.bpm,
-      chords: rev.chordTrail,
-      scores: rev.scores,
-      win: rev.win,
-      primaryFocus: rev.primaryFocus?.title + ' — ' + rev.primaryFocus?.detail,
-      kidMode: state.tab === 'handel',
-      songTitle: state.tab === 'sheet' && state.activeSong ? state.activeSong.title : 'Free Play / Practice',
-    };
-    const prompt = state.tab === 'handel'
-      ? 'Give a warm, playful 3-sentence coaching tip for a 7-year-old pianist based on this take. Use High/Low instead of Left/Right, celebrate one win first, and give one fun mission.'
-      : 'Act as a warm, encouraging piano teacher. Give concise (3-4 sentences) positive-first musical feedback on this recorded take: celebrate what worked, explain the one highest-leverage rhythm or voice-leading tweak, and suggest one expressive phrasing or stylistic reharmonization idea.';
+    const spotSummary = (rev.sections || [])
+      .filter(s => s.kind !== 'good')
+      .map(s => `- ${s.label}: ${s.caption}`)
+      .join('\n') || '- No major stumbles detected';
+    const songCtx = state.tab === 'sheet' && state.activeSong ? state.activeSong.title : 'Free Play / Practice';
+    const rolePrompt = state.tab === 'handel'
+      ? 'You are a warm, playful piano teacher coaching a 7-year-old. Use High/Low instead of Left/Right, celebrate one specific win first, and give one fun 3-try mission in 3 short sentences.'
+      : 'You are a warm, encouraging piano teacher (following the one-thing-at-a-time rule). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/voicing advice on the primary focus, and (3) suggest one tasteful musical upgrade (dynamics, inversion lift, or passing chord).';
+    const fullPrompt = `${rolePrompt}\n\nRecorded Piano Take Summary:\n- Context: ${songCtx}\n- Tempo: ~${rev.bpm} BPM (${rev.noteCount} notes)\n- Chords played: ${rev.chordTrail || 'n/a'}\n- Scores: Groove ${rev.scores.groove}%, Smooth Hands ${rev.scores.smooth}%, Balance ${rev.scores.balance}%, Pedal ${rev.scores.pedal}%\n- Local Coach Win: ${rev.win}\n- Primary Focus: ${rev.primaryFocus?.title || 'None'} — ${rev.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
     try {
       const reply = await callOptionalAiTutor({
         provider: state.aiProvider,
         apiKey: state.aiKey,
-        question: prompt,
-        context,
+        prompt: fullPrompt,
       });
       out.textContent = reply || 'Coach had nothing extra to add right now — keep playing!';
     } catch (err) {
