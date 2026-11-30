@@ -16,6 +16,7 @@ const moduleOrder = [
   'audio_midi.js',
   'waterfall.js',
   'coach.js',
+  'skill_profile.js',
   'app.js',
 ];
 

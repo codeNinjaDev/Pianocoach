@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KeySense — Handel Studio &amp; 2-Week Piano Coach</title>
-  <meta name="description" content="Interactive 2-week piano and plain-English music theory coach with chord sheet lesson builder, MP3 audio chord analysis, Web MIDI, and real-time voice leading." />
+  <title>KeySense — Handel Studio &amp; 4-Level Adaptive Piano Course</title>
+  <meta name="description" content="Interactive 4-level adaptive piano course and plain-English music theory coach with 5-pillar MIDI skill profile, chord sheet lesson builder, MP3 audio chord analysis, Web MIDI, and real-time voice leading." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-size='14' font-weight='700' fill='white'%3EKS%3C/text%3E%3C/svg%3E" />
   <!--PWA_HEAD_SLOT-->
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
@@ -147,6 +147,31 @@
     #pianoKeys.is-full-range {
       border-top: 2px solid #991b1b;
     }
+    #pianoKeys.cue-ghost .piano-white.is-hint-common {
+      background: linear-gradient(180deg, #fafafa 0%, color-mix(in srgb, var(--success) 15%, #f1f1f3) 100%);
+      box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    #pianoKeys.cue-ghost .piano-white.is-hint-move {
+      background: linear-gradient(180deg, #fafafa 0%, color-mix(in srgb, var(--warning) 15%, #f1f1f3) 100%);
+      box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--warning) 45%, transparent);
+    }
+    #pianoKeys.cue-ghost .piano-black.is-hint-common {
+      background: linear-gradient(180deg, #27272a 0%, color-mix(in srgb, var(--success) 38%, #18181b) 100%);
+    }
+    #pianoKeys.cue-ghost .piano-black.is-hint-move {
+      background: linear-gradient(180deg, #27272a 0%, color-mix(in srgb, var(--warning) 38%, #18181b) 100%);
+    }
+    #pianoKeys.cue-memory .piano-white.is-hint-common,
+    #pianoKeys.cue-memory .piano-white.is-hint-move {
+      background: linear-gradient(180deg, #fafafa 0%, #f1f1f3 88%, #e4e4e7 100%);
+      box-shadow: none;
+      color: #52525b;
+    }
+    #pianoKeys.cue-memory .piano-black.is-hint-common,
+    #pianoKeys.cue-memory .piano-black.is-hint-move {
+      background: linear-gradient(180deg, #27272a 0%, #18181b 82%, #09090b 100%);
+      color: #a1a1aa;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
@@ -159,14 +184,14 @@
           <div class="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight">KS</div>
           <div>
             <h1 class="text-sm font-bold tracking-tight leading-none">KeySense Coach</h1>
-            <div class="text-xs text-[var(--muted-foreground)] leading-tight">Handel Studio &amp; Piano</div>
+            <div class="text-xs text-[var(--muted-foreground)] leading-tight">Handel Studio &amp; Adaptive Course</div>
           </div>
-          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold">0/14 Days</span>
+          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold">0/24 Units</span>
         </div>
 
         <nav class="w-full sm:w-auto grid grid-cols-5 sm:flex items-center gap-1 bg-[var(--card)] p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
           <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="handel" data-active="true">Handel</button>
-          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="coach" data-active="false">2-Week</button>
+          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="coach" data-active="false">Course</button>
           <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="sheet" data-active="false">Songs</button>
           <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="audio" data-active="false">MP3</button>
           <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="jam" data-active="false">Jam</button>
@@ -182,6 +207,7 @@
 
       <!-- Hidden-by-default Secondary Utility Bar -->
       <div id="toolsBar" class="hidden flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-[var(--card-border)] text-xs">
+        <button id="profileToggleBtn" type="button" title="Switch active Skill Profile (Handel tab always records cleanly to Kid)" class="px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] font-semibold cursor-pointer">Profile: Adult</button>
         <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" title="Tap any low key below C3 on your MIDI keyboard to hear the current target chord hands-free">
           <input id="handsFreeChk" type="checkbox" class="accent-[var(--primary)]" />
           <span>Low Key = Hear Target</span>
@@ -411,44 +437,110 @@
     </section>
 
     <!-- ================================================================ -->
-    <!-- VIEW 1: 2-WEEK GUIDED COACH                                      -->
+    <!-- VIEW 1: 4-LEVEL ADAPTIVE PIANO COURSE (24 UNITS)                 -->
     <!-- ================================================================ -->
     <section id="view-coach" class="hidden space-y-3">
-      <!-- Compact Collapsible Roadmap Selector Bar -->
+      <!-- Compact Top Course Strip + Collapsible Roadmap / Skill Profile / Placement -->
       <div class="p-2.5 sm:px-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span id="lessonDayBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--primary)] shrink-0">Week 1 · Day 1</span>
+            <span id="lessonDayBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--primary)] shrink-0">Level 1 · Unit 1</span>
             <h3 id="lessonTitle" class="text-sm sm:text-base font-bold tracking-tight text-[var(--foreground)] truncate"></h3>
-            <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 14</span>
+            <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 24</span>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
             <div id="lessonStepDots" class="flex items-center gap-1"></div>
-            <button id="toggleRoadmapBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--foreground)] cursor-pointer">All 14 Days ▾</button>
+            <button id="toggleRoadmapBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--foreground)] cursor-pointer">All 4 Levels ▾</button>
+            <button id="toggleSkillProfileBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--primary)] cursor-pointer">Skill Profile ▾</button>
+            <button id="placementCheckBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-xs font-semibold text-[var(--warning)] cursor-pointer">🎯 60s Placement</button>
           </div>
         </div>
         <div class="w-full h-1 rounded-full bg-[var(--background)] overflow-hidden">
           <div id="coachProgressBar" class="h-full bg-[var(--success)] transition-all duration-300" style="width: 0%"></div>
         </div>
-        <div id="roadmapGridsWrap" class="hidden space-y-1.5 pt-1">
-          <div class="text-xs font-semibold text-[var(--muted-foreground)]">Week 1 — Gravity, Half-Step Magnets &amp; Smooth Inversions</div>
-          <div id="week1Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
-          <div class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Week 2 — Warm 7ths, Jazz Flow, Borrowed Black Keys &amp; New Keys</div>
-          <div id="week2Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
+
+        <!-- 4-Level / 24-Unit Collapsible Roadmap Drawer -->
+        <div id="roadmapGridsWrap" class="hidden space-y-2 pt-1.5 border-t border-[var(--card-border)]">
+          <div id="level1Header" class="text-xs font-semibold text-[var(--muted-foreground)]">Level 1 — Foundations &amp; Smooth Chords</div>
+          <div id="level1Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+          <div id="level2Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 2 — Groove, Bass &amp; Independence</div>
+          <div id="level2Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+          <div id="level3Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 3 — Harmony Colors &amp; Singing Melody</div>
+          <div id="level3Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+          <div id="level4Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 4 — Expressive Arranging &amp; Jazz</div>
+          <div id="level4Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+        </div>
+
+        <!-- 5-Pillar MIDI Skill Profile Drawer -->
+        <div id="skillProfileDrawer" class="hidden space-y-2.5 pt-2 border-t border-[var(--card-border)] text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="skillProfileActiveBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[var(--primary)] font-semibold">Adult Profile</span>
+              <span id="skillProfileTakesCount" class="font-mono text-[var(--muted-foreground)]">0 takes analyzed</span>
+            </div>
+            <span id="skillProfileGutBadge" class="font-mono text-[var(--muted-foreground)]">Ear Calibration: —</span>
+          </div>
+          <div id="skillPillarsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5"></div>
+          <div id="skillTransitionsWrap" class="hidden space-y-1">
+            <div class="text-[var(--muted-foreground)] font-medium">Slowest transitions (auto-queued for Warmup):</div>
+            <div id="skillTransitionsChips" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- 60-Second MIDI Placement Check Panel -->
+        <div id="placementPanel" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--warning)] space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-bold text-[var(--foreground)]">🎯 60-Second Play-Anything Placement Check</div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="placementTimerBadge" class="hidden font-mono font-semibold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--error)] text-[var(--error)]">0:00 / 1:00</span>
+              <button id="placementCancelBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
+            </div>
+          </div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            Play any song, chord progression, or short melody for 15–60 seconds on your keyboard. KeySense analyzes your groove, inversions, pedaling, and hand balance locally ($0) and recommends your starting Level &amp; Unit.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="placementStartBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">● Start 60s Check</button>
+            <button id="placementStopBtn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-[var(--error)] text-white font-semibold cursor-pointer">■ Stop &amp; Place Me</button>
+          </div>
+          <div id="placementResultBox" class="hidden p-2.5 rounded-lg bg-[var(--card)] border border-[var(--success)] space-y-1.5">
+            <div id="placementHeadline" class="font-bold text-[var(--success)]"></div>
+            <p id="placementReason" class="text-[var(--foreground)] leading-relaxed"></p>
+            <button id="placementJumpBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Jump to Recommended Unit →</button>
+          </div>
         </div>
       </div>
 
-      <!-- Music-Stand Stage Card for Active Day -->
+      <!-- Today's 15-Min Interleaved 3-Rep Session Runner -->
+      <div id="todaySessionCard" class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <span class="font-bold text-[var(--foreground)]">Today’s 15-Min Session</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-mono">Interleaved 3-Rep</span>
+            <span id="todaySessionSubtitle" class="text-[var(--muted-foreground)] truncate"></span>
+          </div>
+          <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Hide ▴</button>
+        </div>
+        <div id="todaySessionBody" class="space-y-2">
+          <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Music-Stand Stage Card for Active Unit -->
       <div class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
         <div id="lessonBanner" class="hidden px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--success)] text-[var(--success)] text-xs font-semibold"></div>
 
         <div class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
+              <button id="cueFadeBadge" type="button" title="Adaptive Cue Fading: tap to cycle Full -> Ghost -> Memory guides" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">Guides: Full</button>
+            </div>
             <button id="toggleCoachWhyBtn" type="button" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] cursor-pointer">Idea &amp; Ear Compare ▾</button>
           </div>
           <div id="lessonStepPrompt" class="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--foreground)] leading-snug"></div>
           <p id="lessonStepWhy" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed"></p>
+          <p id="lessonAudiatePrompt" class="text-xs text-[var(--primary)] leading-relaxed"></p>
         </div>
 
         <!-- Collapsible Big Idea + A/B Ear Comparison -->
@@ -464,8 +556,20 @@
           </div>
         </div>
 
+        <!-- Variable Transfer Challenge (Schmidt's Schema Theory) -->
+        <div id="transferChallengeBox" class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="min-w-0 space-y-0.5">
+            <div class="font-bold text-[var(--foreground)]">🔀 Transfer Challenge: <span id="transferChallengeTitle"></span></div>
+            <p id="transferChallengePrompt" class="text-[var(--muted-foreground)] leading-relaxed"></p>
+          </div>
+          <button id="transferDoneBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-semibold cursor-pointer shrink-0">Mark Mastered ★</button>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[var(--card-border)]">
-          <button id="lessonHearStepBtn" type="button" class="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer">▶ Hear Target</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="lessonAudiateBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer">🎧 Audiate First</button>
+            <button id="lessonHearStepBtn" type="button" class="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer">▶ Hear Target</button>
+          </div>
           <button id="lessonNextStepBtn" type="button" class="px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">Next Step →</button>
         </div>
       </div>
@@ -783,6 +887,15 @@
             <button id="coachAiBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--primary)] font-medium cursor-pointer">Ask AI</button>
             <button id="coachCloseBtn" type="button" aria-label="Close Coach Note" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
           </div>
+        </div>
+
+        <!-- Optional 1-Tap Self-Evaluation Gut-Check (Non-blocking; Win/Focus stay visible) -->
+        <div id="coachGutCheckRow" class="flex flex-wrap items-center gap-1.5 py-1.5 border-y border-[var(--card-border)]">
+          <span class="text-[var(--muted-foreground)] font-medium">How did that feel?</span>
+          <button type="button" class="gut-check-btn px-2 py-0.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-feel="smooth">Smooth</button>
+          <button type="button" class="gut-check-btn px-2 py-0.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-feel="rushed">Rushed</button>
+          <button type="button" class="gut-check-btn px-2 py-0.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-feel="fuzzy">Fuzzy</button>
+          <span id="coachGutFeedback" class="hidden text-[var(--primary)] font-medium leading-snug"></span>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">

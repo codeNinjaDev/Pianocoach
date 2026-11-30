@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KeySense — Handel Studio &amp; 2-Week Piano Coach</title>
-  <meta name="description" content="Interactive 2-week piano and plain-English music theory coach with chord sheet lesson builder, MP3 audio chord analysis, Web MIDI, and real-time voice leading." />
+  <title>KeySense — Handel Studio &amp; 4-Level Adaptive Piano Course</title>
+  <meta name="description" content="Interactive 4-level adaptive piano course and plain-English music theory coach with 5-pillar MIDI skill profile, chord sheet lesson builder, MP3 audio chord analysis, Web MIDI, and real-time voice leading." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-size='14' font-weight='700' fill='white'%3EKS%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#0f766e" />
@@ -180,6 +180,31 @@
     #pianoKeys.is-full-range {
       border-top: 2px solid #991b1b;
     }
+    #pianoKeys.cue-ghost .piano-white.is-hint-common {
+      background: linear-gradient(180deg, #fafafa 0%, color-mix(in srgb, var(--success) 15%, #f1f1f3) 100%);
+      box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    #pianoKeys.cue-ghost .piano-white.is-hint-move {
+      background: linear-gradient(180deg, #fafafa 0%, color-mix(in srgb, var(--warning) 15%, #f1f1f3) 100%);
+      box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--warning) 45%, transparent);
+    }
+    #pianoKeys.cue-ghost .piano-black.is-hint-common {
+      background: linear-gradient(180deg, #27272a 0%, color-mix(in srgb, var(--success) 38%, #18181b) 100%);
+    }
+    #pianoKeys.cue-ghost .piano-black.is-hint-move {
+      background: linear-gradient(180deg, #27272a 0%, color-mix(in srgb, var(--warning) 38%, #18181b) 100%);
+    }
+    #pianoKeys.cue-memory .piano-white.is-hint-common,
+    #pianoKeys.cue-memory .piano-white.is-hint-move {
+      background: linear-gradient(180deg, #fafafa 0%, #f1f1f3 88%, #e4e4e7 100%);
+      box-shadow: none;
+      color: #52525b;
+    }
+    #pianoKeys.cue-memory .piano-black.is-hint-common,
+    #pianoKeys.cue-memory .piano-black.is-hint-move {
+      background: linear-gradient(180deg, #27272a 0%, #18181b 82%, #09090b 100%);
+      color: #a1a1aa;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
@@ -192,14 +217,14 @@
           <div class="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight">KS</div>
           <div>
             <h1 class="text-sm font-bold tracking-tight leading-none">KeySense Coach</h1>
-            <div class="text-xs text-[var(--muted-foreground)] leading-tight">Handel Studio &amp; Piano</div>
+            <div class="text-xs text-[var(--muted-foreground)] leading-tight">Handel Studio &amp; Adaptive Course</div>
           </div>
-          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold">0/14 Days</span>
+          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold">0/24 Units</span>
         </div>
 
         <nav class="w-full sm:w-auto grid grid-cols-5 sm:flex items-center gap-1 bg-[var(--card)] p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
           <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="handel" data-active="true">Handel</button>
-          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="coach" data-active="false">2-Week</button>
+          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="coach" data-active="false">Course</button>
           <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="sheet" data-active="false">Songs</button>
           <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="audio" data-active="false">MP3</button>
           <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="jam" data-active="false">Jam</button>
@@ -215,6 +240,7 @@
 
       <!-- Hidden-by-default Secondary Utility Bar -->
       <div id="toolsBar" class="hidden flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-[var(--card-border)] text-xs">
+        <button id="profileToggleBtn" type="button" title="Switch active Skill Profile (Handel tab always records cleanly to Kid)" class="px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] font-semibold cursor-pointer">Profile: Adult</button>
         <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" title="Tap any low key below C3 on your MIDI keyboard to hear the current target chord hands-free">
           <input id="handsFreeChk" type="checkbox" class="accent-[var(--primary)]" />
           <span>Low Key = Hear Target</span>
@@ -444,44 +470,110 @@
     </section>
 
     <!-- ================================================================ -->
-    <!-- VIEW 1: 2-WEEK GUIDED COACH                                      -->
+    <!-- VIEW 1: 4-LEVEL ADAPTIVE PIANO COURSE (24 UNITS)                 -->
     <!-- ================================================================ -->
     <section id="view-coach" class="hidden space-y-3">
-      <!-- Compact Collapsible Roadmap Selector Bar -->
+      <!-- Compact Top Course Strip + Collapsible Roadmap / Skill Profile / Placement -->
       <div class="p-2.5 sm:px-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span id="lessonDayBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--primary)] shrink-0">Week 1 · Day 1</span>
+            <span id="lessonDayBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--primary)] shrink-0">Level 1 · Unit 1</span>
             <h3 id="lessonTitle" class="text-sm sm:text-base font-bold tracking-tight text-[var(--foreground)] truncate"></h3>
-            <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 14</span>
+            <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 24</span>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
             <div id="lessonStepDots" class="flex items-center gap-1"></div>
-            <button id="toggleRoadmapBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--foreground)] cursor-pointer">All 14 Days ▾</button>
+            <button id="toggleRoadmapBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--foreground)] cursor-pointer">All 4 Levels ▾</button>
+            <button id="toggleSkillProfileBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--primary)] cursor-pointer">Skill Profile ▾</button>
+            <button id="placementCheckBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-xs font-semibold text-[var(--warning)] cursor-pointer">🎯 60s Placement</button>
           </div>
         </div>
         <div class="w-full h-1 rounded-full bg-[var(--background)] overflow-hidden">
           <div id="coachProgressBar" class="h-full bg-[var(--success)] transition-all duration-300" style="width: 0%"></div>
         </div>
-        <div id="roadmapGridsWrap" class="hidden space-y-1.5 pt-1">
-          <div class="text-xs font-semibold text-[var(--muted-foreground)]">Week 1 — Gravity, Half-Step Magnets &amp; Smooth Inversions</div>
-          <div id="week1Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
-          <div class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Week 2 — Warm 7ths, Jazz Flow, Borrowed Black Keys &amp; New Keys</div>
-          <div id="week2Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
+
+        <!-- 4-Level / 24-Unit Collapsible Roadmap Drawer -->
+        <div id="roadmapGridsWrap" class="hidden space-y-2 pt-1.5 border-t border-[var(--card-border)]">
+          <div id="level1Header" class="text-xs font-semibold text-[var(--muted-foreground)]">Level 1 — Foundations &amp; Smooth Chords</div>
+          <div id="level1Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+          <div id="level2Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 2 — Groove, Bass &amp; Independence</div>
+          <div id="level2Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+          <div id="level3Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 3 — Harmony Colors &amp; Singing Melody</div>
+          <div id="level3Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+          <div id="level4Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 4 — Expressive Arranging &amp; Jazz</div>
+          <div id="level4Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+        </div>
+
+        <!-- 5-Pillar MIDI Skill Profile Drawer -->
+        <div id="skillProfileDrawer" class="hidden space-y-2.5 pt-2 border-t border-[var(--card-border)] text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="skillProfileActiveBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[var(--primary)] font-semibold">Adult Profile</span>
+              <span id="skillProfileTakesCount" class="font-mono text-[var(--muted-foreground)]">0 takes analyzed</span>
+            </div>
+            <span id="skillProfileGutBadge" class="font-mono text-[var(--muted-foreground)]">Ear Calibration: —</span>
+          </div>
+          <div id="skillPillarsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5"></div>
+          <div id="skillTransitionsWrap" class="hidden space-y-1">
+            <div class="text-[var(--muted-foreground)] font-medium">Slowest transitions (auto-queued for Warmup):</div>
+            <div id="skillTransitionsChips" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- 60-Second MIDI Placement Check Panel -->
+        <div id="placementPanel" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--warning)] space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-bold text-[var(--foreground)]">🎯 60-Second Play-Anything Placement Check</div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="placementTimerBadge" class="hidden font-mono font-semibold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--error)] text-[var(--error)]">0:00 / 1:00</span>
+              <button id="placementCancelBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
+            </div>
+          </div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            Play any song, chord progression, or short melody for 15–60 seconds on your keyboard. KeySense analyzes your groove, inversions, pedaling, and hand balance locally ($0) and recommends your starting Level &amp; Unit.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="placementStartBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">● Start 60s Check</button>
+            <button id="placementStopBtn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-[var(--error)] text-white font-semibold cursor-pointer">■ Stop &amp; Place Me</button>
+          </div>
+          <div id="placementResultBox" class="hidden p-2.5 rounded-lg bg-[var(--card)] border border-[var(--success)] space-y-1.5">
+            <div id="placementHeadline" class="font-bold text-[var(--success)]"></div>
+            <p id="placementReason" class="text-[var(--foreground)] leading-relaxed"></p>
+            <button id="placementJumpBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Jump to Recommended Unit →</button>
+          </div>
         </div>
       </div>
 
-      <!-- Music-Stand Stage Card for Active Day -->
+      <!-- Today's 15-Min Interleaved 3-Rep Session Runner -->
+      <div id="todaySessionCard" class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <span class="font-bold text-[var(--foreground)]">Today’s 15-Min Session</span>
+            <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-mono">Interleaved 3-Rep</span>
+            <span id="todaySessionSubtitle" class="text-[var(--muted-foreground)] truncate"></span>
+          </div>
+          <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Hide ▴</button>
+        </div>
+        <div id="todaySessionBody" class="space-y-2">
+          <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Music-Stand Stage Card for Active Unit -->
       <div class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
         <div id="lessonBanner" class="hidden px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--success)] text-[var(--success)] text-xs font-semibold"></div>
 
         <div class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
+              <button id="cueFadeBadge" type="button" title="Adaptive Cue Fading: tap to cycle Full -> Ghost -> Memory guides" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">Guides: Full</button>
+            </div>
             <button id="toggleCoachWhyBtn" type="button" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] cursor-pointer">Idea &amp; Ear Compare ▾</button>
           </div>
           <div id="lessonStepPrompt" class="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--foreground)] leading-snug"></div>
           <p id="lessonStepWhy" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed"></p>
+          <p id="lessonAudiatePrompt" class="text-xs text-[var(--primary)] leading-relaxed"></p>
         </div>
 
         <!-- Collapsible Big Idea + A/B Ear Comparison -->
@@ -497,8 +589,20 @@
           </div>
         </div>
 
+        <!-- Variable Transfer Challenge (Schmidt's Schema Theory) -->
+        <div id="transferChallengeBox" class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="min-w-0 space-y-0.5">
+            <div class="font-bold text-[var(--foreground)]">🔀 Transfer Challenge: <span id="transferChallengeTitle"></span></div>
+            <p id="transferChallengePrompt" class="text-[var(--muted-foreground)] leading-relaxed"></p>
+          </div>
+          <button id="transferDoneBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-semibold cursor-pointer shrink-0">Mark Mastered ★</button>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[var(--card-border)]">
-          <button id="lessonHearStepBtn" type="button" class="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer">▶ Hear Target</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="lessonAudiateBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer">🎧 Audiate First</button>
+            <button id="lessonHearStepBtn" type="button" class="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer">▶ Hear Target</button>
+          </div>
           <button id="lessonNextStepBtn" type="button" class="px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">Next Step →</button>
         </div>
       </div>
@@ -816,6 +920,15 @@
             <button id="coachAiBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--primary)] font-medium cursor-pointer">Ask AI</button>
             <button id="coachCloseBtn" type="button" aria-label="Close Coach Note" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
           </div>
+        </div>
+
+        <!-- Optional 1-Tap Self-Evaluation Gut-Check (Non-blocking; Win/Focus stay visible) -->
+        <div id="coachGutCheckRow" class="flex flex-wrap items-center gap-1.5 py-1.5 border-y border-[var(--card-border)]">
+          <span class="text-[var(--muted-foreground)] font-medium">How did that feel?</span>
+          <button type="button" class="gut-check-btn px-2 py-0.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-feel="smooth">Smooth</button>
+          <button type="button" class="gut-check-btn px-2 py-0.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-feel="rushed">Rushed</button>
+          <button type="button" class="gut-check-btn px-2 py-0.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" data-feel="fuzzy">Fuzzy</button>
+          <span id="coachGutFeedback" class="hidden text-[var(--primary)] font-medium leading-snug"></span>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -1462,670 +1575,1525 @@ function getNextChordSuggestions(chord, key, currentNotes, plainOnly = false) {
 
 // ----- curriculum.js -----
 // ============================================================================
-// KeySense 2-Week Guided Piano & Music Theory Curriculum (14 Daily Lessons)
-// Philosophy: Feel First, Name Second — Plain English + Finger-Level Clarity
+// KeySense 4-Level Adaptive Piano Course (24 Units, Beginner -> Intermediate)
+// Learning Science Baked In: Sound Before Symbol (Audiate First), External
+// Focus of Attention, Adaptive Cue Fading, Variable Transfer Challenges
 // ============================================================================
 
-const CURRICULUM = [
+const COURSE_LEVELS = [
+  {
+    level: 1,
+    id: 'L1',
+    name: 'Level 1 · Foundations & Smooth Chords',
+    subtitle: 'Beginner — Chord Gravity, Inversions & Legato Pedal',
+    badge: 'Beginner',
+    repertoireSummary: 'Let It Be · Lean on Me · Reinagle Op. 1 No. 1',
+  },
+  {
+    level: 2,
+    id: 'L2',
+    name: 'Level 2 · Groove, Bass & Independence',
+    subtitle: 'Late Beginner — Alternating Bass, Slash Chords & Touch Balance',
+    badge: 'Late Beginner',
+    repertoireSummary: 'Someone Like You · Hallelujah · Bach Minuet in G',
+  },
+  {
+    level: 3,
+    id: 'L3',
+    name: 'Level 3 · Harmony Colors & Singing Melody',
+    subtitle: 'Early Intermediate — Warm 7ths, Borrowed Chords & Pinky Voicing',
+    badge: 'Early Interm.',
+    repertoireSummary: 'Creep · Imagine · Burgmüller La Candeur',
+  },
+  {
+    level: 4,
+    id: 'L4',
+    name: 'Level 4 · Expressive Arranging & Jazz',
+    subtitle: 'Intermediate — Jazz ii–V–I, All Keys, Turnarounds & Ear Fills',
+    badge: 'Intermediate',
+    repertoireSummary: 'Autumn Leaves · Vienna · Burgmüller Arabesque',
+  },
+];
+
+const COURSE_UNITS = [
   // ==========================================================================
-  // WEEK 1: FEELING MUSICAL GRAVITY, SHARED NOTES & INVERSIONS
+  // LEVEL 1: FOUNDATIONS & SMOOTH CHORDS (Units 1–6)
   // ==========================================================================
   {
+    id: 'L1U1',
+    level: 1,
+    unitInLevel: 1,
     day: 1,
     week: 1,
+    legacyDay: 1,
+    kind: 'interactive',
+    skillTag: 'fluency',
     title: 'Finding Home & The Skip-a-Key Shape',
     duration: '4 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Foundations',
-    bigIdea: 'Most chords on piano start from one simple hand shape: play a white key, skip one, play, skip one, play. Changing just the middle finger by 1 tiny key switches the entire mood from bright to tender.',
+    songTitle: 'Lean on Me',
+    audiatePrompt: 'Listen to how shifting one inner voice by a half-step turns bright sunlight (C) into warm twilight (Cm).',
+    audiateSeq: [[60, 64, 67], [60, 63, 67], [60, 64, 67]],
+    bigIdea: 'Most chords on piano bloom from one resonant shape: play a white key, skip one, play, skip one, play. Lowering just the middle voice by one half-step transforms the color from open and bright to tender and reflective.',
     compare: {
       labelA: 'Hear C Major (Bright)',
       seqA: [[60, 64, 67]],
       labelB: 'Hear C Minor (Tender)',
       seqB: [[60, 63, 67]],
-      takeaway: 'Listen to the middle note: E (white key) feels open and sunny; Eb (1 key lower) instantly feels moody and reflective.'
+      takeaway: 'Listen to the middle voice: E sounds open and sunny; Eb (one half-step lower) instantly paints a tender, reflective mood.',
+    },
+    transferChallenge: {
+      title: 'Whisper-Soft Dynamics Pass',
+      kind: 'dynamics',
+      prompt: 'Play C → Cm → C once whisper-soft (pp), listening for all three notes to bloom together like a warm bell.',
     },
     steps: [
       {
         prompt: 'Play C Major (C · E · G) — your Home base.',
-        why: 'Notice the "skip-a-white-key" shape. C is the anchor, E gives it brightness, and G makes it feel solid.',
+        why: 'Hear the open, grounded resonance of C, E, and G ringing together evenly.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Skip D and F — 3 white keys'
+        magnetNote: 'Skip D and F — 3 white keys',
       },
       {
         prompt: 'Now lower ONLY the middle note 1 key down (E → Eb) to play C Minor.',
-        why: 'Keep C and G anchored! Dropping just the 3rd by one half-step is what separates EVERY Major chord from EVERY Minor chord.',
+        why: 'Keep C and G glowing steadily while E melts down to Eb — that one half-step separates every Major chord from Minor.',
         targetChord: 'Cm',
         suggestedNotes: [60, 63, 67],
-        magnetNote: 'Keep C & G · Drop E ↓ Eb'
+        magnetNote: 'Keep C & G · Drop E ↓ Eb',
       },
       {
         prompt: 'Lift Eb back up to E to return to bright C Major.',
-        why: 'Feel that instant sunshine! You just discovered the #1 emotional lever in all of music.',
+        why: 'Hear the sunshine return! You now control the #1 emotional color lever in music.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Lift Eb ↑ E back to Home'
-      }
-    ]
+        magnetNote: 'Lift Eb ↑ E back to Home',
+      },
+    ],
   },
   {
+    id: 'L1U2',
+    level: 1,
+    unitInLevel: 2,
     day: 2,
     week: 1,
+    legacyDay: 2,
+    kind: 'interactive',
+    skillTag: 'fluency',
     title: 'The 3 Chord Jobs: Home, Journey, Tension',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Gravity',
-    bigIdea: 'Every chord in a song has one of three jobs: Home (rest), Journey (stepping away), or Tension (pulling you back). In C Major, that is C (1), F (4), and G (5).',
+    songTitle: 'Lean on Me',
+    audiatePrompt: 'Hear the classic story arc: grounded Home (C), open Journey (F), expectant Tension (G), and calm arrival Home (C).',
+    audiateSeq: [[60, 64, 67], [53, 57, 60], [55, 59, 62], [60, 64, 67]],
+    bigIdea: 'Every chord in a song plays one of three musical roles: Home (rest), Journey (opening the sky), or Tension (pulling you back). In C Major, that is C (1), F (4), and G (5).',
     compare: {
       labelA: 'Stop on G (Unfinished)',
       seqA: [[60, 64, 67], [53, 57, 60], [55, 59, 62]],
       labelB: 'Resolve G → C (Finished!)',
       seqB: [[60, 64, 67], [53, 57, 60], [55, 59, 62], [60, 64, 67]],
-      takeaway: 'Stopping on G feels like someone stopped mid-sentence. Returning to C closes the loop.'
+      takeaway: 'Stopping on G sounds like a sentence left hanging mid-air. Returning to C completes the musical thought.',
+    },
+    transferChallenge: {
+      title: 'Gapped Click (Bar 1 Only)',
+      kind: 'gapped_metro',
+      prompt: 'Play C → F → G → C holding 4 steady beats each while feeling the pulse internally across the silent beats.',
     },
     steps: [
       {
         prompt: 'Start at Home: play C (1).',
-        why: 'This establishes musical gravity — your ear now treats C as the ground floor.',
+        why: 'Establishes musical gravity — your ear now hears C as the ground floor.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Job: Home (1)'
+        magnetNote: 'Job: Home (1)',
       },
       {
         prompt: 'Go on a Journey: play F (4) using F · A · C.',
-        why: 'F steps away from Home and opens up the sky. Notice it still shares the note C with Home!',
+        why: 'F opens up the harmonic horizon while still sharing the glowing note C with Home.',
         targetChord: 'F',
         suggestedNotes: [53, 57, 60],
-        magnetNote: 'Job: Journey (4) · Shares C'
+        magnetNote: 'Job: Journey (4) · Shares C',
       },
       {
         prompt: 'Build Tension: slide up 1 white key to G (5) using G · B · D.',
-        why: 'Feel how G refuses to rest? B is sitting right below C, begging to climb home.',
+        why: 'Hear how G leans forward — B sits right below C, pulling the ear homeward.',
         targetChord: 'G',
         suggestedNotes: [55, 59, 62],
-        magnetNote: 'Job: Tension (5) · B wants ↑ C'
+        magnetNote: 'Job: Tension (5) · B wants ↑ C',
       },
       {
         prompt: 'Come Home: play C (1) to release the tension.',
-        why: 'You just played the 1 → 4 → 5 → 1 backbone behind folk, rock, blues, and classical music.',
+        why: 'You just shaped the 1 → 4 → 5 → 1 backbone behind folk, rock, gospel, and classical phrases.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Tension resolved → Home!'
-      }
-    ]
+        magnetNote: 'Tension resolved → Home!',
+      },
+    ],
   },
   {
+    id: 'L1U3',
+    level: 1,
+    unitInLevel: 3,
     day: 3,
     week: 1,
+    legacyDay: 3,
+    kind: 'interactive',
+    skillTag: 'fluency',
     title: 'Half-Step Magnets: Why G7 Pulls So Hard',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Tension',
-    bigIdea: 'Why does a dominant 7th chord (G7) pull magnetically into C? Two notes inside it—B and F—each sit one tiny half-step away from notes inside C (B ↑ C and F ↓ E).',
+    songTitle: 'Let It Be',
+    audiatePrompt: 'Hear the two sparkling magnetic voices inside G7 (B and F) resolve inward by half-step into C and E.',
+    audiateSeq: [[59, 65], [60, 64], [55, 59, 62, 65], [60, 64, 67]],
+    bigIdea: 'A dominant 7th chord (G7) pulls magnetically into C because two notes inside it — B and F — each sit one half-step from notes inside C (B ↑ C and F ↓ E).',
     compare: {
       labelA: 'Plain G → C',
       seqA: [[55, 59, 62], [60, 64, 67]],
       labelB: 'Magnetic G7 → C',
       seqB: [[55, 59, 62, 65], [60, 64, 67]],
-      takeaway: 'Adding F to G creates a gritty double-magnet: B pulls up to C while F melts down to E.'
+      takeaway: 'Adding F creates a vibrant double-magnet: B leans up to C while F melts warmly down to E.',
+    },
+    transferChallenge: {
+      title: 'No-Guide Ear Snap',
+      kind: 'memory',
+      prompt: 'Switch Guides to Memory and play G7 → C twice purely by listening for the B↑C and F↓E release.',
     },
     steps: [
       {
         prompt: 'Play ONLY the 2 magnet notes together: B3 and F4.',
-        why: 'Hear that crunchy tension? Musicians call this a tritone — it is literally two coiled springs.',
+        why: 'Listen to that electric tension — musicians call this a tritone, like two coiled springs.',
         targetNotes: [59, 65],
         suggestedNotes: [59, 65],
-        magnetNote: 'Two coiled springs: B & F'
+        magnetNote: 'Two coiled springs: B & F',
       },
       {
         prompt: 'Snap them 1 half-step apart into C4 and E4!',
-        why: 'B moved UP 1 key to C, and F moved DOWN 1 key to E. That tiny double motion is the engine of Western harmony.',
+        why: 'B glides UP to C while F melts DOWN to E. That tiny double motion drives Western harmony.',
         targetNotes: [60, 64],
         suggestedNotes: [60, 64],
-        magnetNote: 'B ↑ C · F ↓ E (half-step snap!)'
+        magnetNote: 'B ↑ C · F ↓ E (half-step snap!)',
       },
       {
         prompt: 'Now play full G7 (G · B · D · F).',
-        why: 'You can hear those exact two magnets (B and F) pulsing right inside the chord.',
+        why: 'Hear those exact two magnet tones humming warmly inside the full chord.',
         targetChord: 'G7',
         suggestedNotes: [55, 59, 62, 65],
-        magnetNote: 'Magnets armed: B & F'
+        magnetNote: 'Magnets armed: B & F',
       },
       {
         prompt: 'Resolve cleanly into C (C · E · G).',
-        why: 'Pure release! Whenever you see a "7" chord (like D7, A7, E7), it is holding this exact double-magnet.',
+        why: 'Pure release! Whenever you see any "7" chord (D7, A7, E7), listen for this exact double-magnet.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'B ↑ C · F ↓ E · G stays!'
-      }
-    ]
+        magnetNote: 'B ↑ C · F ↓ E · G stays!',
+      },
+    ],
   },
   {
+    id: 'L1U4',
+    level: 1,
+    unitInLevel: 4,
     day: 4,
     week: 1,
-    title: 'Shared Notes: Move Just 1 Finger (C → Am)',
+    legacyDay: 4,
+    kind: 'interactive',
+    skillTag: 'smooth',
+    title: 'Shared Notes: Move Just 1 Finger (C → Am → F)',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Voice Leading',
-    bigIdea: 'Chords sound glued together when they share notes. C (C–E–G) and Am (A–C–E) share TWO notes—so you only move one finger to switch from bright to emotional.',
+    songTitle: 'Stand By Me',
+    audiatePrompt: 'Listen to the steady inner glow of C and E while only the top voice rises gently from G → A → F.',
+    audiateSeq: [[60, 64, 67], [60, 64, 69], [60, 65, 69], [59, 62, 67]],
+    bigIdea: 'Chords sound glued together like a choir when they share notes. C (C–E–G) and Am (C–E–A) share two voices, so one tiny shift transforms the sound from bright to deeply emotional.',
     compare: {
-      labelA: 'C → Am (1 finger moves)',
+      labelA: 'C → Am (1 voice shifts)',
       seqA: [[60, 64, 67], [60, 64, 69]],
       labelB: 'C → Am → F → G',
       seqB: [[60, 64, 67], [60, 64, 69], [60, 65, 69], [59, 62, 67]],
-      takeaway: 'Notice how smooth the top melody sounds when your hand barely travels!'
+      takeaway: 'Notice how singing and unbroken the top line sounds when the shared tones stay calm.',
+    },
+    transferChallenge: {
+      title: 'Ghost-Guide Loop',
+      kind: 'memory',
+      prompt: 'Cycle C → Am → F → G three times with Ghost Guides, letting the shared C ring like a quiet thread.',
     },
     steps: [
       {
         prompt: 'Play C Major (C4 · E4 · G4).',
-        why: 'Feel where your three fingers sit—we are about to keep two of them glued down.',
+        why: 'Hear C and E ringing warmly — they will stay right in place as the harmony shifts.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Anchor C & E'
+        magnetNote: 'Anchor C & E',
       },
       {
-        prompt: 'Keep C & E down and move ONLY G → A to play Am!',
-        why: 'This is A minor (C · E · A). Same chord, zero hand-jump! Sharing 2 notes makes C → Am feel seamless.',
+        prompt: 'Keep C & E glowing and lift ONLY G → A to play Am!',
+        why: 'This is A minor (C · E · A) with zero leap. Sharing two notes makes C → Am feel seamless.',
         targetChord: 'Am',
         suggestedNotes: [60, 64, 69],
-        magnetNote: 'Keep C, E · Move G ↑ A'
+        magnetNote: 'Keep C, E · Move G ↑ A',
       },
       {
-        prompt: 'Keep C & A down and move ONLY E → F to play F Major!',
-        why: 'Whoa—just ONE finger moved again! Am and F also share two notes (C and A).',
+        prompt: 'Keep C & A glowing and nudge ONLY E → F to play F Major!',
+        why: 'One subtle voice shift again — Am and F share both C and A.',
         targetChord: 'F',
         suggestedNotes: [60, 65, 69],
-        magnetNote: 'Keep C, A · Move E ↑ F'
+        magnetNote: 'Keep C, A · Move E ↑ F',
       },
       {
         prompt: 'Step into G (B3 · D4 · G4) to set up the return home.',
-        why: 'You just played C → Am → F → G (the classic 50s ballad loop) barely moving your hand!',
+        why: 'You just shaped the classic C → Am → F → G ballad sound with effortless polish.',
         targetChord: 'G',
         suggestedNotes: [59, 62, 67],
-        magnetNote: 'Tension ready for C'
-      }
-    ]
+        magnetNote: 'Tension ready for C',
+      },
+    ],
   },
   {
+    id: 'L1U5',
+    level: 1,
+    unitInLevel: 5,
     day: 5,
     week: 1,
-    title: 'Stop Jumping! Smooth Inversions in 1 Hand Position',
+    legacyDay: 5,
+    kind: 'interactive',
+    skillTag: 'smooth',
+    title: 'Smooth Inversions in 1 Hand Position',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Voice Leading',
-    bigIdea: 'An "inversion" just means stacking the same 3 notes in a closer order so you never leap across the keyboard. Professionals use inversions constantly so their chords sound rich and effortless.',
+    songTitle: 'Let It Be',
+    audiatePrompt: 'Compare blocky jumping chords against silky close inversions — hear how the phrase breathes as one singing line.',
+    audiateSeq: [[60, 64, 67], [60, 65, 69], [59, 62, 67], [60, 64, 67]],
+    bigIdea: 'An inversion simply stacks the same 3 chord tones in a closer register so the music glides seamlessly instead of leaping. Pianists use inversions constantly for a rich, connected sound.',
     compare: {
       labelA: 'Jumpy Root-Position Chords',
       seqA: [[60, 64, 67], [65, 69, 72], [67, 71, 74], [60, 64, 67]],
       labelB: 'Smooth Close Inversions',
       seqB: [[60, 64, 67], [60, 65, 69], [59, 62, 67], [60, 64, 67]],
-      takeaway: 'Exact same chords (C–F–G–C), totally different polish—the smooth version sounds like a real pianist!'
+      takeaway: 'Exact same chords (C–F–G–C), completely different musical polish — the close voicing sings smoothly!',
+    },
+    transferChallenge: {
+      title: 'Transpose to G Major',
+      kind: 'transpose',
+      prompt: 'Try the exact same smooth 1 → 4 → 5 → 1 inversion idea starting on G (G · B · D → G · C · E → F# · A · D → G).',
     },
     steps: [
       {
         prompt: 'Play C in root position (C4 · E4 · G4).',
-        why: 'Keep your thumb hovering around B3/C4 for this entire loop.',
+        why: 'Let C4 act as a calm center of gravity for the whole progression.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'C · E · G (Home)'
+        magnetNote: 'C · E · G (Home)',
       },
       {
-        prompt: 'Play F right next door: keep C4, lift E→F and G→A (C4 · F4 · A4).',
-        why: 'This is F in 2nd inversion. Your thumb never even leaves C!',
+        prompt: 'Play F right next door: keep C4, glide E→F and G→A (C4 · F4 · A4).',
+        why: 'F in 2nd inversion blooms right out of C without breaking the musical line.',
         targetChord: 'F',
         suggestedNotes: [60, 65, 69],
-        magnetNote: 'Keep C · E↑F, G↑A'
+        magnetNote: 'Keep C · E↑F, G↑A',
       },
       {
-        prompt: 'Play G right below: drop C→B, F→D, A→G (B3 · D4 · G4).',
-        why: 'G in 1st inversion puts the B magnet right under your thumb.',
+        prompt: 'Play G right below: glide into B3 · D4 · G4.',
+        why: 'G in 1st inversion tucks the B magnet right beneath C4.',
         targetChord: 'G',
         suggestedNotes: [59, 62, 67],
-        magnetNote: 'B3 is 1 key below C4'
+        magnetNote: 'B3 sits 1 key below C4',
       },
       {
-        prompt: 'Slide right back into C (C4 · E4 · G4).',
-        why: 'Keep G anchored, let B ↑ C and D ↑ E. Silky smooth!',
+        prompt: 'Glide right back into C (C4 · E4 · G4).',
+        why: 'Keep G singing on top while B ↑ C and D ↑ E. Pure satin!',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Keep G · B↑C, D↑E'
-      }
-    ]
+        magnetNote: 'Keep G · B↑C, D↑E',
+      },
+    ],
   },
   {
+    id: 'L1U6',
+    level: 1,
+    unitInLevel: 6,
     day: 6,
     week: 1,
+    legacyDay: 7,
+    kind: 'repertoire',
+    skillTag: 'pedal',
+    repertoireId: 'reinagle_op1_no1',
+    songTitle: 'Let It Be',
+    title: 'Syncopated Legato Pedal (CC 64) & First Story',
+    duration: '6 min',
+    key: { root: 0, mode: 'maj' },
+    tag: 'Pedal & Repertoire',
+    audiatePrompt: 'Listen for each chord blooming into crystal-clear resonance — the sustain refreshes right as the new harmony arrives.',
+    audiateSeq: [[60, 64, 67], [60, 64, 69], [50, 53, 57, 60], [55, 59, 62, 65], [60, 64, 67]],
+    bigIdea: 'The secret to lush piano sustain without muddy blur is syncopated legato pedaling: press the new chord first, then do a quick up-down pedal refresh so the old harmony clears cleanly while the new one rings.',
+    compare: {
+      labelA: 'Full Story Preview (C → Am → Dm7 → G7 → C)',
+      seqA: [[60, 64, 67], [60, 64, 69], [50, 57, 60, 65], [55, 59, 62, 65], [60, 64, 67]],
+      labelB: 'Emotional Start (Am → F → C → G)',
+      seqB: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]],
+      takeaway: 'Refreshing the resonance right on each chord arrival keeps every color vibrant like clean watercolors.',
+    },
+    transferChallenge: {
+      title: 'Clean-Air Pedal Pass',
+      kind: 'dynamics',
+      prompt: 'Play Let It Be’s 4 chords slowly with sustain pedal, listening closely for zero overlap haze between chords.',
+    },
+    steps: [
+      {
+        prompt: 'Play C (C4 · E4 · G4) and hold sustain pedal down so it rings warmly.',
+        why: 'Hear the full sympathetic overtones bloom across the piano strings.',
+        targetChord: 'C',
+        suggestedNotes: [60, 64, 67],
+        magnetNote: 'Home (1) · Warm sustain',
+      },
+      {
+        prompt: 'Play Am (C4 · E4 · A4) and do a crisp pedal refresh right as Am blooms.',
+        why: 'Refreshing the pedal right after the new notes speak prevents harmonic blur while keeping total legato.',
+        targetChord: 'Am',
+        suggestedNotes: [60, 64, 69],
+        magnetNote: 'Refresh pedal on arrival',
+        requirePedalLift: true,
+      },
+      {
+        prompt: 'Play Dm7 (D3 · F3 · A3 · C4) with a fresh, clear pedal change.',
+        why: 'Dm7 bridges smoothly into G7 — notice how clean the bass stays when the old Am clears out.',
+        targetChord: 'Dm7',
+        suggestedNotes: [50, 53, 57, 60],
+        magnetNote: 'Clear haze · D in bass',
+        requirePedalLift: true,
+      },
+      {
+        prompt: 'Play G7 (G3 · B3 · D4 · F4) and resolve home to C!',
+        why: 'Level 1 milestone complete! You now have smooth inversions, magnetic resolutions, and clean legato pedaling.',
+        targetChord: 'G7',
+        suggestedNotes: [55, 59, 62, 65],
+        magnetNote: 'Refresh pedal → Ready for C!',
+      },
+    ],
+  },
+
+  // ==========================================================================
+  // LEVEL 2: GROOVE, LEFT-HAND INDEPENDENCE & BASS (Units 7–12)
+  // ==========================================================================
+  {
+    id: 'L2U1',
+    level: 2,
+    unitInLevel: 1,
+    day: 7,
+    week: 2,
+    legacyDay: 6,
+    kind: 'interactive',
+    skillTag: 'groove',
     title: 'The Hit-Song Loop (1–5–6–4) & Emotional Twists',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
-    tag: 'Songwriting',
-    bigIdea: 'Hundreds of iconic songs (Let It Be, Someone Like You, Don\'t Stop Believin\') use C → G → Am → F. The secret is G → Am: your ear expects Home (C), but it lands on minor Am instead—a "plot twist" cadence.',
+    tag: 'Groove',
+    songTitle: 'Let It Be',
+    audiatePrompt: 'Hear the uplifting pulse of C → G → Am → F — notice the bittersweet surprise when G lands on Am instead of C.',
+    audiateSeq: [[60, 64, 67], [59, 62, 67], [60, 64, 69], [60, 65, 69]],
+    bigIdea: 'Hundreds of beloved songs (Let It Be, Someone Like You) ride on C → G → Am → F. The magic turn is G → Am: your ear expects bright C, yet the harmony pivots gently into tender Am.',
     compare: {
       labelA: 'Expected: G → C',
       seqA: [[60, 64, 67], [59, 62, 67], [60, 64, 67]],
       labelB: 'Plot Twist: G → Am',
       seqB: [[60, 64, 67], [59, 62, 67], [60, 64, 69]],
-      takeaway: 'Because Am shares C and E with C Major, G → Am satisfies the B ↑ C magnet while sneaking in a bittersweet A!'
+      takeaway: 'Because Am shares C and E with C Major, G → Am satisfies the upward B ↑ C pull while adding poignant warmth.',
+    },
+    transferChallenge: {
+      title: 'Gapped Metronome (Bar 1)',
+      kind: 'gapped_metro',
+      prompt: 'Loop C → G → Am → F at ~76 BPM with a steady breathing groove, keeping every chord change right in the pocket.',
     },
     steps: [
       {
         prompt: 'Bar 1 — Home: play C (C4 · E4 · G4).',
-        why: 'Confident, open start to the phrase.',
+        why: 'Open, confident opening breath for the 4-bar phrase.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: '1 (Home)'
+        magnetNote: '1 (Home)',
       },
       {
         prompt: 'Bar 2 — Tension: play G (B3 · D4 · G4).',
-        why: 'Notice G stays glued on top while B3 pulls upward.',
+        why: 'G rings steadily on top while B3 pulls magnetically upward.',
         targetChord: 'G',
         suggestedNotes: [59, 62, 67],
-        magnetNote: '5 (Tension) · Keep G'
+        magnetNote: '5 (Tension) · Keep G',
       },
       {
         prompt: 'Bar 3 — Emotional Twist: play Am (C4 · E4 · A4).',
-        why: 'The "deceptive cadence"! B resolves up to C, but landing on A turns the arrival emotional.',
+        why: 'The deceptive cadence! B resolves up to C while A adds heartfelt lift.',
         targetChord: 'Am',
         suggestedNotes: [60, 64, 69],
-        magnetNote: '6 (Plot twist!) · B ↑ C'
+        magnetNote: '6 (Plot twist!) · B ↑ C',
       },
       {
-        prompt: 'Bar 4 — Journey: keep C & A, nudge E ↑ F for F Major!',
-        why: 'Just one finger moves—leaving you poised to loop right back to C!',
+        prompt: 'Bar 4 — Journey: keep C & A, glide E ↑ F for F Major!',
+        why: 'Only one voice moves — leaving the phrase poised to cycle cleanly back to C.',
         targetChord: 'F',
         suggestedNotes: [60, 65, 69],
-        magnetNote: '4 (Journey) · Move only E ↑ F'
-      }
-    ]
+        magnetNote: '4 (Journey) · Move only E ↑ F',
+      },
+    ],
   },
   {
-    day: 7,
-    week: 1,
-    title: 'Week 1 Milestone: Build Your First Musical Story',
+    id: 'L2U2',
+    level: 2,
+    unitInLevel: 2,
+    day: 8,
+    week: 2,
+    legacyDay: null,
+    kind: 'interactive',
+    skillTag: 'groove',
+    title: 'Alternating LH Bass Pulse (Ballad Feel)',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
-    tag: 'Milestone',
-    bigIdea: 'You now know all 4 pillar chords of pop & folk (C, G, Am, F) plus Dm! Let\'s weave a full 5-chord story using inversions and hear how Dm smoothly bridges Am into G7.',
+    tag: 'Left Hand',
+    songTitle: 'Imagine',
+    audiatePrompt: 'Hear the steady heartbeat of a soft bass root anchoring warm mid-register chords, like John Lennon’s Imagine.',
+    audiateSeq: [[48, 60, 64, 67], [48, 60, 64, 67], [41, 60, 65, 69], [43, 59, 62, 67]],
+    bigIdea: 'What makes a piano ballad sound like a real song instead of exercises? A calm, grounded left-hand bass root anchoring steady right-hand chord pulses.',
     compare: {
-      labelA: 'Full Story Preview',
-      seqA: [[60, 64, 67], [60, 64, 69], [57, 62, 65], [59, 62, 65, 67], [60, 64, 67]],
-      labelB: 'Start Emotional (Am first)',
-      seqB: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]],
-      takeaway: 'Changing WHICH chord starts the loop transforms the same 4 chords from upbeat pop to cinematic drama!'
+      labelA: 'Right Hand Alone',
+      seqA: [[60, 64, 67], [60, 65, 69], [59, 62, 67], [60, 64, 67]],
+      labelB: 'With Grounded LH Bass Roots',
+      seqB: [[48, 60, 64, 67], [41, 60, 65, 69], [43, 59, 62, 67], [48, 60, 64, 67]],
+      takeaway: 'Adding deep C3, F2, and G2 bass anchors immediately creates wide, orchestral studio warmth.',
+    },
+    transferChallenge: {
+      title: 'Rocking Bass Groove',
+      kind: 'gapped_metro',
+      prompt: 'Alternate RH chord on beat 1 and LH root echo on the "and" of beat 2 for 4 bars with relaxed, even pulse.',
     },
     steps: [
       {
-        prompt: 'Chapter 1 (Home): Play C.',
-        why: 'Sets the bright scene.',
+        prompt: 'Anchor C3 in the left hand under C4 · E4 · G4 in the right.',
+        why: 'Feel the deep octave resonance lock the chord into place.',
         targetChord: 'C',
-        suggestedNotes: [60, 64, 67],
-        magnetNote: 'Home (1)'
+        suggestedNotes: [48, 60, 64, 67],
+        magnetNote: 'LH C3 + RH C–E–G',
       },
       {
-        prompt: 'Chapter 2 (Reflection): Move G ↑ A to play Am.',
-        why: '1-finger shift into emotional reflection.',
+        prompt: 'Drop the bass to F2 (or F3) under close-position F (C4 · F4 · A4).',
+        why: 'Notice how the right hand barely moves while the deep bass paints the new chord color!',
+        targetChord: 'F',
+        suggestedNotes: [41, 60, 65, 69],
+        magnetNote: 'LH F2 + RH C–F–A',
+      },
+      {
+        prompt: 'Step the bass up to G2 under G (B3 · D4 · G4).',
+        why: 'A crisp 1-step bass lift from F to G gives classic ballad momentum.',
+        targetChord: 'G',
+        suggestedNotes: [43, 59, 62, 67],
+        magnetNote: 'LH G2 + RH B–D–G',
+      },
+      {
+        prompt: 'Return home to C3 + C4 · E4 · G4.',
+        why: 'Your two hands now work together as rhythm section and harmonic choir.',
+        targetChord: 'C',
+        suggestedNotes: [48, 60, 64, 67],
+        magnetNote: 'Grounded Home arrival',
+      },
+    ],
+  },
+  {
+    id: 'L2U3',
+    level: 2,
+    unitInLevel: 3,
+    day: 9,
+    week: 2,
+    legacyDay: null,
+    kind: 'interactive',
+    skillTag: 'smooth',
+    title: 'Slash Chords & Walking Bass (C → G/B → Am)',
+    duration: '6 min',
+    key: { root: 0, mode: 'maj' },
+    tag: 'Bass Lines',
+    songTitle: 'Someone Like You',
+    audiatePrompt: 'Follow the smooth descending bass staircase: C → B → A → G → F — hear how every note steps gently downward.',
+    audiateSeq: [[48, 60, 64, 67], [47, 59, 62, 67], [45, 60, 64, 69], [41, 60, 65, 69]],
+    bigIdea: 'A slash chord like G/B simply means "play a G chord on top, with B in the bass." It connects C down to Am in a smooth walking staircase (C → B → A) heard in countless iconic ballads.',
+    compare: {
+      labelA: 'Root Bass Jumps (C → G → Am)',
+      seqA: [[48, 60, 64, 67], [43, 59, 62, 67], [45, 60, 64, 69]],
+      labelB: 'Walking Slash Bass (C → G/B → Am)',
+      seqB: [[48, 60, 64, 67], [47, 59, 62, 67], [45, 60, 64, 69]],
+      takeaway: 'Listen to the bottom voice sing C → B → A! That single note change makes any chorus feel cinematic.',
+    },
+    transferChallenge: {
+      title: 'Continue the Staircase to F',
+      kind: 'memory',
+      prompt: 'Switch Guides to Memory and walk the bass all the way down: C → G/B → Am → C/G → F.',
+    },
+    steps: [
+      {
+        prompt: 'Start at the top of the staircase: C (LH C3 + RH C4 · E4 · G4).',
+        why: 'Establishes C3 as step one of our walking bass line.',
+        targetChord: 'C',
+        suggestedNotes: [48, 60, 64, 67],
+        magnetNote: 'Bass starts on C3',
+      },
+      {
+        prompt: 'Walk the bass 1 key down to B2 for G/B (LH B2 + RH B3 · D4 · G4).',
+        why: 'B is the 3rd of G Major — putting it in the bass turns a jump into a graceful step!',
+        targetChord: 'G/B',
+        suggestedNotes: [47, 59, 62, 67],
+        magnetNote: 'Bass walks C ↓ B',
+      },
+      {
+        prompt: 'Walk 1 more key down to A2 for Am (LH A2 + RH C4 · E4 · A4).',
+        why: 'Hear the bass complete the silky C → B → A descending line.',
         targetChord: 'Am',
-        suggestedNotes: [60, 64, 69],
-        magnetNote: 'Keep C, E · G ↑ A'
+        suggestedNotes: [45, 60, 64, 69],
+        magnetNote: 'Bass walks B ↓ A',
       },
       {
-        prompt: 'Chapter 3 (Stepping Stone): Play Dm (D · F · A).',
-        why: 'Dm shares A with Am and sets up the strongest possible runway into G7.',
-        targetChord: 'Dm',
-        suggestedNotes: [62, 65, 69],
-        magnetNote: 'Journey (2) · Shares A'
+        prompt: 'Land warmly on F/C (LH C3 + RH F4 · A4 · C5) or F (F2 + C4 · F4 · A4).',
+        why: 'You just unlocked slash chords — the #1 secret behind Adele, Billy Joel, and Beatles piano parts.',
+        targetChord: 'F',
+        suggestedNotes: [41, 60, 65, 69],
+        magnetNote: 'Warm Journey landing',
       },
+    ],
+  },
+  {
+    id: 'L2U4',
+    level: 2,
+    unitInLevel: 4,
+    day: 10,
+    week: 2,
+    legacyDay: null,
+    kind: 'interactive',
+    skillTag: 'balance',
+    title: 'Touch Balance: Velvet LH Under Singing RH',
+    duration: '6 min',
+    key: { root: 0, mode: 'maj' },
+    tag: 'Dynamics',
+    songTitle: 'Someone Like You',
+    audiatePrompt: 'Hear the upper right-hand chord ring like a clear chime while the low bass whispers underneath like velvet.',
+    audiateSeq: [[48, 60, 64, 67], [45, 60, 64, 69], [41, 60, 65, 69], [43, 59, 62, 67]],
+    bigIdea: 'Great pianists sound crystal clear because they balance their two sound layers: the left-hand bass provides a soft, warm velvet cushion while the right-hand melody/chords sing clearly on top.',
+    compare: {
+      labelA: 'Balanced Velvet Bass + Singing Top',
+      seqA: [[48, 60, 64, 67], [45, 60, 64, 69], [41, 60, 65, 69], [43, 59, 62, 67]],
+      labelB: 'Wide Register Warmth',
+      seqB: [[36, 64, 67, 72], [45, 64, 69, 72], [41, 65, 69, 72], [43, 62, 67, 71]],
+      takeaway: 'Listen to the contrast between a glowing upper voice and a gentle bass foundation.',
+    },
+    transferChallenge: {
+      title: 'Two-Layer Sound Check',
+      kind: 'dynamics',
+      prompt: 'Play 4 chords imagining the bass is a soft cello while the right hand is a clear singing voice.',
+    },
+    steps: [
       {
-        prompt: 'Chapter 4 (Magnet): Play G7 (B · D · F · G).',
-        why: 'Keep D and F glued down—just swap A for B and G!',
-        targetChord: 'G7',
-        suggestedNotes: [59, 62, 65, 67],
-        magnetNote: 'Keep D, F · Magnets armed'
-      },
-      {
-        prompt: 'Chapter 5 (Resolution): Land smoothly back on C!',
-        why: 'Week 1 complete! You understand gravity, magnets, shared notes, and inversions.',
+        prompt: 'Play C (LH C3 soft + RH C4 · E4 · G4 singing louder).',
+        why: 'Let the right hand project clearly above a gentle left-hand C3 bass.',
         targetChord: 'C',
-        suggestedNotes: [60, 64, 67],
-        magnetNote: 'B ↑ C · F ↓ E · Home!'
-      }
-    ]
+        suggestedNotes: [48, 60, 64, 67],
+        magnetNote: 'Soft LH C3 · Singing RH',
+        requireLhSoft: true,
+      },
+      {
+        prompt: 'Glide to Am (LH A2 whisper-soft + RH C4 · E4 · A4 clear and bright).',
+        why: 'Keep the bass understated so the sweet A4 top note carries the room.',
+        targetChord: 'Am',
+        suggestedNotes: [45, 60, 64, 69],
+        magnetNote: 'Velvet LH A2 · Clear A4',
+        requireLhSoft: true,
+      },
+      {
+        prompt: 'Open into F (LH F2 gentle + RH C4 · F4 · A4 warm and singing).',
+        why: 'Low piano strings are naturally loud — a gentle bass touch keeps the chord transparent.',
+        targetChord: 'F',
+        suggestedNotes: [41, 60, 65, 69],
+        magnetNote: 'Gentle LH F2 · Singing RH',
+        requireLhSoft: true,
+      },
+      {
+        prompt: 'Resolve through G (LH G2 soft + RH B3 · D4 · G4 ringing cleanly).',
+        why: 'Beautiful touch layering! This instantly elevates every ballad and classical piece you play.',
+        targetChord: 'G',
+        suggestedNotes: [43, 59, 62, 67],
+        magnetNote: 'Velvet bass · Singing top',
+      },
+    ],
+  },
+  {
+    id: 'L2U5',
+    level: 2,
+    unitInLevel: 5,
+    day: 11,
+    week: 2,
+    legacyDay: null,
+    kind: 'interactive',
+    skillTag: 'groove',
+    title: '3/4 Waltz Flow & Broken Arpeggios',
+    duration: '6 min',
+    key: { root: 0, mode: 'maj' },
+    tag: '3/4 Meter',
+    songTitle: 'Hallelujah',
+    audiatePrompt: 'Sway to the gentle 1–2–3 waltz lilt of Hallelujah — feel beat 1 bloom warmly and beats 2–3 float upward.',
+    audiateSeq: [[48, 60, 64, 67], [45, 60, 64, 69], [41, 60, 65, 69], [43, 59, 62, 67]],
+    bigIdea: 'Instead of striking every note at once, rolling a chord into flowing 3/4 arpeggios (ONE–two–three, ONE–two–three) turns simple triads into shimmering accompaniment like Hallelujah and Perfect.',
+    compare: {
+      labelA: 'Blocky Chords (C → Am)',
+      seqA: [[48, 60, 64, 67], [45, 60, 64, 69]],
+      labelB: 'Flowing 3/4 Waltz Pulse',
+      seqB: [[48, 60], [64], [67], [45, 60], [64], [69]],
+      takeaway: 'Hear the swaying buoyancy of ONE–two–three: grounded beat 1 followed by weightless beats 2 and 3.',
+    },
+    transferChallenge: {
+      title: 'Swaying 3/4 Transfer',
+      kind: 'gapped_metro',
+      prompt: 'Roll C → Am → F → G bottom-to-top in a calm 1–2–3 lilt, letting beat 1 ring slightly warmer than 2 & 3.',
+    },
+    steps: [
+      {
+        prompt: 'Shape Bar 1 of Hallelujah: C (LH C3 + RH C4 · E4 · G4).',
+        why: 'Feel the deep downbeat on 1 while the upper notes float gently upward.',
+        targetChord: 'C',
+        suggestedNotes: [48, 60, 64, 67],
+        magnetNote: '3/4 Sway: ONE–two–three',
+      },
+      {
+        prompt: 'Sway into Bar 2: Am (LH A2 + RH C4 · E4 · A4).',
+        why: 'Keep C and E glowing so the arpeggio sounds like water rippling smoothly.',
+        targetChord: 'Am',
+        suggestedNotes: [45, 60, 64, 69],
+        magnetNote: 'Keep C & E rippling',
+      },
+      {
+        prompt: 'Lift into Bar 3: F (LH F2 + RH C4 · F4 · A4).',
+        why: 'Hear the phrase crest warmly on the Journey (4) chord.',
+        targetChord: 'F',
+        suggestedNotes: [41, 60, 65, 69],
+        magnetNote: 'Phrase crest on F',
+      },
+      {
+        prompt: 'Resolve through G (LH G2 + RH B3 · D4 · G4) to complete the waltz.',
+        why: 'You now have the exact 3/4 feel needed for Hallelujah, Perfect, and Bach’s Minuet in G!',
+        targetChord: 'G',
+        suggestedNotes: [43, 59, 62, 67],
+        magnetNote: 'Waltz turnaround → C',
+      },
+    ],
+  },
+  {
+    id: 'L2U6',
+    level: 2,
+    unitInLevel: 6,
+    day: 12,
+    week: 2,
+    legacyDay: null,
+    kind: 'repertoire',
+    skillTag: 'balance',
+    repertoireId: 'bach_minuet_g',
+    songTitle: 'Perfect',
+    title: 'Baroque Two-Hand Independence (Bach Minuet in G)',
+    duration: '7 min',
+    key: { root: 7, mode: 'maj' },
+    tag: 'Classical Repertoire',
+    audiatePrompt: 'Listen to the graceful conversation between two independent melodies in G Major (3/4): bright singing RH answered by poised LH.',
+    audiateSeq: [[55, 59, 62, 74], [48, 52, 55, 67], [50, 54, 57, 69], [55, 59, 62, 67]],
+    bigIdea: 'In Christian Petzold & J.S. Bach’s Minuet in G (BWV Anh. 114), both hands sing independent lines in G Major (one sharp: F#). Mastering the key’s core harmonies first makes two-hand reading feel natural.',
+    compare: {
+      labelA: 'G Major Home & Answer (G → C)',
+      seqA: [[55, 59, 62], [48, 52, 55, 60]],
+      labelB: 'Baroque Cadence (D7 → G)',
+      seqB: [[50, 54, 57, 60], [55, 59, 62]],
+      takeaway: 'Hear how F# acts as the bright upward magnet pulling straight into G — just like B pulled into C!',
+    },
+    transferChallenge: {
+      title: 'Hands-Separate Poise',
+      kind: 'memory',
+      prompt: 'Practice the opening G → C → D7 → G harmony in G Major with Memory guides so F# feels effortless.',
+    },
+    steps: [
+      {
+        prompt: 'Set the Baroque stage in G Major: play G (G3 · B3 · D4).',
+        why: 'The opening measures of the Minuet dance right across the notes of G Major.',
+        targetChord: 'G',
+        suggestedNotes: [55, 59, 62],
+        magnetNote: 'Home in G Major',
+      },
+      {
+        prompt: 'Lift gracefully to C (C3 · E3 · G3 · C4) — Journey (4) in G.',
+        why: 'Bar 3 opens onto C Major with a floating, dance-like poise.',
+        targetChord: 'C',
+        suggestedNotes: [48, 52, 55, 60],
+        magnetNote: 'Journey (4) in G',
+      },
+      {
+        prompt: 'Play D7 (D3 · F#3 · A3 · C4) — feel the bright F# magnet!',
+        why: 'F# sits one half-step below G while C melts down to B — classic Baroque tension.',
+        targetChord: 'D7',
+        suggestedNotes: [50, 54, 57, 60],
+        magnetNote: 'F# ↑ G · C ↓ B',
+      },
+      {
+        prompt: 'Resolve cleanly back to G (G3 · B3 · D4).',
+        why: 'Level 2 complete! You have groove, walking slash bass, 3/4 waltz poise, and two-hand G Major fluency.',
+        targetChord: 'G',
+        suggestedNotes: [55, 59, 62],
+        magnetNote: 'Poised Baroque cadence!',
+      },
+    ],
   },
 
   // ==========================================================================
-  // WEEK 2: WARMTH, JAZZ GLOW, BORROWED BLACK KEYS & NEW KEYS
+  // LEVEL 3: HARMONY COLORS, MELODY + CHORDS & CLASSICS (Units 13–18)
   // ==========================================================================
   {
-    day: 8,
-    week: 2,
-    title: 'Instant Warmth: 7th Chords (Lo-Fi & Neo-Soul Glow)',
+    id: 'L3U1',
+    level: 3,
+    unitInLevel: 1,
+    day: 13,
+    week: 3,
+    legacyDay: 8,
+    kind: 'interactive',
+    skillTag: 'fluency',
+    title: 'Warm 7th Chords (Cmaj7, Dm7, Am7)',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Color',
-    bigIdea: 'Adding one extra skip-a-key note on top of a triad gives you a 7th chord. Major 7ths sound dreamy and nostalgic; Minor 7ths sound cozy and soulful.',
+    songTitle: 'Imagine',
+    audiatePrompt: 'Hear the sunset glow of all-white-key 7th chords gliding gently down the scale: Fmaj7 → Em7 → Dm7 → Cmaj7.',
+    audiateSeq: [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]],
+    bigIdea: 'Adding one extra skip-a-key tone on top of a triad creates a 7th chord. Major 7ths shimmer with nostalgic warmth; Minor 7ths glow with cozy neo-soul richness.',
     compare: {
       labelA: 'Plain Triads (F → Em → Dm → C)',
       seqA: [[53, 57, 60], [52, 55, 59], [50, 53, 57], [48, 52, 55]],
       labelB: 'Lush 7ths (Fmaj7 → Em7 → Dm7 → Cmaj7)',
       seqB: [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]],
-      takeaway: 'Still 100% white keys—just adding that 4th note instantly gives you lo-fi, R&B, and jazz warmth!'
+      takeaway: 'Still 100% white keys — adding that 4th glowing voice immediately delivers lo-fi, R&B, and jazz warmth.',
+    },
+    transferChallenge: {
+      title: 'Lush Sustain Walkdown',
+      kind: 'dynamics',
+      prompt: 'Play Fmaj7 → Em7 → Dm7 → Cmaj7 softly with clean syncopated pedal lifts so every 7th shimmers.',
     },
     steps: [
       {
-        prompt: 'Play Fmaj7 (F · A · C · E).',
-        why: 'Notice how E (one key below F) gives F major a floating, sunset glow.',
+        prompt: 'Play Fmaj7 (F3 · A3 · C4 · E4).',
+        why: 'Listen to how E4 (just below F) gives F major an open, sunset resonance.',
         targetChord: 'Fmaj7',
         suggestedNotes: [53, 57, 60, 64],
-        magnetNote: 'All white keys — warm glow'
+        magnetNote: 'All white keys — warm glow',
       },
       {
-        prompt: 'Walk every finger down 1 white key to Em7 (E · G · B · D).',
-        why: 'Exact same hand shape shifted down one step! Super cozy downward motion.',
+        prompt: 'Glide every voice down 1 white key to Em7 (E3 · G3 · B3 · D4).',
+        why: 'Same relaxed hand shape descending one step — lush, cozy color.',
         targetChord: 'Em7',
         suggestedNotes: [52, 55, 59, 62],
-        magnetNote: 'Slide whole shape ↓ 1 white key'
+        magnetNote: 'Glide shape ↓ 1 white key',
       },
       {
-        prompt: 'Walk down 1 more white key to Dm7 (D · F · A · C).',
-        why: 'Notice how Dm7 is literally an F chord sitting on top of a D bass note!',
+        prompt: 'Glide down 1 more white key to Dm7 (D3 · F3 · A3 · C4).',
+        why: 'Hear how Dm7 is literally a bright F triad floating over a warm D root.',
         targetChord: 'Dm7',
         suggestedNotes: [50, 53, 57, 60],
-        magnetNote: 'Slide whole shape ↓ 1 white key'
+        magnetNote: 'D in bass · F triad on top',
       },
       {
-        prompt: 'Land home on Cmaj7 (C · E · G · B).',
-        why: 'Dreamy, peaceful landing. Try playing this slow and soft with sustain!',
+        prompt: 'Land home on Cmaj7 (C3 · E3 · G3 · B3).',
+        why: 'Dreamy, serene landing. Notice how peaceful B sounds ringing softly on top.',
         targetChord: 'Cmaj7',
         suggestedNotes: [48, 52, 55, 59],
-        magnetNote: 'Dreamy Home (Imaj7)'
-      }
-    ]
+        magnetNote: 'Dreamy Home (Imaj7)',
+      },
+    ],
   },
   {
-    day: 9,
-    week: 2,
-    title: 'The Smooth Jazz Engine (Dm7 → G7 → Cmaj7)',
-    duration: '6 min',
-    key: { root: 0, mode: 'maj' },
-    tag: 'Jazz',
-    bigIdea: 'The famous "ii–V–I" sounds like butter because of a chain of tiny half-step magnets: the C in Dm7 melts down 1 key to B in G7, and then F melts down 1 key to E in Cmaj7!',
-    compare: {
-      labelA: 'Hear the Butter Chain (Dm7 → G7 → Cmaj7)',
-      seqA: [[50, 57, 60, 65], [55, 59, 62, 65], [48, 55, 59, 64]],
-      labelB: 'Watch Just the 2 Moving Notes (C→B, F→E)',
-      seqB: [[60, 65], [59, 65], [59, 64]],
-      takeaway: 'Only ONE note moves by a half-step on each chord change (C ↓ B, then F ↓ E)!'
-    },
-    steps: [
-      {
-        prompt: 'Play Dm7 (D · F · A · C).',
-        why: 'Keep your eye on F and C — those are the two "guide tones" that drive the jazz magic.',
-        targetChord: 'Dm7',
-        suggestedNotes: [50, 53, 57, 60],
-        magnetNote: 'Watch C (about to drop ↓ B)'
-      },
-      {
-        prompt: 'Melt C ↓ B to play G7 (D · F · G · B).',
-        why: 'F stayed completely still! C simply slipped down one half-step to B, arming the tritone magnet.',
-        targetChord: 'G7',
-        suggestedNotes: [50, 53, 55, 59],
-        magnetNote: 'Keep D, F · Melt C ↓ B'
-      },
-      {
-        prompt: 'Melt F ↓ E to land on Cmaj7 (C · E · G · B).',
-        why: 'Now B stays completely still while F slips down one half-step to E! That is the secret of jazz piano.',
-        targetChord: 'Cmaj7',
-        suggestedNotes: [48, 52, 55, 59],
-        magnetNote: 'Keep G, B · Melt F ↓ E'
-      }
-    ]
-  },
-  {
-    day: 10,
-    week: 2,
-    title: 'Stealing 1 Black Key: The Bittersweet Move (F → Fm → C)',
+    id: 'L3U2',
+    level: 3,
+    unitInLevel: 2,
+    day: 14,
+    week: 3,
+    legacyDay: 10,
+    kind: 'interactive',
+    skillTag: 'fluency',
+    title: 'Borrowed Minor Color (IV → iv, F → Fm)',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Emotion',
-    bigIdea: 'Want instant movie-score nostalgia? Play F Major (all white keys), then steal ONE black key (Ab) to turn it into F Minor. That creates a melting line: A → Ab → G right back into C.',
+    songTitle: 'Creep',
+    audiatePrompt: 'Listen to the aching top melody A → Ab → G as bright F Major melts through borrowed F Minor back home to C.',
+    audiateSeq: [[60, 64, 67], [60, 65, 69], [60, 65, 68], [60, 64, 67]],
+    bigIdea: 'For instant film-score nostalgia, play bright F Major and borrow one black key (Ab) to create F Minor. That crafts the melting chromatic line A → Ab → G back into C.',
     compare: {
       labelA: 'Standard: C → F → C',
       seqA: [[60, 64, 67], [60, 65, 69], [60, 64, 67]],
       labelB: 'Bittersweet: C → F → Fm → C',
       seqB: [[60, 64, 67], [60, 65, 69], [60, 65, 68], [60, 64, 67]],
-      takeaway: 'Listen to the top note sing A → Ab → G! Beatles ballads, Disney endings, and Oasis love this trick.'
+      takeaway: 'Listen to the top voice sigh A → Ab → G — Radiohead’s Creep, Beatles ballads, and classic cinema love this color.',
+    },
+    transferChallenge: {
+      title: 'Transpose the Nostalgia to G',
+      kind: 'transpose',
+      prompt: 'Try the exact same IV → iv → I ache in G Major: G → C → Cm (with Eb!) → G.',
     },
     steps: [
       {
         prompt: 'Start at Home: play C (C4 · E4 · G4).',
-        why: 'Establishes sunny all-white-key expectations.',
+        why: 'Sets a bright, all-white-key horizon.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Top note: G'
+        magnetNote: 'Top note: G',
       },
       {
         prompt: 'Lift to F Major (C4 · F4 · A4).',
-        why: 'Bright Journey chord — top note climbs up to A.',
+        why: 'Bright Journey chord — the top melody climbs to A.',
         targetChord: 'F',
         suggestedNotes: [60, 65, 69],
-        magnetNote: 'Top note climbs to A'
+        magnetNote: 'Top note climbs to A',
       },
       {
-        prompt: 'Steal the black key! Drop ONLY A → Ab for F Minor (C4 · F4 · Ab4).',
-        why: 'Instant chills! Ab is borrowed from C minor and sits 1 half-step above G, aching to fall.',
+        prompt: 'Borrow the black key! Drop ONLY A → Ab for F Minor (C4 · F4 · Ab4).',
+        why: 'Instant bittersweet chills — Ab leans one half-step above G, aching to sigh downward.',
         targetChord: 'Fm',
         suggestedNotes: [60, 65, 68],
-        magnetNote: 'Steal Ab! (A ↓ Ab)'
+        magnetNote: 'Borrow Ab! (A ↓ Ab)',
       },
       {
-        prompt: 'Let Ab melt 1 half-step down to G, landing back on C!',
-        why: 'A → Ab → G! Now whenever you hear that nostalgic ache in a song, you\'ll recognize the borrowed iv chord immediately.',
+        prompt: 'Let Ab sigh down to G, landing warmly back on C!',
+        why: 'A → Ab → G! You will recognize this borrowed minor iv sound in songs for life.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Ab ↓ G · F ↓ E → Home!'
-      }
-    ]
+        magnetNote: 'Ab ↓ G · F ↓ E → Home!',
+      },
+    ],
   },
   {
-    day: 11,
-    week: 2,
-    title: 'Mini-Homes: Borrow a Magnet for Any Chord (E7 → Am)',
+    id: 'L3U3',
+    level: 3,
+    unitInLevel: 3,
+    day: 15,
+    week: 3,
+    legacyDay: 11,
+    kind: 'interactive',
+    skillTag: 'fluency',
+    title: 'Secondary Dominant Magnets (E7 → Am, A7 → Dm7)',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Spice',
-    bigIdea: 'Remember how G7 pulls into C? You can put a temporary magnet in front of ANY chord! Normally E in C Major is minor (Em). Raise G → G# (E7) and suddenly G# acts as a magnet pulling straight into Am!',
+    songTitle: 'Creep',
+    audiatePrompt: 'Hear how raising one note to a sharp (G → G# in E7) creates an irresistible pull straight into Am, like a temporary home.',
+    audiateSeq: [[60, 64, 67], [59, 62, 64, 68], [57, 60, 64], [57, 61, 64, 67], [50, 53, 57, 60]],
+    bigIdea: 'You can place a magnetic dominant 7th in front of ANY chord. Raising G → G# turns gentle Em into passionate E7, pulling straight into Am; raising C → C# turns Am into A7, pulling straight into Dm7.',
     compare: {
       labelA: 'Gentle: C → Em → Am',
       seqA: [[60, 64, 67], [59, 64, 67], [60, 64, 69]],
       labelB: 'Passionate: C → E7 → Am',
       seqB: [[60, 64, 67], [59, 62, 64, 68], [60, 64, 69]],
-      takeaway: 'That single black key (G#) gives you the dramatic pull heard in "Creep", "Yesterday", and "Georgia on My Mind".'
+      takeaway: 'That single luminous black key (G#) drives the dramatic lift in Creep, Yesterday, and classic standards.',
+    },
+    transferChallenge: {
+      title: 'Chain of Magnets',
+      kind: 'memory',
+      prompt: 'Play E7 → Am → A7 → Dm7 → G7 → C with Ghost Guides, listening for each sharp magnet pulling up a half-step.',
     },
     steps: [
       {
         prompt: 'Start on C (C4 · E4 · G4).',
-        why: 'Normal bright Home chord.',
+        why: 'Warm, grounded starting point before we light up G#.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Watch G (about to lift ↑ G#)'
+        magnetNote: 'Watch G (about to lift ↑ G#)',
       },
       {
         prompt: 'Play E7 (B3 · D4 · E4 · G#4) — lift G up to the black key G#!',
-        why: 'G# sits 1 half-step below A. Your ear immediately craves Am like a mini-home!',
+        why: 'G# sits one half-step below A — your ear immediately craves Am as a mini-home.',
         targetChord: 'E7',
         suggestedNotes: [59, 62, 64, 68],
-        magnetNote: 'Magnet: G# wants ↑ A!'
+        magnetNote: 'Magnet: G# pulls ↑ A!',
       },
       {
-        prompt: 'Snap G# ↑ A to land passionately on Am (C4 · E4 · A4).',
-        why: 'Boom! Theory books call E7 a "secondary dominant (V7/vi)"—now you know it is just a borrowed magnet for Am.',
+        prompt: 'Resolve G# ↑ A passionately into Am (C4 · E4 · A4).',
+        why: 'Theory calls E7 a secondary dominant (V7/vi) — your ear hears it as an electric mini-magnet.',
         targetChord: 'Am',
         suggestedNotes: [60, 64, 69],
-        magnetNote: 'G# ↑ A · B ↑ C!'
+        magnetNote: 'G# ↑ A · B ↑ C!',
       },
       {
-        prompt: 'Bonus magnet! Play A7 (A3 · C#4 · E4 · G4) to pull into Dm7.',
-        why: 'Raising C → C# creates a brand-new magnet pointing straight into D!',
+        prompt: 'Next magnet! Play A7 (A3 · C#4 · E4 · G4) to pull into Dm7.',
+        why: 'Raising C → C# points a brand-new magnetic arrow straight into D.',
         targetChord: 'A7',
         suggestedNotes: [57, 61, 64, 67],
-        magnetNote: 'Magnet: C# wants ↑ D!'
+        magnetNote: 'Magnet: C# pulls ↑ D!',
       },
       {
-        prompt: 'Snap C# ↑ D into Dm7 (A3 · C4 · D4 · F4).',
-        why: 'You just unlocked the secret behind 90% of "weird outside chords" in Beatles, jazz, and pop charts!',
+        prompt: 'Snap C# ↑ D into warm Dm7 (D3 · F3 · A3 · C4).',
+        why: 'You just decoded 90% of the "surprise outside chords" in pop, Beatles, and jazz charts!',
         targetChord: 'Dm7',
-        suggestedNotes: [57, 60, 62, 65],
-        magnetNote: 'C# ↑ D · G ↓ F!'
-      }
-    ]
+        suggestedNotes: [50, 53, 57, 60],
+        magnetNote: 'C# ↑ D · G ↓ F!',
+      },
+    ],
   },
   {
-    day: 12,
-    week: 2,
-    title: 'Suspended Chords & Ballad Sparkle (sus4, sus2, add9)',
-    duration: '5 min',
+    id: 'L3U4',
+    level: 3,
+    unitInLevel: 4,
+    day: 16,
+    week: 3,
+    legacyDay: null,
+    kind: 'interactive',
+    skillTag: 'balance',
+    title: 'Bringing Out the Top Melody (Pinky Voicing)',
+    duration: '6 min',
+    key: { root: 0, mode: 'maj' },
+    tag: 'Voicing',
+    songTitle: 'Imagine',
+    audiatePrompt: 'Hear the highest note of each chord shine like a silver bell (G → A → A → G) while the inner tones whisper underneath.',
+    audiateSeq: [[60, 64, 67], [60, 64, 69], [60, 65, 69], [59, 62, 67]],
+    bigIdea: 'The difference between flat chord blocks and pro piano playing is "voicing to the top": letting the highest note of your right hand ring brighter than the inner notes so the listener hears a singing melody.',
+    compare: {
+      labelA: 'Top Melody Line Alone (G → A → A → G)',
+      seqA: [[67], [69], [69], [67]],
+      labelB: 'Full Chords Voiced to That Top Line',
+      seqB: [[60, 64, 67], [60, 64, 69], [60, 65, 69], [59, 62, 67]],
+      takeaway: 'When you hear the top note singing ahead of time, your hand naturally balances weight toward the melody.',
+    },
+    transferChallenge: {
+      title: 'Bell-Tone Melody Check',
+      kind: 'dynamics',
+      prompt: 'Play the 4 chords listening ONLY to the top melody G → A → A → G ringing like a solo singer.',
+    },
+    steps: [
+      {
+        prompt: 'Play C (C4 · E4 · G4) — let the top note G4 ring brighter like a bell!',
+        why: 'Direct your ear to G4; let C4 and E4 glow softly underneath as warm harmony.',
+        targetChord: 'C',
+        suggestedNotes: [60, 64, 67],
+        magnetNote: 'Bell top: G4 sings loudest',
+        requireTopVoiceLoud: true,
+      },
+      {
+        prompt: 'Play Am (C4 · E4 · A4) — let the top A4 bloom smoothly above C and E.',
+        why: 'Hear the melody rise G4 → A4 without thickening the inner notes.',
+        targetChord: 'Am',
+        suggestedNotes: [60, 64, 69],
+        magnetNote: 'Bell top: A4 blooms',
+        requireTopVoiceLoud: true,
+      },
+      {
+        prompt: 'Play F (C4 · F4 · A4) — keep A4 shining while E softly shifts to F.',
+        why: 'Sustaining a luminous top tone makes chord changes sound orchestral.',
+        targetChord: 'F',
+        suggestedNotes: [60, 65, 69],
+        magnetNote: 'Bell top: A4 shines',
+        requireTopVoiceLoud: true,
+      },
+      {
+        prompt: 'Play G (B3 · D4 · G4) — bring the singing top line gently back to G4.',
+        why: 'You just practiced real concert-pianist voicing!',
+        targetChord: 'G',
+        suggestedNotes: [59, 62, 67],
+        magnetNote: 'Melody resolves A4 → G4',
+      },
+    ],
+  },
+  {
+    id: 'L3U5',
+    level: 3,
+    unitInLevel: 5,
+    day: 17,
+    week: 3,
+    legacyDay: 12,
+    kind: 'interactive',
+    skillTag: 'smooth',
+    title: 'Sus & Tension Colors (Csus4, Cadd9, C9sus4, D9sus4)',
+    duration: '6 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Texture',
-    bigIdea: 'Want your piano chords to sound modern and cinematic instead of blocky? Temporarily replace the middle note (3rd) with its neighbor (4th = sus4, or 2nd = sus2) to create floating anticipation.',
+    songTitle: 'Vienna',
+    audiatePrompt: 'Hear the suspended shimmer of Csus4 exhaling into C, then the iconic floating D9sus4 color from Billy Joel’s Vienna.',
+    audiateSeq: [[60, 65, 67], [60, 64, 67], [60, 62, 64, 67], [50, 60, 64, 67]],
+    bigIdea: 'Suspensions replace a chord’s 3rd with a shimmering neighbor (4th = sus4, 2nd = add9/9sus4) to create cinematic anticipation — like holding a breath before a warm exhale.',
     compare: {
       labelA: 'Static C Chord',
       seqA: [[60, 64, 67], [60, 64, 67]],
-      labelB: 'Floating Csus4 → C → Cadd9',
-      seqB: [[60, 65, 67], [60, 64, 67], [60, 62, 64, 67]],
-      takeaway: 'Csus4 holds its breath on F, then exhales down 1 half-step to E. Cadd9 adds D for instant Coldplay/Adele sparkle.'
+      labelB: 'Floating Csus4 → C → Cadd9 → D9sus4',
+      seqB: [[60, 65, 67], [60, 64, 67], [60, 62, 64, 67], [50, 60, 64, 67]],
+      takeaway: 'Csus4 holds its breath on F, exhales to E, and D9sus4 stacks a bright C triad over a D bass for instant pop-ballad magic.',
+    },
+    transferChallenge: {
+      title: 'Pop Ballad Sparkle',
+      kind: 'dynamics',
+      prompt: 'Roll Csus4 → C → Cadd9 softly with sustain, listening for the gentle F ↓ E exhale.',
     },
     steps: [
       {
-        prompt: 'Play Csus4 (C · F · G) — replace E with F.',
-        why: 'Without E, the chord feels suspended in mid-air—neither major nor minor yet.',
+        prompt: 'Play Csus4 (C4 · F4 · G4) — suspend E up to F.',
+        why: 'Without E, the sound floats weightlessly in mid-air, neither major nor minor yet.',
         targetChord: 'Csus4',
         suggestedNotes: [60, 65, 67],
-        magnetNote: 'F wants to exhale ↓ E'
+        magnetNote: 'F wants to exhale ↓ E',
       },
       {
-        prompt: 'Exhale! Drop F ↓ E to resolve into C (C · E · G).',
-        why: 'Hear that gentle sigh? This 1-finger move turns plain held chords into expressive piano playing.',
+        prompt: 'Exhale! Let F ↓ E melt smoothly into C (C4 · E4 · G4).',
+        why: 'Hear that expressive sigh? One subtle voice shift turns plain chords into artistry.',
         targetChord: 'C',
         suggestedNotes: [60, 64, 67],
-        magnetNote: 'Keep C, G · F ↓ E'
+        magnetNote: 'Keep C, G · F ↓ E',
       },
       {
-        prompt: 'Add sparkle: press D alongside C · E · G to play Cadd9!',
-        why: 'Adding the 2nd (called "add9") gives a shimmering, modern pop-ballad texture.',
+        prompt: 'Add sparkle: play Cadd9 (C4 · D4 · E4 · G4).',
+        why: 'Nestling D right next to E adds shimmering modern pop-ballad warmth.',
         targetChord: 'Cadd9',
         suggestedNotes: [60, 62, 64, 67],
-        magnetNote: 'C · D · E · G sparkle'
-      }
-    ]
+        magnetNote: 'C · D · E · G sparkle',
+      },
+      {
+        prompt: 'Now try Billy Joel’s favorite color: D9sus4 (D3 + C4 · E4 · G4)!',
+        why: 'A full C major triad floating above a D bass — effortless, rich gospel & pop-ballad tension.',
+        targetChord: 'D9sus4',
+        suggestedNotes: [50, 60, 64, 67],
+        magnetNote: 'D bass + C triad = D9sus4',
+      },
+    ],
   },
   {
-    day: 13,
-    week: 2,
-    title: 'New Keys Without Relearning: G Major & F Major',
-    duration: '6 min',
-    key: { root: 7, mode: 'maj' },
-    tag: 'Transposing',
-    bigIdea: 'Because you learned in NUMBERS (Home 1, Tension 5, Emotional 6, Journey 4), moving to a new key is easy! G Major uses just ONE black key (F#); F Major uses just ONE black key (Bb).',
+    id: 'L3U6',
+    level: 3,
+    unitInLevel: 6,
+    day: 18,
+    week: 3,
+    legacyDay: null,
+    kind: 'repertoire',
+    skillTag: 'balance',
+    repertoireId: 'burgmuller_la_candeur',
+    songTitle: 'Imagine',
+    title: 'Classical Phrasing & Dynamics (Burgmüller La Candeur)',
+    duration: '7 min',
+    key: { root: 0, mode: 'maj' },
+    tag: 'Classical Repertoire',
+    audiatePrompt: 'Hear the lyrical swelling arch of Burgmüller’s La Candeur — rising gently to the middle of the phrase and tapering like a breath.',
+    audiateSeq: [[48, 64, 67, 72], [53, 65, 69, 72], [55, 62, 65, 71], [48, 64, 67, 72]],
+    bigIdea: 'Friedrich Burgmüller’s Op. 100 No. 1 ("La Candeur" — Sincerity) teaches singing legato phrasing, gentle crescendos, and clean cadence release over steady C Major harmonies.',
     compare: {
-      labelA: '1–5–6–4 in C (All white keys)',
-      seqA: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]],
-      labelB: 'Exact Same 1–5–6–4 in G (Only F#)',
-      seqB: [[55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55]],
-      takeaway: 'Your ears recognize the exact same emotional story—just pitched higher or lower for a singer\'s voice!'
+      labelA: 'Opening Arch (C → F/C)',
+      seqA: [[48, 64, 67, 72], [48, 65, 69, 72]],
+      labelB: 'Cadence Taper (G7 → C)',
+      seqB: [[55, 62, 65, 71], [48, 64, 67, 72]],
+      takeaway: 'Shape every 4-bar phrase like a spoken sentence: bloom softly toward bar 3 and taper tenderly on bar 4.',
+    },
+    transferChallenge: {
+      title: 'Crescendo-Diminuendo Arch',
+      kind: 'dynamics',
+      prompt: 'Play the 4 phrase harmonies swelling from soft (p) to warm (mf) on F, then tapering softly into C.',
     },
     steps: [
       {
-        prompt: 'Key of G — Home (1): Play G (G · B · D).',
-        why: 'G is now your new ground floor.',
-        targetChord: 'G',
-        suggestedNotes: [55, 59, 62],
-        magnetNote: '1 in G Major'
-      },
-      {
-        prompt: 'Key of G — Tension (5): Play D (D · F# · A) using that 1 black key F#!',
-        why: 'F# sits 1 half-step below G—it is the exact same upward magnet B was in C Major!',
-        targetChord: 'D',
-        suggestedNotes: [50, 54, 57],
-        magnetNote: '5 in G · F# wants ↑ G!'
-      },
-      {
-        prompt: 'Key of G — Emotional (6): Play Em (E · G · B).',
-        why: 'Plot twist cadence again! F# resolves up to G while landing on minor Em.',
-        targetChord: 'Em',
-        suggestedNotes: [52, 55, 59],
-        magnetNote: '6 in G · Shares G & B'
-      },
-      {
-        prompt: 'Key of G — Journey (4): Play C (C · E · G).',
-        why: 'Notice C isn\'t Home anymore here—in the key of G, C has the open "Journey (4)" feel!',
+        prompt: 'Open tenderly on C (C3 + E4 · G4 · C5) — sincere and singing.',
+        why: 'La Candeur begins with a pure, unhurried C Major glow.',
         targetChord: 'C',
-        suggestedNotes: [48, 52, 55],
-        magnetNote: '4 in G · Move only B ↑ C'
-      }
-    ]
+        suggestedNotes: [48, 64, 67, 72],
+        magnetNote: 'Pure C Major opening',
+      },
+      {
+        prompt: 'Swell warmly into F (F3 + F4 · A4 · C5) at the phrase peak.',
+        why: 'Feel the phrase blossom open as the top C5 holds steady.',
+        targetChord: 'F',
+        suggestedNotes: [53, 65, 69, 72],
+        magnetNote: 'Swell warmly on F',
+      },
+      {
+        prompt: 'Lean gently into G7 (G3 + D4 · F4 · B4) before the cadence.',
+        why: 'Let the expressive tension glow without banging — prepare the soft landing.',
+        targetChord: 'G7',
+        suggestedNotes: [55, 62, 65, 71],
+        magnetNote: 'Expressive G7 lean',
+      },
+      {
+        prompt: 'Taper smoothly home to C (C3 + E4 · G4 · C5).',
+        why: 'Level 3 complete! Your ear and hands now command 7ths, borrowed colors, voicing, and romantic phrasing.',
+        targetChord: 'C',
+        suggestedNotes: [48, 64, 67, 72],
+        magnetNote: 'Gentle phrase taper',
+      },
+    ],
+  },
+
+  // ==========================================================================
+  // LEVEL 4: EXPRESSIVE ARRANGING, JAZZ & FULL SONGS (Units 19–24)
+  // ==========================================================================
+  {
+    id: 'L4U1',
+    level: 4,
+    unitInLevel: 1,
+    day: 19,
+    week: 4,
+    legacyDay: 9,
+    kind: 'interactive',
+    skillTag: 'smooth',
+    title: 'Silky Jazz ii–V–I & Shell Voicings',
+    duration: '6 min',
+    key: { root: 0, mode: 'maj' },
+    tag: 'Jazz',
+    songTitle: 'Autumn Leaves',
+    audiatePrompt: 'Hear the silky half-step guide-tone chain inside jazz ii–V–I: C melts to B, then F melts to E.',
+    audiateSeq: [[50, 53, 57, 60], [55, 59, 62, 65], [48, 52, 55, 59]],
+    bigIdea: 'The iconic jazz ii–V–I (Dm7 → G7 → Cmaj7) flows like butter because its guide tones move by one tiny half-step per chord: C ↓ B, then F ↓ E. Shell voicings (Root + 3rd + 7th) deliver that full jazz club sound with just 3 notes!',
+    compare: {
+      labelA: 'Full Butter Chain (Dm7 → G7 → Cmaj7)',
+      seqA: [[50, 53, 57, 60], [55, 59, 62, 65], [48, 52, 55, 59]],
+      labelB: 'Just the 2 Guide-Tone Magnets (C→B, F→E)',
+      seqB: [[60, 65], [59, 65], [59, 64]],
+      takeaway: 'Only ONE guide tone slides down by a half-step on each chord change!',
+    },
+    transferChallenge: {
+      title: 'Transpose ii–V–I to G Major',
+      kind: 'transpose',
+      prompt: 'Play the same silky ii–V–I in G Major (Am7 → D7 → Gmaj7), hearing G↓F# and C↓B.',
+    },
+    steps: [
+      {
+        prompt: 'Play Dm7 (D3 · F3 · A3 · C4) — hear F and C glowing together.',
+        why: 'F (3rd) and C (7th) are the two jazz guide tones that steer the whole cadence.',
+        targetChord: 'Dm7',
+        suggestedNotes: [50, 53, 57, 60],
+        magnetNote: 'Guide tones: F & C',
+      },
+      {
+        prompt: 'Melt C ↓ B into G7 (G3 · B3 · D4 · F4) or shell (G3 · B3 · F4).',
+        why: 'F stays completely calm while C slips down one half-step to B, arming the tritone.',
+        targetChord: 'G7',
+        suggestedNotes: [55, 59, 62, 65],
+        magnetNote: 'Keep F · Melt C ↓ B',
+      },
+      {
+        prompt: 'Melt F ↓ E to land on lush Cmaj7 (C3 · E3 · G3 · B3).',
+        why: 'Now B rings steadily while F glides down one half-step to E — pure Autumn Leaves jazz warmth!',
+        targetChord: 'Cmaj7',
+        suggestedNotes: [48, 52, 55, 59],
+        magnetNote: 'Keep B · Melt F ↓ E',
+      },
+    ],
   },
   {
-    day: 14,
-    week: 2,
-    title: 'Graduation: Upgrade a Basic Loop Like a Pro',
+    id: 'L4U2',
+    level: 4,
+    unitInLevel: 2,
+    day: 20,
+    week: 4,
+    legacyDay: 13,
+    kind: 'interactive',
+    skillTag: 'fluency',
+    title: 'New Keys (G, F, Bb, Eb) & Flat/Sharp Fluency',
+    duration: '6 min',
+    key: { root: 10, mode: 'maj' },
+    tag: 'Transposing',
+    songTitle: 'Vienna',
+    audiatePrompt: 'Hear the same familiar Home–Journey–Tension story sung in warm flat keys (F Major and Bb Major — the key of Vienna!).',
+    audiateSeq: [[55, 59, 62], [50, 54, 57], [53, 57, 60], [58, 62, 65]],
+    bigIdea: 'Because you hear music in functional jobs (Home 1, Journey 4, Tension 5, Emotional 6), new keys feel familiar fast: G uses F#, F uses Bb, and Bb Major (Vienna) uses Bb & Eb.',
+    compare: {
+      labelA: '1–5–6–4 in G Major (1 sharp: F#)',
+      seqA: [[55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55]],
+      labelB: '1–4–5–1 in Bb Major (2 flats: Bb, Eb)',
+      seqB: [[58, 62, 65], [51, 55, 58], [53, 57, 60], [58, 62, 65]],
+      takeaway: 'Black keys aren’t obstacles — they act as comfortable tactile landmarks under your hands!',
+    },
+    transferChallenge: {
+      title: 'Key-Hopping Ear Check',
+      kind: 'transpose',
+      prompt: 'Play Home → Tension → Home in G (G–D–G), then F (F–C–F), then Bb (Bb–F–Bb) without looking at labels.',
+    },
+    steps: [
+      {
+        prompt: 'Key of G — Home (1): Play G (G3 · B3 · D4), then feel F# in D.',
+        why: 'G Major keeps 6 white keys and adds just one bright black key: F#.',
+        targetChord: 'G',
+        suggestedNotes: [55, 59, 62],
+        magnetNote: '1 in G Major',
+      },
+      {
+        prompt: 'Key of G — Tension (5): Play D (D3 · F#3 · A3) with bright F#!',
+        why: 'F# pulls upward into G with the exact same magnetic gravity as B into C.',
+        targetChord: 'D',
+        suggestedNotes: [50, 54, 57],
+        magnetNote: '5 in G · F# pulls ↑ G',
+      },
+      {
+        prompt: 'Key of Bb (Vienna) — Home (1): Play Bb (Bb3 · D4 · F4).',
+        why: 'Notice how comfortable Bb feels with the thumb/pinky resting on a raised black key.',
+        targetChord: 'Bb',
+        suggestedNotes: [58, 62, 65],
+        magnetNote: '1 in Bb Major (Vienna)',
+      },
+      {
+        prompt: 'Key of Bb — Journey (4): Play Eb (Eb3 · G3 · Bb3).',
+        why: 'Eb keeps Bb anchored while opening the warm flat-key sky of ballads and jazz.',
+        targetChord: 'Eb',
+        suggestedNotes: [51, 55, 58],
+        magnetNote: '4 in Bb · Shares Bb',
+      },
+    ],
+  },
+  {
+    id: 'L4U3',
+    level: 4,
+    unitInLevel: 3,
+    day: 21,
+    week: 4,
+    legacyDay: null,
+    kind: 'interactive',
+    skillTag: 'smooth',
+    title: 'Gospel & Pop Turnarounds (F → C/E → Dm7 → C)',
+    duration: '6 min',
+    key: { root: 0, mode: 'maj' },
+    tag: 'Turnarounds',
+    songTitle: 'Let It Be',
+    audiatePrompt: 'Hear the iconic Let It Be gospel walkdown: F → C/E → Dm7 → C — a joyous descending bass staircase straight home.',
+    audiateSeq: [[41, 53, 57, 60], [40, 52, 55, 60], [38, 50, 53, 57, 60], [36, 48, 52, 55, 60]],
+    bigIdea: 'The signature ending riff of Let It Be, Lean on Me, and classic gospel ballads walks the bass straight down the scale (F → E → D → C) while keeping a ringing high C anchor on top.',
+    compare: {
+      labelA: 'Simple F → C',
+      seqA: [[41, 53, 57, 60], [36, 48, 52, 55]],
+      labelB: 'Gospel Turnaround (F → C/E → Dm7 → C)',
+      seqB: [[41, 53, 57, 60], [40, 52, 55, 60], [38, 50, 53, 57, 60], [36, 48, 52, 55, 60]],
+      takeaway: 'Listen to the steady bell-like C4 on top while the harmony walks gracefully down F → E → D → C below it!',
+    },
+    transferChallenge: {
+      title: 'Tempo-Locked Turnaround',
+      kind: 'gapped_metro',
+      prompt: 'Play F → C/E → Dm7 → C in clean eighth-note or quarter-note pulse without hesitating on C/E.',
+    },
+    steps: [
+      {
+        prompt: 'Step 1: Play F (LH F2 + RH F3 · A3 · C4).',
+        why: 'Sets the top C4 bell ringing before the bass begins its walkdown.',
+        targetChord: 'F',
+        suggestedNotes: [41, 53, 57, 60],
+        magnetNote: 'Walkdown start: Bass F',
+      },
+      {
+        prompt: 'Step 2: Walk down 1 white key to C/E (LH E2 + RH E3 · G3 · C4).',
+        why: 'C4 stays glued on top while the bass steps smoothly F ↓ E.',
+        targetChord: 'C/E',
+        suggestedNotes: [40, 52, 55, 60],
+        magnetNote: 'Bass F ↓ E · Keep C4',
+      },
+      {
+        prompt: 'Step 3: Walk down to Dm7 (LH D2 + RH D3 · F3 · A3 · C4).',
+        why: 'C4 still chimes on top as the bass steps E ↓ D into cozy minor 7th warmth.',
+        targetChord: 'Dm7',
+        suggestedNotes: [38, 50, 53, 57, 60],
+        magnetNote: 'Bass E ↓ D · Keep C4',
+      },
+      {
+        prompt: 'Step 4: Arrive home on C (LH C2 + RH C3 · E3 · G3 · C4)!',
+        why: 'Classic gospel & Beatles magic — you can drop this turnaround at the end of almost any C Major song.',
+        targetChord: 'C',
+        suggestedNotes: [36, 48, 52, 55, 60],
+        magnetNote: 'Bass D ↓ C · Home!',
+      },
+    ],
+  },
+  {
+    id: 'L4U4',
+    level: 4,
+    unitInLevel: 4,
+    day: 22,
+    week: 4,
+    legacyDay: null,
+    kind: 'repertoire',
+    skillTag: 'groove',
+    repertoireId: 'burgmuller_arabesque',
+    songTitle: 'Autumn Leaves',
+    title: 'Classical Articulation & Speed Control (Burgmüller Arabesque)',
+    duration: '7 min',
+    key: { root: 9, mode: 'min' },
+    tag: 'Classical Repertoire',
+    audiatePrompt: 'Hear the crisp, rhythmic dance of Burgmüller’s Arabesque in A Minor — light buoyant chords supporting sparkling agile motifs.',
+    audiateSeq: [[45, 52, 57, 60, 64], [50, 53, 57, 62], [52, 56, 59, 64], [45, 52, 57, 60, 64]],
+    bigIdea: 'Burgmüller’s Op. 100 No. 2 ("Arabesque") builds crisp staccato articulation, rhythmic snap, and effortless speed control in A Minor (Am → Dm → E7 → Am).',
+    compare: {
+      labelA: 'Crisp A Minor Pulse (Am → Dm)',
+      seqA: [[45, 57, 60, 64], [50, 57, 62, 65]],
+      labelB: 'Dramatic Minor Cadence (E7 → Am)',
+      seqB: [[52, 56, 59, 62], [45, 57, 60, 64]],
+      takeaway: 'Notice how light, bouncy off-the-key articulation keeps fast minor passages sparkling instead of heavy.',
+    },
+    transferChallenge: {
+      title: 'Crisp Staccato Bounce',
+      kind: 'dynamics',
+      prompt: 'Play Am → Dm → E7 → Am crisp and light like pizzicato strings at 75% tempo, then smoothly at 100%.',
+    },
+    steps: [
+      {
+        prompt: 'Launch crisp A Minor: play Am (A2 + A3 · C4 · E4).',
+        why: 'Light, springy chords set the spirited Arabesque dance pulse.',
+        targetChord: 'Am',
+        suggestedNotes: [45, 57, 60, 64],
+        magnetNote: 'Crisp A Minor home',
+      },
+      {
+        prompt: 'Bounce to Dm (D3 + F3 · A3 · D4) — minor Journey (iv).',
+        why: 'Keep A anchored inside while the harmony darkens dramatically.',
+        targetChord: 'Dm',
+        suggestedNotes: [50, 53, 57, 62],
+        magnetNote: 'Minor iv contrast',
+      },
+      {
+        prompt: 'Spark E7 (E3 · G#3 · B3 · D4) — listen to that electric G#!',
+        why: 'In A minor, G# is the harmonic-minor leading tone snapping right back to A.',
+        targetChord: 'E7',
+        suggestedNotes: [52, 56, 59, 62],
+        magnetNote: 'Harmonic minor G# ↑ A',
+      },
+      {
+        prompt: 'Snap home to crisp Am (A2 + A3 · C4 · E4)!',
+        why: 'Clean articulation + solid harmonic minor awareness unlocks intermediate classical repertoire.',
+        targetChord: 'Am',
+        suggestedNotes: [45, 57, 60, 64],
+        magnetNote: 'Crisp Arabesque cadence!',
+      },
+    ],
+  },
+  {
+    id: 'L4U5',
+    level: 4,
+    unitInLevel: 5,
+    day: 23,
+    week: 4,
+    legacyDay: 14,
+    kind: 'interactive',
+    skillTag: 'balance',
+    title: 'Full Two-Hand Ballad Arranging',
     duration: '7 min',
     key: { root: 0, mode: 'maj' },
-    tag: 'Graduation',
-    bigIdea: 'Let\'s combine everything from Weeks 1 & 2! Take a plain C → G → Am → F loop and reharmonize it live using warm 7ths, a mini-home E7 magnet, and a bittersweet borrowed Fm ending.',
+    tag: 'Arranging',
+    songTitle: 'Vienna',
+    audiatePrompt: 'Hear a plain 4-chord pop loop bloom into a concert-ready ballad with Cmaj7, passionate E7, soulful Am7, and bittersweet Fm.',
+    audiateSeq: [[60, 64, 67, 71], [59, 62, 64, 68], [57, 60, 64, 67], [53, 57, 60, 64], [60, 65, 68], [60, 64, 67, 71]],
+    bigIdea: 'Combine every tool from Levels 1–4: upgrade a basic C → G → Am → F loop into a rich two-hand ballad arrangement with warm 7ths, a secondary dominant E7 magnet, and a borrowed Fm sigh.',
     compare: {
       labelA: 'Basic: C → G → Am → F → C',
       seqA: [[60, 64, 67], [59, 62, 67], [60, 64, 69], [60, 65, 69], [60, 64, 67]],
-      labelB: 'Upgraded: Cmaj7 → E7 → Am7 → Fmaj7 → Fm → Cmaj7',
-      seqB: [[60, 64, 67, 71], [59, 62, 64, 68], [60, 64, 67, 69], [60, 64, 65, 69], [60, 65, 68], [60, 64, 67, 71]],
-      takeaway: 'Every single upgrade uses a rule you now actually understand—no guesswork, no blind memorization!'
+      labelB: 'Arranged: Cmaj7 → E7 → Am7 → Fmaj7 → Fm → Cmaj7',
+      seqB: [[60, 64, 67, 71], [59, 62, 64, 68], [57, 60, 64, 67], [53, 57, 60, 64], [60, 65, 68], [60, 64, 67, 71]],
+      takeaway: 'Every upgrade follows a musical rule your ear now knows deeply — zero guesswork!',
+    },
+    transferChallenge: {
+      title: 'Studio Ballad Take',
+      kind: 'memory',
+      prompt: 'Hit ● Rec and play this full 6-chord arrangement from Memory with clean syncopated pedaling and velvet bass.',
     },
     steps: [
       {
-        prompt: '1. Warm Home: Play Cmaj7 (C · E · G · B).',
-        why: 'Upgraded from plain C with a dreamy major 7th.',
+        prompt: '1. Warm Home: Play Cmaj7 (C4 · E4 · G4 · B4).',
+        why: 'Upgrades plain C with a floating major 7th sheen.',
         targetChord: 'Cmaj7',
         suggestedNotes: [60, 64, 67, 71],
-        magnetNote: 'Day 8: Warm 7th glow'
+        magnetNote: 'Warm 7th glow',
       },
       {
-        prompt: '2. Borrowed Magnet: Play E7 (B · D · E · G#).',
-        why: 'Swaps G for a dramatic E7 magnet pulling straight into Am7.',
+        prompt: '2. Borrowed Magnet: Play E7 (B3 · D4 · E4 · G#4).',
+        why: 'Swaps G for a passionate E7 pulling directly into Am7.',
         targetChord: 'E7',
         suggestedNotes: [59, 62, 64, 68],
-        magnetNote: 'Day 11: G# pulls ↑ A'
+        magnetNote: 'G# pulls ↑ A',
       },
       {
-        prompt: '3. Soulful Landing: Play Am7 (A · C · E · G).',
-        why: 'G# snaps up to A while C and E anchor the warm minor 7th.',
+        prompt: '3. Soulful Landing: Play Am7 (A3 · C4 · E4 · G4).',
+        why: 'G# resolves up to A while C, E, and G glow with minor-7th warmth.',
         targetChord: 'Am7',
         suggestedNotes: [57, 60, 64, 67],
-        magnetNote: 'Day 4 + 8: G# ↑ A + 7th glow'
+        magnetNote: 'G# ↑ A + 7th glow',
       },
       {
-        prompt: '4. Open Journey: Play Fmaj7 (F · A · C · E).',
-        why: 'Keeps A, C, and E completely glued down—only the bass note moves!',
+        prompt: '4. Open Journey: Play Fmaj7 (F3 · A3 · C4 · E4).',
+        why: 'Keeps A, C, and E ringing like a choir — only the bass glides down to F.',
         targetChord: 'Fmaj7',
         suggestedNotes: [53, 57, 60, 64],
-        magnetNote: 'Day 5: Keep A, C, E · Move G ↓ F'
+        magnetNote: 'Keep A, C, E · Bass ↓ F',
       },
       {
-        prompt: '5. Bittersweet Ache: Drop A → Ab for Fm (C · F · Ab).',
-        why: 'Stealing that 1 black key sets up the iconic falling line A → Ab → G.',
+        prompt: '5. Bittersweet Ache: Drop A → Ab for Fm (C4 · F4 · Ab4).',
+        why: 'Sets up the unforgettable falling top melody A → Ab → G.',
         targetChord: 'Fm',
         suggestedNotes: [60, 65, 68],
-        magnetNote: 'Day 10: Borrowed iv ache'
+        magnetNote: 'Borrowed iv ache',
       },
       {
-        prompt: '6. Final Glow: Melt Ab ↓ G back home to Cmaj7!',
-        why: 'Congratulations—you finished the 2-Week Coach! Next, upload any chord sheet or MP3 in the tabs above to turn your favorite songs into lessons.',
+        prompt: '6. Final Glow: Melt Ab ↓ G home to Cmaj7!',
+        why: 'Concert-ready ballad arranging — your hands and ear now speak fluent piano.',
         targetChord: 'Cmaj7',
         suggestedNotes: [60, 64, 67, 71],
-        magnetNote: 'Ab ↓ G · Graduated!'
-      }
-    ]
-  }
+        magnetNote: 'Ab ↓ G · Luminous finish!',
+      },
+    ],
+  },
+  {
+    id: 'L4U6',
+    level: 4,
+    unitInLevel: 6,
+    day: 24,
+    week: 4,
+    legacyDay: null,
+    kind: 'interactive',
+    skillTag: 'fluency',
+    title: 'Improvising Fills & Playing by Ear',
+    duration: '7 min',
+    key: { root: 0, mode: 'maj' },
+    tag: 'Graduation',
+    songTitle: 'Vienna',
+    audiatePrompt: 'Hear how a playful C Major pentatonic fill (C–D–E–G–A) weaves effortlessly between Cadd9, Am7, Fmaj7, and C9sus4.',
+    audiateSeq: [[60, 62, 64, 67], [69, 72], [57, 60, 64, 67], [53, 57, 60, 64], [48, 58, 62, 65], [60, 64, 67, 71]],
+    bigIdea: 'To improvise tasteful fills between song lyrics, sing a short 3-note melody from the major pentatonic scale (1–2–3–5–6: C–D–E–G–A) over your left-hand chord progression — every note sounds musical!',
+    compare: {
+      labelA: 'Chords Only (Cadd9 → Am7 → Fmaj7)',
+      seqA: [[60, 62, 64, 67], [57, 60, 64, 67], [53, 57, 60, 64]],
+      labelB: 'Chords + Singing Pentatonic Fill & C9sus4 Lift',
+      seqB: [[60, 62, 64, 67], [67, 69, 72], [57, 60, 64, 67], [48, 58, 62, 65], [53, 57, 60, 64]],
+      takeaway: 'Leaving breathing space between fills makes your improvisation sound intentional, lyrical, and effortless.',
+    },
+    transferChallenge: {
+      title: 'Graduation Ear Improvisation',
+      kind: 'memory',
+      prompt: 'Record a 30-second free take in Jam or Coach using Cadd9, Am7, Fmaj7, and your own 3-note pentatonic melody fills!',
+    },
+    steps: [
+      {
+        prompt: 'Sparkle at Home: play Cadd9 (C4 · D4 · E4 · G4).',
+        why: 'Cadd9 contains 4 of the 5 pentatonic notes right under your hand.',
+        targetChord: 'Cadd9',
+        suggestedNotes: [60, 62, 64, 67],
+        magnetNote: 'Pentatonic home shimmer',
+      },
+      {
+        prompt: 'Float into C9sus4 (C3 + Bb3 · D4 · F4) for a gospel lift into F!',
+        why: 'C9sus4 acts as a warm, soulful doorway into Fmaj7.',
+        targetChord: 'C9sus4',
+        suggestedNotes: [48, 58, 62, 65],
+        magnetNote: 'Soulful doorway → Fmaj7',
+      },
+      {
+        prompt: 'Land on lush Fmaj7 (F3 · A3 · C4 · E4).',
+        why: 'Let the upper voice ring clearly — leave room for a lyrical 2-note fill.',
+        targetChord: 'Fmaj7',
+        suggestedNotes: [53, 57, 60, 64],
+        magnetNote: 'Open space for a fill',
+      },
+      {
+        prompt: 'Close the course warmly on Cmaj7 (C4 · E4 · G4 · B4)!',
+        why: 'Course Graduation! You now have all 4 Levels of KeySense — keep exploring songs, classical pieces, and Jam sessions!',
+        targetChord: 'Cmaj7',
+        suggestedNotes: [60, 64, 67, 71],
+        magnetNote: '4-Level Course Graduated ★',
+      },
+    ],
+  },
 ];
+
+// Backwards-compatible alias export for existing callers and tests
+const CURRICULUM = COURSE_UNITS;
 
 
 // ----- handel.js -----
@@ -6332,6 +7300,13 @@ function analyzeMidiTake(take, opts = {}) {
       songTitle: expectedSong?.title || null,
       chordTimeline: [],
       chordTimelineText: '',
+      telemetry: {
+        keyEstimate: { root: 0, mode: 'maj', label: 'C Major' },
+        uniqueChordsCount: 0,
+        usesBothHands: false,
+        usesSustainPedal: events.some(e => e.type === 'cc' && e.controller === 64 && e.value >= 55),
+        transitionDelays: [],
+      },
     };
   }
 
@@ -6549,7 +7524,7 @@ function analyzeMidiTake(take, opts = {}) {
       balanceScore = 76;
       balanceTip = kidMode
         ? 'Your low notes were super strong! Try letting the high melody notes sing a tiny bit louder while the low notes whisper.'
-        : 'Your left-hand bass had great energy — try letting the left hand play ~15% softer so your right hand sings cleanly above it.';
+        : 'Rich bass resonance — try letting the top melody sing like a bell over a softer, velvet bass floor.';
     } else {
       balanceScore = 96;
     }
@@ -6567,23 +7542,23 @@ function analyzeMidiTake(take, opts = {}) {
   if (grooveScore >= 84 && smoothScore >= 88 && chordTrail) {
     win = kidMode
       ? `Awesome steady beat (~${estBpm} BPM) and super smooth gliding on ${chordTrail}!`
-      : `Rock-solid groove (~${estBpm} BPM, ${grooveScore}% steady) and really smooth voice leading across ${chordTrail} — your hands barely had to jump!`;
+      : `Locked-in groove (~${estBpm} BPM, ${grooveScore}% steady) with seamless harmonic glide across ${chordTrail} — every chord bloomed cleanly into the next!`;
   } else if (grooveScore >= 84 && chordTrail) {
     win = kidMode
       ? `Awesome steady beat (~${estBpm} BPM) on ${chordTrail}! Your fingers marched right in time.`
-      : `Locked-in pulse (~${estBpm} BPM, ${grooveScore}% steady) on ${chordTrail} — grounded, confident flow.`;
+      : `Grounded, breathing pulse (~${estBpm} BPM, ${grooveScore}% steady) across ${chordTrail} — confident musical forward flow.`;
   } else if (smoothScore >= 88 && chordChanges >= 2) {
     win = kidMode
       ? `Super smooth finger gliding between ${chordTrail} — barely any big jumps!`
-      : `Really smooth voice leading across ${chordTrail} — your hands stayed relaxed and close to the keys.`;
+      : `Silky connected sound across ${chordTrail} — the inner voices glided smoothly from chord to chord.`;
   } else if (balanceScore >= 94 && highVels.length >= 2 && lowVels.length >= 2) {
     win = kidMode
       ? `Lovely balance! Your high notes sang right over the gentle low bass.`
-      : `Great hand balance — your left-hand bass stayed warm and supportive underneath your right-hand chords.`;
+      : `Warm, singing balance — your upper melody rang clearly above a velvet bass foundation.`;
   } else {
     win = kidMode
       ? `Awesome take (${noteOns.length} notes played)! You kept the music moving all the way through.`
-      : `Great full pass (${noteOns.length} notes at ~${estBpm} BPM) — you kept the musical flow going without stopping.`;
+      : `Musical full pass (${noteOns.length} notes at ~${estBpm} BPM) — you kept the phrase alive from start to finish.`;
   }
 
   // 7. Build Candidate Tips & Pick 1 Highest-Leverage Primary Focus
@@ -6597,13 +7572,13 @@ function analyzeMidiTake(take, opts = {}) {
     const causePrefix = v.linkedHesitation
       ? (kidMode
         ? `Your hand paused a tiny bit before ${v.toSym} because it had to leap! `
-        : `You hesitated slightly entering ${v.toSym} because your hand jumped ${v.leapSemitones} keys — fixing the shape fixes the timing too! `)
+        : `The phrase paused slightly entering ${v.toSym} during a ${v.leapSemitones}-semitone jump — a closer harmonic shape keeps the pulse unbroken! `)
       : '';
     const glueText = v.keepNames
       ? (kidMode
         ? `Glue one finger onto ${v.keepNames} like superglue and play ${v.altNames}.`
-        : `Keep ${v.keepNames} anchored and shift to ${v.altNames} (saves ${v.savedSemitones} keys of motion).`)
-      : `Try the closer voicing ${v.altNames} right under your fingers.`;
+        : `Let ${v.keepNames} ring cleanly as a bridge into ${v.altNames} (saves ${v.savedSemitones} keys of jump for a warmer blend).`)
+      : `Hear the closer color ${v.altNames} blooming right in the same register.`;
 
     candidates.push({
       priority: v.linkedHesitation ? 100 : 88,
@@ -6627,10 +7602,10 @@ function analyzeMidiTake(take, opts = {}) {
     const timeTag = take.durationMs > 15000 ? ` at ${formatMmSs(unlinkedRhythm.tMs)}` : '';
     const dirWord = unlinkedRhythm.isHesitation
       ? `paused briefly (+${unlinkedRhythm.deltaMs}ms)`
-      : (unlinkedRhythm.rushed ? `landed a hair early (${unlinkedRhythm.deltaMs}ms)` : `landed a touch late (+${unlinkedRhythm.deltaMs}ms)`);
+      : (unlinkedRhythm.rushed ? `arrived a hair early (${unlinkedRhythm.deltaMs}ms)` : `arrived a touch late (+${unlinkedRhythm.deltaMs}ms)`);
     const advice = unlinkedRhythm.rushed
-      ? (kidMode ? 'Take one tiny breath before landing on it — try 3 calm passes!' : 'Take a relaxed breath before landing on it, or loop this spot at 75% speed.')
-      : (kidMode ? 'Peek ahead to the next shape one beat early — try 3 smooth passes!' : 'Look ahead to the next shape half a beat early, or loop this 2-bar seam at 75% speed.');
+      ? (kidMode ? 'Take one tiny breath before landing on it — try 3 calm passes!' : 'Let the beat breathe calmly before the chord blooms, or try 3 unhurried passes at 75% speed.')
+      : (kidMode ? 'Peek ahead to the next shape one beat early — try 3 smooth passes!' : 'Hear the arrival chord in your inner ear half a beat early so the phrase flows unbroken at 75% speed.');
     candidates.push({
       priority: unlinkedRhythm.isHesitation ? 96 : (Math.abs(unlinkedRhythm.deltaMs) >= 95 ? 90 : 80),
       type: 'rhythm',
@@ -6653,7 +7628,7 @@ function analyzeMidiTake(take, opts = {}) {
       title: `Clean Pedal Lift: ${p.fromSym} → ${p.toSym}${timeTag}`,
       detail: kidMode
         ? `Your pedal held ${p.fromSym} and ${p.toSym} together like paint mixing! Try a quick foot bounce right when ${p.toSym} lands.`
-        : `The sustain pedal stayed down from ${p.fromSym} into ${p.toSym}${timeTag}. A quick up-down legato lift right as ${p.toSym} lands will keep the harmony crystal clear.`,
+        : `Harmonic haze lingered from ${p.fromSym} into ${p.toSym}${timeTag}. Refresh the resonance right as ${p.toSym} blooms so the new chord rings crystal clear.`,
       tMs: p.tMs,
       clusterIdx: p.clusterIdx,
       loopStartMs: Math.max(0, clusters[prevIdx].startMs - 300),
@@ -6665,7 +7640,7 @@ function analyzeMidiTake(take, opts = {}) {
     candidates.push({
       priority: 65,
       type: 'balance',
-      title: kidMode ? 'Make the High Melody Sing!' : 'Touch Balance (LH vs. RH)',
+      title: kidMode ? 'Make the High Melody Sing!' : 'Singing Top Melody & Velvet Bass',
       detail: balanceTip,
       tMs: 0,
       clusterIdx: 0,
@@ -6734,10 +7709,10 @@ function analyzeMidiTake(take, opts = {}) {
   candidates.sort((a, b) => b.priority - a.priority);
   const primaryFocus = candidates[0] || {
     type: 'celebrate',
-    title: kidMode ? 'Ready for a Fun Challenge!' : 'Solid Pass — Ready to Level Up',
+    title: kidMode ? 'Ready for a Fun Challenge!' : 'Solid Pass — Ready to Shape the Phrase',
     detail: kidMode
       ? 'Super clean take! Try playing it once softly like a whisper, or climb one octave higher on the ending.'
-      : 'Everything sat cleanly in pocket with smooth hands and crisp pedaling. Next pass, try lifting your right hand up an inversion on the chorus/ending for extra lift.',
+      : 'Everything sat cleanly in pocket with warm harmonic flow and crisp resonance. Next pass, let the top voice bloom brighter on the chorus or whisper-soft on the ending.',
     tMs: 0,
     clusterIdx: 0,
     loopStartMs: 0,
@@ -6812,6 +7787,36 @@ function analyzeMidiTake(take, opts = {}) {
     else if (grooveScore >= 85 && smoothScore >= 85) deltaVsPrev = 'Consistently solid across back-to-back takes!';
   }
 
+  // 10. Structured Telemetry for Persistent 5-Pillar Skill Profile & Placement
+  const detectedChords = chordSpans.map(s => s.chord).filter(Boolean);
+  const keyEstRaw = estimateKey(detectedChords);
+  const keyFlat = useFlats(keyEstRaw.root, keyEstRaw.mode);
+  const keyEstimate = {
+    root: keyEstRaw.root,
+    mode: keyEstRaw.mode,
+    label: `${pcName(keyEstRaw.root, keyFlat)} ${keyEstRaw.mode === 'min' ? 'Minor' : 'Major'}`,
+  };
+  const uniqueChordsCount = new Set(detectedChords.map(c => c.baseSymbol || c.symbol)).size;
+  const usesBothHands = lowVels.length >= 2 && highVels.length >= 2;
+  const usesSustainPedal = cc64.some(e => e.value >= 55);
+  const pedalBlurClusterSet = new Set(pedalIssues.map(p => p.clusterIdx));
+  const spellForKey = (ch) => {
+    const base = `${pcName(ch.root, keyFlat)}${ch.q || ''}`;
+    return ch.bass !== ch.root ? `${base}/${pcName(ch.bass, keyFlat)}` : base;
+  };
+  const transitionDelays = [];
+  for (let i = 1; i < chordSpans.length; i++) {
+    const prev = chordSpans[i - 1];
+    const curr = chordSpans[i];
+    if (!prev.chord || !curr.chord || prev.chord.baseSymbol === curr.chord.baseSymbol) continue;
+    transitionDelays.push({
+      pair: `${spellForKey(prev.chord)}->${spellForKey(curr.chord)}`,
+      delayMs: Math.max(0, Math.round(curr.timingDeltaMs || 0)),
+      leap: Math.round(handLeapCost(prev.rhMidis, curr.rhMidis) * 10) / 10,
+      pedalBlur: pedalBlurClusterSet.has(curr.clusterIdx),
+    });
+  }
+
   return {
     ready: true,
     noteCount: noteOns.length,
@@ -6832,6 +7837,13 @@ function analyzeMidiTake(take, opts = {}) {
     chordTimeline,
     chordTimelineText,
     chordTrail: chordTrail || clusters.slice(0, 5).map(c => c.label).join(' → '),
+    telemetry: {
+      keyEstimate,
+      uniqueChordsCount,
+      usesBothHands,
+      usesSustainPedal,
+      transitionDelays,
+    },
   };
 }
 
@@ -6950,10 +7962,725 @@ function tokenizeMusicText(rawText) {
 }
 
 
+// ----- skill_profile.js -----
+// ============================================================================
+// KeySense 5-Pillar MIDI Skill Profile, Placement & Interleaved Session Engine
+// Pure, zero-DOM module (safe for Node 22 ESM unit tests & single-IIFE bundle)
+// ============================================================================
+
+const SKILL_PILLARS = ['groove', 'smooth', 'pedal', 'balance', 'fluency'];
+
+const SKILL_PILLAR_META = {
+  groove: {
+    label: 'Groove',
+    short: 'Groove',
+    cue: 'Let the pulse breathe steadily forward like a calm walking beat.',
+  },
+  smooth: {
+    label: 'Smooth',
+    short: 'Smooth',
+    cue: 'Hear shared notes ring cleanly as inner voices glide to the next chord.',
+  },
+  pedal: {
+    label: 'Pedal',
+    short: 'Pedal',
+    cue: 'Refresh the resonance cleanly right as each new harmony blooms.',
+  },
+  balance: {
+    label: 'Balance',
+    short: 'Balance',
+    cue: 'Let the top melody sing like a bell over a warm, velvet bass.',
+  },
+  fluency: {
+    label: 'Fluency',
+    short: 'Fluency',
+    cue: 'Hear the next chord color in your mind a beat before it arrives.',
+  },
+};
+
+const SP_EWMA_ALPHA = 0.35;
+const SP_HISTORY_MAX = 16;
+const SP_TRANSITIONS_MAX = 48;
+const SP_HOUR_MS = 3600 * 1000;
+const SP_DAY_MS = 24 * SP_HOUR_MS;
+
+function spClamp(val, lo, hi) {
+  return Math.max(lo, Math.min(hi, val));
+}
+
+function spFinite(v, fallback) {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+
+function spClonePillar(p) {
+  if (!p || typeof p !== 'object') {
+    return { score: null, samples: 0, history: [] };
+  }
+  return {
+    score: typeof p.score === 'number' && Number.isFinite(p.score) ? spClamp(Math.round(p.score), 0, 100) : null,
+    samples: Math.max(0, Math.floor(spFinite(p.samples, 0))),
+    history: Array.isArray(p.history)
+      ? p.history
+        .filter(v => typeof v === 'number' && Number.isFinite(v))
+        .map(v => spClamp(Math.round(v), 0, 100))
+        .slice(-SP_HISTORY_MAX)
+      : [],
+  };
+}
+
+function spNormalizeProfile(profile, fallbackId = 'adult') {
+  const base = createEmptySkillProfile(profile?.profileId || fallbackId);
+  if (!profile || typeof profile !== 'object') return base;
+
+  base.takesAnalyzed = Math.max(0, Math.floor(spFinite(profile.takesAnalyzed, 0)));
+  base.lastSessionMs = spFinite(profile.lastSessionMs, 0);
+  base.placedLevel = typeof profile.placedLevel === 'number' && Number.isFinite(profile.placedLevel)
+    ? spClamp(Math.round(profile.placedLevel), 1, 4)
+    : null;
+  base.placedUnitId = typeof profile.placedUnitId === 'string' ? profile.placedUnitId : null;
+  base.placedReason = typeof profile.placedReason === 'string' ? profile.placedReason : '';
+
+  for (const key of SKILL_PILLARS) {
+    base.pillars[key] = spClonePillar(profile.pillars?.[key]);
+  }
+
+  if (profile.transitions && typeof profile.transitions === 'object') {
+    for (const [pair, t] of Object.entries(profile.transitions)) {
+      if (!t || typeof t !== 'object') continue;
+      base.transitions[pair] = {
+        attempts: Math.max(1, Math.floor(spFinite(t.attempts, 1))),
+        avgDelayMs: Math.max(0, Math.round(spFinite(t.avgDelayMs, 0))),
+        avgLeap: Math.max(0, Math.round(spFinite(t.avgLeap, 0) * 10) / 10),
+        misses: Math.max(0, Math.floor(spFinite(t.misses, 0))),
+        pedalBlurs: Math.max(0, Math.floor(spFinite(t.pedalBlurs, 0))),
+        streak: Math.max(0, Math.floor(spFinite(t.streak, 0))),
+        lastSeenMs: spFinite(t.lastSeenMs, 0),
+        nextReviewMs: spFinite(t.nextReviewMs, 0),
+      };
+    }
+  }
+
+  if (profile.keysPlayed && typeof profile.keysPlayed === 'object') {
+    for (const [k, v] of Object.entries(profile.keysPlayed)) {
+      if (!v || typeof v !== 'object') continue;
+      base.keysPlayed[k] = {
+        takes: Math.max(1, Math.floor(spFinite(v.takes, 1))),
+        avgGroove: spClamp(Math.round(spFinite(v.avgGroove, 80)), 0, 100),
+        label: typeof v.label === 'string' ? v.label : k,
+      };
+    }
+  }
+
+  if (profile.unitMastery && typeof profile.unitMastery === 'object') {
+    for (const [uid, m] of Object.entries(profile.unitMastery)) {
+      if (!m || typeof m !== 'object') continue;
+      base.unitMastery[uid] = {
+        status: typeof m.status === 'string' && m.status ? m.status : 'in_progress',
+        bestScore: typeof m.bestScore === 'number' && Number.isFinite(m.bestScore)
+          ? spClamp(Math.round(m.bestScore), 0, 100)
+          : null,
+        attempts: Math.max(0, Math.floor(spFinite(m.attempts, 0))),
+        lastSeenMs: spFinite(m.lastSeenMs, 0),
+        nextReviewMs: spFinite(m.nextReviewMs, 0),
+      };
+    }
+  }
+
+  if (profile.gutChecks && typeof profile.gutChecks === 'object') {
+    const total = Math.max(0, Math.floor(spFinite(profile.gutChecks.total, 0)));
+    const matched = spClamp(Math.max(0, Math.floor(spFinite(profile.gutChecks.matched, 0))), 0, total);
+    base.gutChecks = { total, matched };
+  }
+
+  return base;
+}
+
+function spUpdateEwma(pillarObj, rawScore) {
+  if (typeof rawScore !== 'number' || !Number.isFinite(rawScore)) return;
+  const clamped = spClamp(Math.round(rawScore), 0, 100);
+  const nextScore = pillarObj.score === null
+    ? clamped
+    : Math.round(pillarObj.score * (1 - SP_EWMA_ALPHA) + clamped * SP_EWMA_ALPHA);
+  pillarObj.score = spClamp(nextScore, 0, 100);
+  pillarObj.samples += 1;
+  pillarObj.history.push(clamped);
+  if (pillarObj.history.length > SP_HISTORY_MAX) {
+    pillarObj.history = pillarObj.history.slice(-SP_HISTORY_MAX);
+  }
+}
+
+function spComputeFluencyScore(review) {
+  const tel = review?.telemetry || {};
+  const uniqueChords = Math.max(0, spFinite(Number(tel.uniqueChordsCount), 0));
+  const delays = Array.isArray(tel.transitionDelays) ? tel.transitionDelays : [];
+  const hesitations = delays.filter(d => spFinite(d?.delayMs, 0) >= 160).length;
+  const hesitationRate = delays.length > 0 ? hesitations / delays.length : 0;
+  const keyEst = tel.keyEstimate || null;
+  const nonCKeyBonus = keyEst && (keyEst.root !== 0 || keyEst.mode === 'min') ? 6 : 0;
+  const bothHandsBonus = tel.usesBothHands ? 5 : 0;
+  const smoothBonus = spFinite(review?.scores?.smooth, 0) >= 86 ? 4 : 0;
+
+  const raw = 56
+    + Math.min(28, uniqueChords * 6)
+    - Math.round(hesitationRate * 24)
+    + nonCKeyBonus
+    + bothHandsBonus
+    + smoothBonus;
+  return spClamp(Math.round(raw), 45, 99);
+}
+
+function spFindWeakestPillar(scoresMap) {
+  let weakest = 'smooth';
+  let lowest = Infinity;
+  for (const key of SKILL_PILLARS) {
+    const val = scoresMap[key];
+    if (typeof val === 'number' && Number.isFinite(val) && val < lowest) {
+      lowest = val;
+      weakest = key;
+    }
+  }
+  return weakest;
+}
+
+function spFormatKeyLabel(keyEst) {
+  if (!keyEst || typeof keyEst.root !== 'number' || !Number.isFinite(keyEst.root)) return 'C Major';
+  if (keyEst.label) return keyEst.label;
+  const flat = useFlats(keyEst.root, keyEst.mode || 'maj');
+  return `${pcName(keyEst.root, flat)} ${keyEst.mode === 'min' ? 'Minor' : 'Major'}`;
+}
+
+function createEmptySkillProfile(profileId = 'adult') {
+  return {
+    profileId: profileId === 'kid' ? 'kid' : 'adult',
+    takesAnalyzed: 0,
+    lastSessionMs: 0,
+    placedLevel: null,
+    placedUnitId: null,
+    placedReason: '',
+    pillars: {
+      groove: { score: null, samples: 0, history: [] },
+      smooth: { score: null, samples: 0, history: [] },
+      pedal: { score: null, samples: 0, history: [] },
+      balance: { score: null, samples: 0, history: [] },
+      fluency: { score: null, samples: 0, history: [] },
+    },
+    transitions: {},
+    keysPlayed: {},
+    unitMastery: {},
+    gutChecks: { total: 0, matched: 0 },
+  };
+}
+
+function evaluateGutCheckMatch(feel, review) {
+  const normalizedFeel = ['smooth', 'rushed', 'fuzzy'].includes(feel) ? feel : 'smooth';
+  const scores = review?.scores || { groove: 85, smooth: 85, pedal: 95, balance: 94 };
+  const focusType = review?.primaryFocus?.type || 'celebrate';
+  const g = spClamp(Math.round(spFinite(scores.groove, 85)), 0, 100);
+  const s = spClamp(Math.round(spFinite(scores.smooth, 85)), 0, 100);
+  const p = spClamp(Math.round(spFinite(scores.pedal, 95)), 0, 100);
+  const b = spClamp(Math.round(spFinite(scores.balance, 94)), 0, 100);
+
+  if (normalizedFeel === 'smooth') {
+    const matched = g >= 80 && s >= 80 && p >= 80;
+    return {
+      feel: normalizedFeel,
+      matched,
+      message: matched
+        ? `Spot-on ear! MIDI confirmed that calm, flowing sound (Groove ${g}%, Smooth ${s}%).`
+        : (p < 80
+          ? `Nice flow overall — your ear felt steady, and MIDI noticed a touch of pedal haze (${p}%). Refreshing the resonance on chord changes will make it shimmer.`
+          : (g < 80
+            ? `Good musical feel — MIDI caught one small pulse hitch (Groove ${g}%). Letting the beat breathe through that seam will make it feel effortless.`
+            : `Steady pulse (${g}%) — MIDI spotted a wide hand shift (Smooth ${s}%). Closer voice leading will keep the melody gliding.`)),
+    };
+  }
+
+  if (normalizedFeel === 'rushed') {
+    const matched = g < 86 || focusType === 'rhythm';
+    return {
+      feel: normalizedFeel,
+      matched,
+      message: matched
+        ? `Sharp internal clock! Your ear caught the exact pulse drift MIDI measured (Groove ${g}%) — breathing into the downbeat will lock it in.`
+        : `Steadier than it felt! Your MIDI groove actually held a solid ${g}% — trust that relaxed forward flow.`,
+    };
+  }
+
+  // 'fuzzy'
+  const matched = p < 90 || s < 84 || b < 88 || ['pedal', 'voicing', 'balance'].includes(focusType);
+  return {
+    feel: normalizedFeel,
+    matched,
+    message: matched
+      ? `Great self-awareness! Your ear matched the MIDI clarity data (Pedal ${p}%, Smooth ${s}%) — letting each chord bloom cleanly will clear the air.`
+      : `Cleaner than it felt! Your MIDI clarity scored Pedal ${p}% and Smooth ${s}% — let the top melody ring with confidence.`,
+  };
+}
+
+function recordTakeIntoProfile(profile, review, opts = {}) {
+  const next = spNormalizeProfile(profile, opts.profileId || 'adult');
+  if (!review || !review.ready) return next;
+
+  const nowMs = spFinite(opts.nowMs, Date.now());
+  const scores = review.scores || {};
+  const tel = review.telemetry || {};
+
+  next.takesAnalyzed += 1;
+  next.lastSessionMs = nowMs;
+
+  if (Number.isFinite(scores.groove)) spUpdateEwma(next.pillars.groove, scores.groove);
+  if (Number.isFinite(scores.smooth)) spUpdateEwma(next.pillars.smooth, scores.smooth);
+
+  // Only update pedal when pedal was actually used or a pedal blur was caught
+  if (tel.usesSustainPedal || (Number.isFinite(scores.pedal) && scores.pedal < 95)) {
+    spUpdateEwma(next.pillars.pedal, spFinite(scores.pedal, 95));
+  }
+
+  // Only update two-hand touch balance when both hands were actually played
+  if (tel.usesBothHands && Number.isFinite(scores.balance)) {
+    spUpdateEwma(next.pillars.balance, scores.balance);
+  }
+
+  // Fluency derived from chord variety, hesitation rate, and key variety
+  const fluencyRaw = spComputeFluencyScore(review);
+  spUpdateEwma(next.pillars.fluency, fluencyRaw);
+
+  // Log per-transition hesitation & SM-2-style spaced review schedule
+  const delays = Array.isArray(tel.transitionDelays) ? tel.transitionDelays : [];
+  for (const d of delays) {
+    if (!d || !d.pair) continue;
+    const pair = String(d.pair);
+    const delayMs = Math.max(0, Math.round(spFinite(d.delayMs, 0)));
+    const leap = Math.max(0, Math.round(spFinite(d.leap, 0) * 10) / 10);
+    const isMiss = delayMs >= 180 || leap >= 5;
+    const isBlur = !!d.pedalBlur;
+
+    const prev = next.transitions[pair];
+    if (!prev) {
+      const clean = !isMiss && !isBlur;
+      next.transitions[pair] = {
+        attempts: 1,
+        avgDelayMs: delayMs,
+        avgLeap: leap,
+        misses: isMiss ? 1 : 0,
+        pedalBlurs: isBlur ? 1 : 0,
+        streak: clean ? 1 : 0,
+        lastSeenMs: nowMs,
+        nextReviewMs: nowMs + (clean ? 3 * SP_DAY_MS : 12 * SP_HOUR_MS),
+      };
+    } else {
+      const clean = !isMiss && !isBlur;
+      const newStreak = clean ? prev.streak + 1 : 0;
+      const cleanDays = [3, 7, 14, 21][Math.min(3, Math.max(0, newStreak - 1))];
+      const intervalMs = clean ? cleanDays * SP_DAY_MS : (isMiss ? 12 * SP_HOUR_MS : 24 * SP_HOUR_MS);
+      next.transitions[pair] = {
+        attempts: prev.attempts + 1,
+        avgDelayMs: Math.round(prev.avgDelayMs * 0.6 + delayMs * 0.4),
+        avgLeap: Math.round((prev.avgLeap * 0.6 + leap * 0.4) * 10) / 10,
+        misses: prev.misses + (isMiss ? 1 : 0),
+        pedalBlurs: prev.pedalBlurs + (isBlur ? 1 : 0),
+        streak: newStreak,
+        lastSeenMs: nowMs,
+        nextReviewMs: nowMs + intervalMs,
+      };
+    }
+  }
+
+  // Cap transitions dictionary to keep storage compact
+  const pairEntries = Object.entries(next.transitions);
+  if (pairEntries.length > SP_TRANSITIONS_MAX) {
+    pairEntries.sort((a, b) => (b[1].lastSeenMs || 0) - (a[1].lastSeenMs || 0));
+    next.transitions = Object.fromEntries(pairEntries.slice(0, SP_TRANSITIONS_MAX));
+  }
+
+  // Track keys played
+  if (tel.keyEstimate && typeof tel.keyEstimate.root === 'number' && Number.isFinite(tel.keyEstimate.root)) {
+    const mode = tel.keyEstimate.mode === 'min' ? 'min' : 'maj';
+    const keyId = `${tel.keyEstimate.root}:${mode}`;
+    const label = spFormatKeyLabel(tel.keyEstimate);
+    const grooveVal = spClamp(spFinite(scores.groove, 85), 0, 100);
+    const prevKey = next.keysPlayed[keyId];
+    if (!prevKey) {
+      next.keysPlayed[keyId] = { takes: 1, avgGroove: Math.round(grooveVal), label };
+    } else {
+      const tCount = prevKey.takes + 1;
+      next.keysPlayed[keyId] = {
+        takes: tCount,
+        avgGroove: Math.round((prevKey.avgGroove * prevKey.takes + grooveVal) / tCount),
+        label,
+      };
+    }
+  }
+
+  // Optional unit mastery update
+  if (opts.unitId && !opts.skipUnitMastery) {
+    const uid = String(opts.unitId);
+    const gScore = spClamp(spFinite(scores.groove, 85), 0, 100);
+    const sScore = spClamp(spFinite(scores.smooth, 85), 0, 100);
+    const composite = Math.round((gScore + sScore) / 2);
+    const prevU = next.unitMastery[uid];
+    const bestScore = prevU && typeof prevU.bestScore === 'number' && Number.isFinite(prevU.bestScore)
+      ? Math.max(prevU.bestScore, composite)
+      : composite;
+    next.unitMastery[uid] = {
+      status: opts.unitStatus || (prevU?.status === 'done' ? 'done' : (composite >= 85 ? 'done' : (prevU?.status || 'in_progress'))),
+      bestScore,
+      attempts: (prevU?.attempts || 0) + 1,
+      lastSeenMs: nowMs,
+      nextReviewMs: nowMs + (composite >= 85 ? 5 * SP_DAY_MS : 1 * SP_DAY_MS),
+    };
+  }
+
+  // Optional self-evaluation gut-check calibration
+  if (opts.gutCheck) {
+    const res = evaluateGutCheckMatch(opts.gutCheck, review);
+    next.gutChecks.total += 1;
+    if (res.matched) next.gutChecks.matched += 1;
+  }
+
+  return next;
+}
+
+function evaluatePlacementTake(review, profile = null) {
+  const hasTake = !!(review && review.ready);
+  const tel = hasTake ? (review.telemetry || {}) : {};
+  const p = profile ? spNormalizeProfile(profile) : null;
+
+  const groove = spClamp(Math.round(hasTake ? spFinite(review.scores?.groove, 75) : spFinite(p?.pillars.groove.score, 70)), 0, 100);
+  const smooth = spClamp(Math.round(hasTake ? spFinite(review.scores?.smooth, 75) : spFinite(p?.pillars.smooth.score, 70)), 0, 100);
+  const pedal = spClamp(Math.round(hasTake ? spFinite(review.scores?.pedal, 95) : spFinite(p?.pillars.pedal.score, 92)), 0, 100);
+  const balance = spClamp(Math.round(hasTake ? spFinite(review.scores?.balance, 94) : spFinite(p?.pillars.balance.score, 92)), 0, 100);
+  const fluency = spClamp(Math.round(hasTake ? spComputeFluencyScore(review) : spFinite(p?.pillars.fluency.score, 68)), 0, 100);
+
+  const uniqueChords = hasTake
+    ? Math.max(0, Math.floor(spFinite(Number(tel.uniqueChordsCount), 0)))
+    : Object.keys(p?.transitions || {}).length;
+  const usesBothHands = hasTake ? !!tel.usesBothHands : (p?.pillars.balance.samples > 0);
+  const usesSustainPedal = hasTake ? !!tel.usesSustainPedal : (p?.pillars.pedal.samples > 0);
+  const keyEst = hasTake ? tel.keyEstimate : null;
+  const nonCKey = !!(keyEst && (keyEst.root !== 0 || keyEst.mode === 'min'))
+    || Object.keys(p?.keysPlayed || {}).some(k => k !== '0:maj');
+
+  const pillarScores = {
+    groove,
+    smooth,
+    pedal: usesSustainPedal || pedal < 95 ? pedal : 95,
+    balance: usesBothHands || balance < 90 ? balance : 94,
+    fluency,
+  };
+  const weakestPillar = spFindWeakestPillar(pillarScores);
+  const weakLabel = SKILL_PILLAR_META[weakestPillar]?.label || 'Smooth';
+
+  let level = 1;
+  let unitIndex = 0; // 0-based into 24 units
+  let unitId = 'L1U1';
+  let clearedLevels = [];
+
+  if (usesBothHands && uniqueChords >= 5 && groove >= 86 && smooth >= 86 && (nonCKey || usesSustainPedal)) {
+    level = 4;
+    clearedLevels = [1, 2, 3];
+    if (!nonCKey) {
+      unitIndex = 19;
+      unitId = 'L4U2';
+    } else {
+      unitIndex = 18;
+      unitId = 'L4U1';
+    }
+  } else if (uniqueChords >= 4 && groove >= 82 && smooth >= 82 && (usesBothHands || usesSustainPedal)) {
+    level = 3;
+    clearedLevels = [1, 2];
+    if (weakestPillar === 'balance') {
+      unitIndex = 15;
+      unitId = 'L3U4';
+    } else {
+      unitIndex = 12;
+      unitId = 'L3U1';
+    }
+  } else if (uniqueChords >= 3 && groove >= 75 && smooth >= 76) {
+    level = 2;
+    clearedLevels = [1];
+    if (usesBothHands && balance < 85) {
+      unitIndex = 9;
+      unitId = 'L2U4';
+    } else if (usesBothHands) {
+      unitIndex = 8;
+      unitId = 'L2U3';
+    } else {
+      unitIndex = 6;
+      unitId = 'L2U1';
+    }
+  } else {
+    level = 1;
+    clearedLevels = [];
+    if (usesSustainPedal && pedal < 82 && uniqueChords >= 2) {
+      unitIndex = 5;
+      unitId = 'L1U6';
+    } else if (uniqueChords >= 3 && smooth < 76) {
+      unitIndex = 4;
+      unitId = 'L1U5';
+    } else if (uniqueChords >= 2 && groove >= 72) {
+      unitIndex = 3;
+      unitId = 'L1U4';
+    } else {
+      unitIndex = 0;
+      unitId = 'L1U1';
+    }
+  }
+
+  const levelNames = {
+    1: 'Level 1 · Foundations & Smooth Chords',
+    2: 'Level 2 · Groove, Bass & Independence',
+    3: 'Level 3 · Harmony Colors & Singing Melody',
+    4: 'Level 4 · Expressive Arranging & Jazz',
+  };
+
+  const headline = `Placed at ${levelNames[level]} (${unitId})`;
+  const chordPhrase = uniqueChords > 0 ? `${uniqueChords} distinct chord${uniqueChords === 1 ? '' : 's'}` : 'a first phrase';
+  const handPhrase = usesBothHands ? 'two-hand playing' : 'single-hand phrasing';
+  const cueClean = (SKILL_PILLAR_META[weakestPillar]?.cue || 'Let each chord change breathe smoothly').replace(/\.+$/, '');
+  const pedalNote = usesSustainPedal
+    ? (pedal < 85 ? ` with a quick ${weakLabel.toLowerCase()} warmup to keep chord resonances crisp` : ` with clean sustain resonance (${pedal}%)`)
+    : (clearedLevels.length ? ` — next focus: ${cueClean}` : `. Next focus: ${cueClean}`);
+
+  const clearText = clearedLevels.length
+    ? `Your steady groove (${groove}%), smooth transitions (${smooth}%), and ${chordPhrase} in ${handPhrase} already clear Level ${clearedLevels.join(' & ')}`
+    : `Your take showed ${chordPhrase} (${groove}% groove, ${smooth}% smooth) — starting in Level 1 will build effortless sound and shared-note flow right away`;
+
+  const reason = `${clearText}${pedalNote}.`;
+
+  return {
+    level,
+    unitIndex,
+    unitId,
+    weakestPillar,
+    headline,
+    reason,
+    clearedLevels,
+  };
+}
+
+function buildOfflineTodaySession(profile, units = [], activeSong = null, nowMs = Date.now()) {
+  const p = spNormalizeProfile(profile);
+  const safeUnits = Array.isArray(units) ? units : [];
+  const safeNowMs = spFinite(nowMs, Date.now());
+
+  // Find weakest pillar across sampled pillars
+  const sampledMap = {};
+  for (const key of SKILL_PILLARS) {
+    if (p.pillars[key].score !== null) sampledMap[key] = p.pillars[key].score;
+  }
+  const weakestPillar = Object.keys(sampledMap).length ? spFindWeakestPillar(sampledMap) : 'smooth';
+
+  // Block 1: Warmup — top due or slowest transition, else weakest pillar drill
+  const transList = Object.entries(p.transitions).map(([pair, stats]) => {
+    const isDue = (stats.nextReviewMs || 0) <= safeNowMs;
+    const priority = (isDue ? 500 : 0) + (stats.avgDelayMs || 0) + (stats.misses || 0) * 120 + (stats.pedalBlurs || 0) * 90;
+    return { pair, stats, isDue, priority };
+  }).sort((a, b) => b.priority - a.priority);
+
+  const topSpot = transList[0] || null;
+  const pillarUnitFallback = safeUnits.find(u => u.skillTag === weakestPillar) || safeUnits[0] || null;
+
+  const warmupBlock = topSpot
+    ? {
+      id: 'warmup',
+      stepNum: 1,
+      title: `Warmup: ${topSpot.pair.replace('->', ' → ')}`,
+      duration: '2–3 min',
+      reps: 3,
+      cueMode: 'full',
+      targetPair: topSpot.pair,
+      unitDay: pillarUnitFallback?.day || 1,
+      detail: `3 calm reps (${topSpot.stats.avgDelayMs}ms avg hesitation). Hear the arrival chord sing before your hands move.`,
+    }
+    : {
+      id: 'warmup',
+      stepNum: 1,
+      title: `Warmup: ${SKILL_PILLAR_META[weakestPillar].label} Focus`,
+      duration: '2–3 min',
+      reps: 3,
+      cueMode: 'full',
+      targetPair: null,
+      unitDay: pillarUnitFallback?.day || 1,
+      detail: `3 unhurried reps — ${SKILL_PILLAR_META[weakestPillar].cue}`,
+    };
+
+  // Block 2: Core Unit — first unmastered unit at or above placedLevel
+  const minLevel = p.placedLevel || 1;
+  const coreUnit = safeUnits.find(u => u.level >= minLevel && p.unitMastery[u.id]?.status !== 'done')
+    || safeUnits.find(u => p.unitMastery[u.id]?.status !== 'done')
+    || safeUnits[0]
+    || { id: 'L1U1', day: 1, level: 1, title: 'Finding Home & The Skip-a-Key Shape', songTitle: 'Let It Be' };
+
+  const coreBlock = {
+    id: 'core',
+    stepNum: 2,
+    title: `Core: ${coreUnit.id} · ${coreUnit.title}`,
+    duration: '5 min',
+    reps: 1,
+    cueMode: 'full',
+    unitId: coreUnit.id,
+    unitDay: coreUnit.day || 1,
+    detail: coreUnit.audiatePrompt || coreUnit.bigIdea || 'Audiate the sound first, then glide through each chord step.',
+  };
+
+  // Block 3: Apply in Music — linked repertoire or song
+  const applySongTitle = coreUnit.songTitle || activeSong?.title || 'Let It Be';
+  const applyBlock = {
+    id: 'apply',
+    stepNum: 3,
+    title: coreUnit.repertoireId
+      ? `Apply: Repertoire · ${coreUnit.title}`
+      : `Apply: Song · ${applySongTitle}`,
+    duration: '5 min',
+    reps: 1,
+    cueMode: 'ghost',
+    songTitle: applySongTitle,
+    repertoireId: coreUnit.repertoireId || null,
+    unitDay: coreUnit.day || 1,
+    detail: coreUnit.repertoireId
+      ? 'Bring the unit’s sound into a real classical piece with Ghost guides.'
+      : `Play 4–8 bars of ${applySongTitle} focusing on phrase shape and smooth resonance.`,
+  };
+
+  // Block 4: Cold Retrieval — return to Block 1's spot with Memory (No-Guide) cues
+  const retrievalTarget = topSpot ? topSpot.pair.replace('->', ' → ') : `${SKILL_PILLAR_META[weakestPillar].label} spot`;
+  const retrievalBlock = {
+    id: 'retrieval',
+    stepNum: 4,
+    title: `Cold Retrieval: ${retrievalTarget}`,
+    duration: '1–2 min',
+    reps: 1,
+    cueMode: 'memory',
+    targetPair: topSpot?.pair || null,
+    unitDay: warmupBlock.unitDay,
+    detail: 'Switch guides to Memory (no visual hints) and play Block 1 cleanly from ear to lock it in overnight.',
+  };
+
+  return {
+    title: "Today's 15-Min Interleaved Session",
+    subtitle: topSpot
+      ? `Targeting ${topSpot.pair.replace('->', ' → ')} + Level ${coreUnit.level || minLevel}`
+      : `Level ${coreUnit.level || minLevel} · ${SKILL_PILLAR_META[weakestPillar].label} & Musical Flow`,
+    weakestPillar,
+    blocks: [warmupBlock, coreBlock, applyBlock, retrievalBlock],
+  };
+}
+
+function summarizeProfileForAi(profile) {
+  const p = spNormalizeProfile(profile);
+  const pillarParts = SKILL_PILLARS.map(k => {
+    const sc = p.pillars[k].score;
+    return `${SKILL_PILLAR_META[k].short}:${sc === null ? 'n/a' : `${sc}%`}`;
+  }).join(', ');
+
+  const slowest = Object.entries(p.transitions)
+    .sort((a, b) => (b[1].avgDelayMs || 0) - (a[1].avgDelayMs || 0))
+    .slice(0, 3)
+    .map(([pair, s]) => `${pair.replace('->', '→')}(${s.avgDelayMs}ms${s.pedalBlurs ? ',pedal' : ''})`)
+    .join('; ') || 'none yet';
+
+  const keys = Object.values(p.keysPlayed)
+    .sort((a, b) => b.takes - a.takes)
+    .slice(0, 3)
+    .map(k => `${k.label}(${k.takes})`)
+    .join(', ') || 'C Major';
+
+  const sampledMap = {};
+  for (const k of SKILL_PILLARS) {
+    if (p.pillars[k].score !== null) sampledMap[k] = p.pillars[k].score;
+  }
+  const weakest = Object.keys(sampledMap).length ? spFindWeakestPillar(sampledMap) : 'smooth';
+  const gutAcc = p.gutChecks.total > 0
+    ? `${Math.round((p.gutChecks.matched / p.gutChecks.total) * 100)}% (${p.gutChecks.matched}/${p.gutChecks.total})`
+    : 'n/a';
+
+  return [
+    `Profile:${p.profileId} | Placed:L${p.placedLevel || 1}${p.placedUnitId ? `(${p.placedUnitId})` : ''} | Takes:${p.takesAnalyzed}`,
+    `Pillars: ${pillarParts} | Weakest:${SKILL_PILLAR_META[weakest].label}`,
+    `Slowest Transitions: ${slowest}`,
+    `Recent Keys: ${keys} | Ear Calibration: ${gutAcc}`,
+  ].join('\n');
+}
+
+function migrateSavedProfileStore(saved, units = []) {
+  const raw = saved && typeof saved === 'object' ? saved : {};
+  const safeUnits = Array.isArray(units) ? units : [];
+  const maxDay = Math.max(1, safeUnits.length || 24);
+  const isV2 = Number(raw.schemaVersion || 0) >= 2;
+
+  const adultProfile = spNormalizeProfile(raw.skillProfiles?.adult, 'adult');
+  const kidProfile = spNormalizeProfile(raw.skillProfiles?.kid, 'kid');
+
+  let completedDays = [];
+  let currentDay = Number.isFinite(raw.currentDay) ? Math.max(1, Math.floor(raw.currentDay)) : 1;
+
+  if (!isV2) {
+    // Non-destructive v1 -> v2 migration using unit.legacyDay mapping
+    const legacyCompleted = Array.isArray(raw.completedDays) ? raw.completedDays : [];
+    const byLegacyDay = new Map();
+    for (const u of safeUnits) {
+      if (typeof u.legacyDay === 'number') byLegacyDay.set(u.legacyDay, u);
+    }
+
+    const migratedSet = new Set();
+    for (const legacyNum of legacyCompleted) {
+      if (!Number.isInteger(legacyNum) || legacyNum < 1) continue;
+      const mappedUnit = byLegacyDay.get(legacyNum);
+      if (mappedUnit) {
+        migratedSet.add(mappedUnit.day);
+        if (!adultProfile.unitMastery[mappedUnit.id]) {
+          adultProfile.unitMastery[mappedUnit.id] = {
+            status: 'done',
+            bestScore: null,
+            attempts: 1,
+            lastSeenMs: Date.now(),
+            nextReviewMs: Date.now() + 7 * SP_DAY_MS,
+          };
+        }
+      } else if (legacyNum <= maxDay) {
+        migratedSet.add(legacyNum);
+      }
+    }
+    completedDays = [...migratedSet].sort((a, b) => a - b);
+
+    const mappedCurrent = byLegacyDay.get(currentDay);
+    if (mappedCurrent) {
+      currentDay = mappedCurrent.day;
+    } else {
+      currentDay = spClamp(currentDay, 1, maxDay);
+    }
+  } else {
+    completedDays = Array.isArray(raw.completedDays)
+      ? [...new Set(raw.completedDays.filter(n => Number.isInteger(n) && n >= 1 && n <= maxDay))].sort((a, b) => a - b)
+      : [];
+    currentDay = spClamp(currentDay, 1, maxDay);
+  }
+
+  return {
+    schemaVersion: 2,
+    completedDays,
+    currentDay,
+    savedSongs: Array.isArray(raw.savedSongs) ? raw.savedSongs.slice(0, 12) : [],
+    plainOnly: !!raw.plainOnly,
+    aiProvider: raw.aiProvider === 'openai' ? 'openai' : 'gemini',
+    aiKey: typeof raw.aiKey === 'string' ? raw.aiKey : '',
+    activeProfile: raw.activeProfile === 'kid' ? 'kid' : 'adult',
+    skillProfiles: {
+      adult: adultProfile,
+      kid: kidProfile,
+    },
+    savedDrills: Array.isArray(raw.savedDrills) ? raw.savedDrills.slice(0, 12) : [],
+    cueFadingMode: ['full', 'ghost', 'memory'].includes(raw.cueFadingMode) ? raw.cueFadingMode : 'full',
+  };
+}
+
+
 // ----- app.js -----
 // ============================================================================
 // KeySense 2-Week Piano & Theory Coach — Main Application Controller
 // ============================================================================
+
 
 
 
@@ -7012,7 +8739,7 @@ function initApp() {
   const sound = new SoundEngine();
   sound.timbre = 'harpsichord';
   const recorder = new MidiRecorder();
-  const saved = loadSavedData();
+  const saved = migrateSavedProfileStore(loadSavedData(), COURSE_UNITS);
 
   const state = {
     tab: 'handel', // 'handel' | 'coach' | 'sheet' | 'audio' | 'jam'
@@ -7024,11 +8751,35 @@ function initApp() {
     keySelect: 'auto',
     jamSongName: '',
     activeNotes: new Set(),
+    activeVelocities: new Map(), // midi -> MIDI velocity 1..127
+    lastNoteSource: 'touch', // 'midi' | 'touch'
     sustainedNotes: new Set(),
     sustainPedal: false,
+    lastPedalLiftMs: 0,
+    lastPedalDownMs: 0,
+    lessonStepStartMs: Date.now(),
     hintCommon: new Set(),
     hintMove: new Set(),
     history: [],
+
+    // Dual-Profile Skill Profile & Adaptive Learning state
+    activeProfile: saved.activeProfile || 'adult', // 'adult' | 'kid'
+    skillProfiles: saved.skillProfiles || {
+      adult: createEmptySkillProfile('adult'),
+      kid: createEmptySkillProfile('kid'),
+    },
+    savedDrills: saved.savedDrills || [],
+    cueFadingMode: saved.cueFadingMode || 'full', // 'full' | 'ghost' | 'memory'
+    skillProfileOpen: false,
+    placementOpen: false,
+    placementRecording: false,
+    placementTimer: null,
+    placementStartMs: 0,
+    placementResult: null,
+    sessionCardOpen: true,
+    activeGutFeel: null,
+    gutFeedback: '',
+    audiatedUnits: new Set(),
 
     // Handel Kid Composer Lab state
     handelSub: 'tricks', // 'tricks' | 'toys' | 'compose' | 'songs'
@@ -7041,9 +8792,9 @@ function initApp() {
     handelBanner: '',
     handelBricks: ['palace', 'trumpet', 'castle', 'magnet'],
 
-    // 2-Week Coach state
+    // 4-Level Adaptive Course state
     completedDays: new Set(saved.completedDays || []),
-    currentDay: saved.currentDay || 1,
+    currentDay: Math.max(1, Math.min(COURSE_UNITS.length, saved.currentDay || 1)),
     lessonStepIdx: 0,
     coachWhyOpen: false,
     lessonBanner: '',
@@ -7071,7 +8822,8 @@ function initApp() {
     recPlayTimers: [],
     recTickTimer: null,
     coachReview: null,
-    prevCoachReview: null,
+    prevCoachReviewByProfile: { adult: null, kid: null },
+    latestReviewByProfile: { adult: null, kid: null },
     coachOpen: false,
     coachDetailsOpen: false,
 
@@ -7112,18 +8864,68 @@ function initApp() {
   const starterSong = SONG_LIBRARY[0];
   state.activeSong = buildLessonFromSong({ ...parseChordSheet(starterSong.sheet, starterSong.title), bpm: starterSong.bpm, source: 'library' });
 
+  function getEffectiveProfileId() {
+    if (state.tab === 'handel' || state.activeProfile === 'kid') return 'kid';
+    if (state.tab === 'sheet' && (
+      state.activeSong?.source === 'handel'
+      || state.activeSong?.source === 'handel-composer'
+      || HANDEL_SONGS.some(h => h.title === state.activeSong?.title)
+    )) {
+      return 'kid';
+    }
+    return 'adult';
+  }
+
+  function getActiveSkillProfile(overrideId = null) {
+    const pid = overrideId || getEffectiveProfileId();
+    if (!state.skillProfiles[pid]) state.skillProfiles[pid] = createEmptySkillProfile(pid);
+    return state.skillProfiles[pid];
+  }
+
+  function getProfileDoneDays(profileId = state.activeProfile) {
+    const prof = getActiveSkillProfile(profileId);
+    const doneSet = new Set();
+    for (const u of COURSE_UNITS) {
+      if (prof.unitMastery?.[u.id]?.status === 'done') doneSet.add(u.day);
+    }
+    if (profileId === 'adult') {
+      for (const d of state.completedDays) {
+        if (Number.isInteger(d) && d >= 1 && d <= COURSE_UNITS.length) doneSet.add(d);
+      }
+    }
+    return doneSet;
+  }
+
+  function resetLessonStepTiming() {
+    state.lessonStepStartMs = Date.now();
+    state.lastPedalLiftMs = 0;
+  }
+
   function persist() {
     saveData({
+      schemaVersion: 2,
       completedDays: [...state.completedDays],
       currentDay: state.currentDay,
       savedSongs: state.savedSongs.slice(0, 12),
       plainOnly: state.plainOnly,
       aiProvider: state.aiProvider,
       aiKey: state.aiKey,
+      activeProfile: state.activeProfile,
+      skillProfiles: state.skillProfiles,
+      savedDrills: state.savedDrills.slice(0, 12),
+      cueFadingMode: state.cueFadingMode,
     });
   }
 
   const $ = (id) => document.getElementById(id);
+
+  function applyCueFadingVisuals() {
+    const keysEl = $('pianoKeys');
+    if (!keysEl) return;
+    const mode = state.tab === 'coach' ? state.cueFadingMode : 'full';
+    keysEl.classList.toggle('cue-ghost', mode === 'ghost');
+    keysEl.classList.toggle('cue-memory', mode === 'memory');
+  }
 
   // ==========================================================================
   // PIANO WATERFALL VISUALIZER
@@ -7367,6 +9169,8 @@ function initApp() {
       waterfall.noteOn(d1, d2);
       state.sustainedNotes.delete(d1);
       state.activeNotes.add(d1);
+      state.activeVelocities.set(d1, d2);
+      state.lastNoteSource = 'midi';
       if (!pianoHandlesLocalSound) sound.noteOn(d1, vel);
       scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
@@ -7377,6 +9181,7 @@ function initApp() {
         state.sustainedNotes.add(d1);
       } else {
         state.activeNotes.delete(d1);
+        state.activeVelocities.delete(d1);
         scheduleMidiUiUpdate(false);
       }
     } else if (cmd === 0xb0 && d1 === 64) {
@@ -7385,13 +9190,19 @@ function initApp() {
         ? (prevDown ? d2 >= 26 : d2 >= 38)
         : sound.setSustainCC(d2);
       state.sustainPedal = isDown;
+      if (prevDown && !isDown) state.lastPedalLiftMs = Date.now();
+      if (!prevDown && isDown) state.lastPedalDownMs = Date.now();
       recorder.recordSustain(d2);
       waterfall.setSustain(d2 / 127);
       updatePedalBadge(d2, isDown);
-      // Only update UI when pedal actually transitions off with sustained notes
       if (prevDown && !isDown && state.sustainedNotes.size) {
-        state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
+        state.sustainedNotes.forEach(n => {
+          state.activeNotes.delete(n);
+          state.activeVelocities.delete(n);
+        });
         state.sustainedNotes.clear();
+        scheduleMidiUiUpdate(false);
+      } else if (prevDown && !isDown && state.tab === 'coach') {
         scheduleMidiUiUpdate(false);
       }
     }
@@ -7474,12 +9285,15 @@ function initApp() {
   function bindKeyButton(el, midi) {
     el.addEventListener('click', () => {
       if (!state.latch) return;
+      state.lastNoteSource = 'touch';
       if (state.activeNotes.has(midi)) {
         state.activeNotes.delete(midi);
+        state.activeVelocities.delete(midi);
         recorder.recordNoteOff(midi);
         waterfall.noteOff(midi);
       } else {
         state.activeNotes.add(midi);
+        state.activeVelocities.set(midi, 88);
         recorder.recordNoteOn(midi, 0.86);
         waterfall.pulseNote(midi, 480, 0.86);
         sound.playNote(midi, 0.86);
@@ -7488,7 +9302,9 @@ function initApp() {
     });
     el.addEventListener('pointerdown', () => {
       if (state.latch) return;
+      state.lastNoteSource = 'touch';
       state.activeNotes.add(midi);
+      state.activeVelocities.set(midi, 88);
       recorder.recordNoteOn(midi, 0.86);
       waterfall.noteOn(midi, 0.86);
       if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOn(midi, 0.86);
@@ -7503,6 +9319,7 @@ function initApp() {
         else sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);
+          state.activeVelocities.delete(midi);
           onNotesChanged(false);
         }
       }
@@ -7639,45 +9456,313 @@ function initApp() {
   }
 
   // ==========================================================================
-  // TAB 1: 2-WEEK GUIDED COACH
+  // TAB 1: 4-LEVEL ADAPTIVE PIANO COURSE (24 UNITS)
   // ==========================================================================
   let lessonAdvanceLock = false;
 
-  function renderCoachTab() {
-    const doneCount = state.completedDays.size;
-    $('coachProgressText').textContent = `${doneCount} / 14`;
-    $('coachProgressBar').style.width = `${Math.round((doneCount / 14) * 100)}%`;
+  function renderSkillProfileDrawer() {
+    const profile = getActiveSkillProfile(state.activeProfile);
+    const drawer = $('skillProfileDrawer');
+    const toggleBtn = $('toggleSkillProfileBtn');
+    const badge = $('skillProfileActiveBadge');
+    const takesEl = $('skillProfileTakesCount');
+    const gutEl = $('skillProfileGutBadge');
+    const grid = $('skillPillarsGrid');
+    const transWrap = $('skillTransitionsWrap');
+    const transChips = $('skillTransitionsChips');
 
-    // Render 14-day compact grid split into Week 1 & Week 2
-    ['week1Grid', 'week2Grid'].forEach((gridId, wIdx) => {
-      const grid = $(gridId);
+    const sampledScores = SKILL_PILLARS
+      .map(k => profile.pillars[k]?.score)
+      .filter(s => typeof s === 'number' && Number.isFinite(s));
+    const avgScore = sampledScores.length
+      ? Math.round(sampledScores.reduce((a, b) => a + b, 0) / sampledScores.length)
+      : null;
+
+    if (toggleBtn) {
+      const arrow = state.skillProfileOpen ? '▴' : '▾';
+      toggleBtn.textContent = avgScore !== null ? `Skill Profile (${avgScore}%) ${arrow}` : `Skill Profile ${arrow}`;
+    }
+    if (drawer) drawer.classList.toggle('hidden', !state.skillProfileOpen);
+    if (badge) badge.textContent = profile.profileId === 'kid' ? 'Kid Profile' : 'Adult Profile';
+    if (takesEl) takesEl.textContent = `${profile.takesAnalyzed} take${profile.takesAnalyzed === 1 ? '' : 's'} analyzed`;
+    if (gutEl) {
+      if (profile.gutChecks && profile.gutChecks.total > 0) {
+        const pct = Math.round((profile.gutChecks.matched / profile.gutChecks.total) * 100);
+        gutEl.textContent = `Ear Calibration: ${pct}% (${profile.gutChecks.matched}/${profile.gutChecks.total})`;
+      } else {
+        gutEl.textContent = 'Ear Calibration: —';
+      }
+    }
+
+    if (grid) {
       grid.innerHTML = '';
-      CURRICULUM.filter(d => d.week === wIdx + 1).forEach(lesson => {
+      SKILL_PILLARS.forEach(key => {
+        const meta = SKILL_PILLAR_META[key];
+        const pObj = profile.pillars[key] || { score: null, samples: 0 };
+        const hasVal = typeof pObj.score === 'number';
+        const val = hasVal ? pObj.score : 0;
+        const barColor = !hasVal
+          ? 'bg-[var(--border)]'
+          : (val >= 85 ? 'bg-[var(--success)]' : (val >= 72 ? 'bg-[var(--primary)]' : 'bg-[var(--warning)]'));
+        const card = document.createElement('div');
+        card.className = 'p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1';
+        card.dataset.pillar = key;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1 font-mono">
+            <span class="font-semibold text-[var(--foreground)]">${meta.label}</span>
+            <span class="font-bold ${hasVal ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}">${hasVal ? `${val}%` : '—'}</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[var(--card)] overflow-hidden">
+            <div class="h-full ${barColor} transition-all duration-300" style="width: ${val}%"></div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    if (transWrap && transChips) {
+      const slowest = Object.entries(profile.transitions || {})
+        .sort((a, b) => (b[1].avgDelayMs || 0) - (a[1].avgDelayMs || 0))
+        .slice(0, 4);
+      transChips.innerHTML = '';
+      if (slowest.length) {
+        transWrap.classList.remove('hidden');
+        slowest.forEach(([pair, stats]) => {
+          const chip = document.createElement('span');
+          chip.className = 'px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--warning)] text-[var(--foreground)] font-mono';
+          chip.textContent = `${pair.replace('->', ' → ')} · ${stats.avgDelayMs}ms`;
+          transChips.appendChild(chip);
+        });
+      } else {
+        transWrap.classList.add('hidden');
+      }
+    }
+  }
+
+  function renderTodaySessionCard() {
+    const profile = getActiveSkillProfile(state.activeProfile);
+    const session = buildOfflineTodaySession(profile, COURSE_UNITS, state.activeSong);
+    const body = $('todaySessionBody');
+    const toggleBtn = $('toggleSessionCardBtn');
+    const sub = $('todaySessionSubtitle');
+    const grid = $('sessionBlocksGrid');
+
+    if (body) body.classList.toggle('hidden', !state.sessionCardOpen);
+    if (toggleBtn) toggleBtn.textContent = state.sessionCardOpen ? 'Hide ▴' : 'Show ▾';
+    if (sub) sub.textContent = session.subtitle;
+    if (!grid) return;
+
+    grid.innerHTML = '';
+    session.blocks.forEach(block => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.sessionBlock = block.id;
+      const accentCls = block.id === 'retrieval'
+        ? 'border-[var(--warning)]'
+        : (block.id === 'core' ? 'border-[var(--primary)]' : 'border-[var(--card-border)]');
+      btn.className = `text-left p-2.5 rounded-lg border ${accentCls} bg-[var(--background)] space-y-1 cursor-pointer`;
+      btn.innerHTML = `
+        <div class="flex items-center justify-between gap-1 font-mono text-[11px] text-[var(--muted-foreground)]">
+          <span class="font-bold text-[var(--primary)]">${block.stepNum}. ${block.id === 'retrieval' ? 'Memory Check' : block.duration}</span>
+          <span>${block.reps > 1 ? `${block.reps} reps` : block.cueMode}</span>
+        </div>
+        <div class="font-bold text-[var(--foreground)] leading-snug">${block.title}</div>
+        <div class="text-[var(--muted-foreground)] leading-snug">${block.detail}</div>
+      `;
+      btn.addEventListener('click', () => {
+        if (block.id === 'apply' && block.songTitle && !block.repertoireId) {
+          const libSong = SONG_LIBRARY.find(s => s.title === block.songTitle);
+          if (libSong) {
+            const parsed = parseChordSheet(libSong.sheet, libSong.title);
+            openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: libSong.bpm, source: 'library' }));
+            return;
+          }
+        }
+        state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, block.unitDay || 1));
+        state.lessonStepIdx = 0;
+        resetLessonStepTiming();
+        state.cueFadingMode = block.cueMode || 'full';
+        state.lessonBanner = block.id === 'retrieval'
+          ? '🧠 Cold Retrieval active — Guides set to Memory! Play Block 1 cleanly from ear.'
+          : `▶ Session Block ${block.stepNum}: ${block.title}`;
+        state.activeNotes.clear();
+        persist();
+        renderCoachTab();
+        const activeU = COURSE_UNITS[state.currentDay - 1];
+        if (block.id === 'warmup' && activeU?.audiateSeq?.length) {
+          sound.playSequence(activeU.audiateSeq.slice(0, 3), 780, (notes) => setHints([], notes));
+        }
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderPlacementPanel() {
+    const panel = $('placementPanel');
+    if (panel) panel.classList.toggle('hidden', !state.placementOpen);
+    $('placementStartBtn')?.classList.toggle('hidden', state.placementRecording);
+    $('placementStopBtn')?.classList.toggle('hidden', !state.placementRecording);
+    $('placementTimerBadge')?.classList.toggle('hidden', !state.placementRecording);
+
+    const resBox = $('placementResultBox');
+    if (resBox && state.placementResult) {
+      resBox.classList.remove('hidden');
+      $('placementHeadline').textContent = state.placementResult.headline || '';
+      $('placementReason').textContent = state.placementResult.reason || '';
+      $('placementJumpBtn')?.classList.toggle('hidden', typeof state.placementResult.unitIndex !== 'number');
+    } else if (resBox) {
+      resBox.classList.add('hidden');
+    }
+  }
+
+  function startPlacementCheck() {
+    stopMidiPlayback();
+    stopArrangedSong();
+    if (recorder.recording) {
+      clearInterval(state.recTickTimer);
+      state.recTickTimer = null;
+      recorder.stop();
+    }
+    state.placementOpen = true;
+    state.placementRecording = true;
+    state.placementStartMs = Date.now();
+    state.placementResult = null;
+    recorder.start();
+    updateRecUI();
+    renderPlacementPanel();
+
+    clearInterval(state.placementTimer);
+    state.placementTimer = setInterval(() => {
+      const elapsedSec = Math.floor((Date.now() - state.placementStartMs) / 1000);
+      const badge = $('placementTimerBadge');
+      if (badge) {
+        const clamped = Math.min(60, elapsedSec);
+        badge.textContent = `0:${String(clamped).padStart(2, '0')} / 1:00`;
+      }
+      if (elapsedSec >= 60) {
+        finishPlacementCheck();
+      }
+    }, 250);
+  }
+
+  function finishPlacementCheck() {
+    clearInterval(state.placementTimer);
+    state.placementTimer = null;
+    state.placementRecording = false;
+    const take = recorder.recording ? recorder.stop() : recorder.lastTake;
+    updateRecUI();
+
+    if (!take || take.noteCount < 2) {
+      state.placementResult = {
+        headline: 'Play a few notes or chords first!',
+        reason: 'Start the 60s Check, play any progression or melody for 15–60 seconds, then tap Stop & Place Me.',
+        unitIndex: null,
+      };
+      renderPlacementPanel();
+      return;
+    }
+
+    const pid = getEffectiveProfileId();
+    take._profileId = pid;
+    const review = analyzeMidiTake(take, { kidMode: pid === 'kid' });
+    review._profileId = pid;
+    recordTakeOnceIntoActiveProfile(take, review, { skipUnitMastery: true });
+    const profile = getActiveSkillProfile(pid);
+    const placement = evaluatePlacementTake(review, profile);
+
+    profile.placedLevel = placement.level;
+    profile.placedUnitId = placement.unitId;
+    profile.placedReason = placement.reason;
+    for (const lvl of placement.clearedLevels || []) {
+      COURSE_UNITS.filter(u => u.level === lvl).forEach(u => {
+        if (profile.unitMastery[u.id]?.status !== 'done') {
+          profile.unitMastery[u.id] = {
+            status: 'placed',
+            bestScore: null,
+            attempts: 0,
+            lastSeenMs: Date.now(),
+            nextReviewMs: 0,
+          };
+        }
+      });
+    }
+
+    state.placementResult = placement;
+    state.coachReview = review;
+    state.coachOpen = false;
+    state.coachDetailsOpen = false;
+    state.activeGutFeel = null;
+    state.gutFeedback = '';
+    persist();
+    renderPlacementPanel();
+    renderCoachReview();
+    renderCoachTab();
+  }
+
+  function cancelPlacementCheck() {
+    clearInterval(state.placementTimer);
+    state.placementTimer = null;
+    if (state.placementRecording && recorder.recording) {
+      recorder.stop();
+    }
+    state.placementRecording = false;
+    state.placementOpen = false;
+    updateRecUI();
+    renderPlacementPanel();
+  }
+
+  function renderCoachTab() {
+    const totalUnits = COURSE_UNITS.length;
+    const profile = getActiveSkillProfile(state.activeProfile);
+    const doneDays = getProfileDoneDays(state.activeProfile);
+    const doneCount = doneDays.size;
+    $('coachProgressText').textContent = `${doneCount} / ${totalUnits}`;
+    $('coachProgressBar').style.width = `${Math.round((doneCount / totalUnits) * 100)}%`;
+
+    // Render 4-Level / 24-Unit Roadmap Grids
+    COURSE_LEVELS.forEach((lvlObj) => {
+      const headerEl = $(`level${lvlObj.level}Header`);
+      if (headerEl) {
+        headerEl.textContent = `${lvlObj.name} — ${lvlObj.repertoireSummary}`;
+      }
+      const grid = $(`level${lvlObj.level}Grid`);
+      if (!grid) return;
+      grid.innerHTML = '';
+      COURSE_UNITS.filter(u => u.level === lvlObj.level).forEach(lesson => {
         const isCurrent = lesson.day === state.currentDay;
-        const isDone = state.completedDays.has(lesson.day);
+        const isDone = doneDays.has(lesson.day) || profile.unitMastery[lesson.id]?.status === 'done';
+        const isPlacedHere = profile.placedUnitId === lesson.id;
+        const isClearedByPlacement = !isDone && profile.unitMastery[lesson.id]?.status === 'placed';
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.dataset.unitId = lesson.id;
         btn.className = `text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
           isCurrent
             ? 'bg-[var(--background)] text-[var(--primary)] border-[var(--primary)] font-bold'
             : isDone
             ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
+            : isPlacedHere
+            ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--warning)]'
             : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
         }`;
+        const statusTag = isDone ? '✓' : (isPlacedHere ? '🎯 Start' : (isClearedByPlacement ? 'Cleared' : lesson.duration));
+        const kindBadge = lesson.kind === 'repertoire' ? '🎼 ' : '';
         btn.innerHTML = `
           <div class="flex items-center justify-between gap-1 text-xs font-mono">
-            <span>Day ${lesson.day}</span>
-            <span>${isDone ? '✓' : lesson.duration}</span>
+            <span>${lesson.id}</span>
+            <span>${statusTag}</span>
           </div>
-          <div class="text-xs font-semibold mt-0.5">${lesson.title}</div>
+          <div class="text-xs font-semibold mt-0.5">${kindBadge}${lesson.title}</div>
         `;
         btn.addEventListener('click', () => {
           state.currentDay = lesson.day;
           state.lessonStepIdx = 0;
+          resetLessonStepTiming();
           state.lessonBanner = '';
           state.activeNotes.clear();
+          state.activeVelocities.clear();
           $('roadmapGridsWrap').classList.add('hidden');
-          $('toggleRoadmapBtn').textContent = 'All 14 Days ▾';
+          $('toggleRoadmapBtn').textContent = 'All 4 Levels ▾';
           persist();
           renderCoachTab();
           updatePianoVisuals();
@@ -7686,14 +9771,51 @@ function initApp() {
       });
     });
 
-    // Active Day Lesson Card
-    const lesson = CURRICULUM[state.currentDay - 1];
+    // Active Unit Stage Card
+    const lesson = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
     const step = lesson.steps[state.lessonStepIdx] || lesson.steps[0];
     const prevStep = state.lessonStepIdx > 0 ? lesson.steps[state.lessonStepIdx - 1] : null;
 
-    $('lessonDayBadge').textContent = `Week ${lesson.week} · Day ${lesson.day} · ${lesson.tag}`;
+    $('lessonDayBadge').textContent = `Level ${lesson.level} · Unit ${lesson.unitInLevel} · ${lesson.tag}`;
     $('lessonTitle').textContent = lesson.title;
     $('lessonBigIdea').textContent = lesson.bigIdea;
+    if ($('lessonAudiatePrompt')) {
+      $('lessonAudiatePrompt').textContent = lesson.audiatePrompt ? `🎧 Hear First: ${lesson.audiatePrompt}` : '';
+    }
+
+    // Cue Fading Pill
+    const cueBtn = $('cueFadeBadge');
+    if (cueBtn) {
+      const cueLabels = { full: 'Guides: Full', ghost: 'Guides: Ghost', memory: 'Guides: Memory' };
+      cueBtn.textContent = cueLabels[state.cueFadingMode] || 'Guides: Full';
+      cueBtn.classList.toggle('border-[var(--warning)]', state.cueFadingMode === 'memory');
+      cueBtn.classList.toggle('text-[var(--warning)]', state.cueFadingMode === 'memory');
+      cueBtn.classList.toggle('border-[var(--card-border)]', state.cueFadingMode !== 'memory');
+      cueBtn.classList.toggle('text-[var(--primary)]', state.cueFadingMode !== 'memory');
+    }
+
+    // Audiate First Button state
+    const audBtn = $('lessonAudiateBtn');
+    if (audBtn) {
+      audBtn.textContent = state.audiatedUnits.has(lesson.id) ? '🎧 Audiate Again ✓' : '🎧 Audiate First';
+    }
+
+    // Variable Transfer Challenge Card
+    const tfBox = $('transferChallengeBox');
+    if (tfBox && lesson.transferChallenge) {
+      tfBox.classList.remove('hidden');
+      $('transferChallengeTitle').textContent = lesson.transferChallenge.title;
+      $('transferChallengePrompt').textContent = lesson.transferChallenge.prompt;
+      const mastered = profile.unitMastery[lesson.id]?.status === 'done';
+      const tfBtn = $('transferDoneBtn');
+      if (tfBtn) {
+        tfBtn.textContent = mastered ? 'Mastered ★' : 'Mark Mastered ★';
+        tfBtn.classList.toggle('border-[var(--success)]', mastered);
+        tfBtn.classList.toggle('text-[var(--success)]', mastered);
+      }
+    } else if (tfBox) {
+      tfBox.classList.add('hidden');
+    }
 
     // A/B Ear Comparison
     const compWrap = $('lessonCompareBox');
@@ -7722,8 +9844,10 @@ function initApp() {
       pill.textContent = idx < state.lessonStepIdx ? `✓ ${idx + 1}` : `${idx + 1}`;
       pill.addEventListener('click', () => {
         state.lessonStepIdx = idx;
+        resetLessonStepTiming();
         state.lessonBanner = '';
         state.activeNotes.clear();
+        state.activeVelocities.clear();
         renderCoachTab();
       });
       dots.appendChild(pill);
@@ -7746,22 +9870,104 @@ function initApp() {
     const common = step.suggestedNotes.filter(n => prevSet.has(n));
     const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
     setHints(common, moved);
+    applyCueFadingVisuals();
+    renderSkillProfileDrawer();
+    renderTodaySessionCard();
+    renderPlacementPanel();
     updateTopBadges();
+  }
+
+  function checkLiveTechniqueValidators(step) {
+    // Gracefully pass through when playing via on-screen touch/QWERTY (no MIDI velocity/pedal hardware)
+    if (state.midiCount === 0 || state.lastNoteSource !== 'midi') {
+      return { ok: true, hint: '' };
+    }
+
+    if (step.requirePedalLift) {
+      const now = Date.now();
+      const recentLift = state.lastPedalLiftMs >= state.lessonStepStartMs && (now - state.lastPedalLiftMs) <= 2200;
+      if (!recentLift) {
+        return {
+          ok: false,
+          hint: 'Nice chord! Now do a crisp sustain pedal lift-and-catch so the new harmony blooms with crystal-clear air.',
+        };
+      }
+    }
+
+    if (step.requireLhSoft) {
+      const active = [...state.activeNotes].sort((a, b) => a - b);
+      const low = active.filter(m => m < 55).map(m => state.activeVelocities.get(m) || 80);
+      const high = active.filter(m => m >= 55).map(m => state.activeVelocities.get(m) || 80);
+      if (low.length === 0 || high.length === 0) {
+        return {
+          ok: false,
+          hint: 'Add a soft left-hand bass note (below G3) under your singing right-hand chord!',
+        };
+      }
+      const avgLow = low.reduce((a, b) => a + b, 0) / low.length;
+      const avgHigh = high.reduce((a, b) => a + b, 0) / high.length;
+      if (avgLow > avgHigh - 6) {
+        return {
+          ok: false,
+          hint: 'Right notes! Now let the low bass whisper like velvet while the upper chord sings brighter above it.',
+        };
+      }
+    }
+
+    if (step.requireTopVoiceLoud) {
+      const active = [...state.activeNotes].sort((a, b) => a - b);
+      if (active.length >= 3) {
+        const topMidi = active[active.length - 1];
+        const topVel = state.activeVelocities.get(topMidi) || 80;
+        const upperInner = active.slice(0, -1).filter(m => m >= topMidi - 12);
+        const innerNotes = upperInner.length ? upperInner : active.slice(0, -1);
+        const innerVels = innerNotes.map(m => state.activeVelocities.get(m) || 80);
+        const innerAvg = innerVels.reduce((a, b) => a + b, 0) / innerVels.length;
+        if (topVel < innerAvg + 4) {
+          return {
+            ok: false,
+            hint: 'Great voicing! Let the highest note ring brighter like a silver bell above the softer inner tones.',
+          };
+        }
+      }
+    }
+
+    return { ok: true, hint: '' };
   }
 
   function checkLessonStepMatch() {
     if (lessonAdvanceLock) return;
-    const lesson = CURRICULUM[state.currentDay - 1];
-    const step = lesson.steps[state.lessonStepIdx];
+    const lesson = COURSE_UNITS[state.currentDay - 1];
+    const step = lesson?.steps[state.lessonStepIdx];
     if (!step) return;
 
     if (notesMatchTarget(state.activeNotes, step.targetChord, step.targetNotes)) {
+      const tech = checkLiveTechniqueValidators(step);
+      if (!tech.ok) {
+        state.lessonBanner = tech.hint;
+        const bannerEl = $('lessonBanner');
+        if (bannerEl) {
+          bannerEl.textContent = tech.hint;
+          bannerEl.classList.remove('hidden');
+        }
+        return;
+      }
+
       lessonAdvanceLock = true;
       const isLast = state.lessonStepIdx >= lesson.steps.length - 1;
       if (isLast) {
-        state.completedDays.add(lesson.day);
+        if (state.activeProfile === 'adult') state.completedDays.add(lesson.day);
+        const profile = getActiveSkillProfile(state.activeProfile);
+        profile.unitMastery[lesson.id] = {
+          status: 'done',
+          bestScore: Math.max(profile.unitMastery[lesson.id]?.bestScore || 0, 95),
+          attempts: (profile.unitMastery[lesson.id]?.attempts || 0) + 1,
+          lastSeenMs: Date.now(),
+          nextReviewMs: Date.now() + 5 * 24 * 3600 * 1000,
+        };
         persist();
-        state.lessonBanner = `✓ Day ${lesson.day} Complete! Ready for Day ${Math.min(14, lesson.day + 1)} whenever you are.`;
+        const nextNum = Math.min(COURSE_UNITS.length, lesson.day + 1);
+        state.lessonBanner = `✓ ${lesson.id} Complete! Try the Transfer Challenge below or advance to Unit ${nextNum}.`;
         renderCoachTab();
         setTimeout(() => { lessonAdvanceLock = false; }, 650);
       } else {
@@ -7769,8 +9975,12 @@ function initApp() {
         renderCoachTab();
         setTimeout(() => {
           state.lessonStepIdx++;
+          resetLessonStepTiming();
           state.lessonBanner = '';
-          if (state.latch) state.activeNotes.clear();
+          if (state.latch) {
+            state.activeNotes.clear();
+            state.activeVelocities.clear();
+          }
           lessonAdvanceLock = false;
           renderCoachTab();
           updatePianoVisuals();
@@ -9094,6 +11304,9 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   // NAVIGATION & GLOBAL CONTROLS
   // ==========================================================================
   function switchTab(tabName) {
+    if (tabName !== 'coach' && state.placementRecording) {
+      cancelPlacementCheck();
+    }
     state.tab = tabName;
     sound.stopMetronome();
     sound.cancelSequences();
@@ -9108,8 +11321,12 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     });
 
     setHints([], []);
+    applyCueFadingVisuals();
     if (tabName === 'handel') renderHandelTab();
-    if (tabName === 'coach') renderCoachTab();
+    if (tabName === 'coach') {
+      resetLessonStepTiming();
+      renderCoachTab();
+    }
     if (tabName === 'sheet') renderSongTab();
     if (tabName === 'audio') drawWaveformCanvas();
     if (tabName === 'jam') onNotesChanged(false);
@@ -9317,6 +11534,34 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     appendInteractiveMusicText(el, rawText);
   }
 
+  function recordTakeOnceIntoActiveProfile(take, review, opts = {}) {
+    if (!take || take._profileRecorded || !review || !review.ready) return;
+    take._profileRecorded = true;
+    const pid = take._profileId || opts.profileId || getEffectiveProfileId();
+    take._profileId = pid;
+    if (review && typeof review === 'object') review._profileId = pid;
+    const skipUnitMastery = !!opts.skipUnitMastery;
+    const unitId = skipUnitMastery
+      ? null
+      : (opts.unitId || (state.tab === 'coach' ? COURSE_UNITS[state.currentDay - 1]?.id : null));
+    const existingStatus = unitId ? state.skillProfiles[pid]?.unitMastery?.[unitId]?.status : null;
+    const unitStatus = skipUnitMastery
+      ? undefined
+      : (opts.unitStatus || (unitId ? (existingStatus || 'in_progress') : undefined));
+    state.skillProfiles[pid] = recordTakeIntoProfile(state.skillProfiles[pid], review, {
+      ...opts,
+      profileId: pid,
+      skipUnitMastery,
+      unitId,
+      unitStatus,
+    });
+    persist();
+    if (state.tab === 'coach') {
+      renderSkillProfileDrawer();
+      renderTodaySessionCard();
+    }
+  }
+
   function renderCoachReview() {
     const card = $('coachReviewCard');
     if (!card) return;
@@ -9334,6 +11579,25 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       deltaEl.classList.remove('hidden');
     } else {
       deltaEl.classList.add('hidden');
+    }
+
+    // Optional 1-Tap Gut-Check row (strictly non-blocking: Win & Focus remain visible!)
+    document.querySelectorAll('.gut-check-btn').forEach(btn => {
+      const active = state.activeGutFeel === btn.dataset.feel;
+      btn.classList.toggle('border-[var(--primary)]', active);
+      btn.classList.toggle('text-[var(--primary)]', active);
+      btn.classList.toggle('font-bold', active);
+      btn.classList.toggle('border-[var(--card-border)]', !active);
+    });
+    const gutFb = $('coachGutFeedback');
+    if (gutFb) {
+      if (state.gutFeedback) {
+        gutFb.textContent = state.gutFeedback;
+        gutFb.classList.remove('hidden');
+      } else {
+        gutFb.textContent = '';
+        gutFb.classList.add('hidden');
+      }
     }
 
     setInteractiveMusicText($('coachWinText'), rev.win);
@@ -9417,9 +11681,10 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       ? `\n- Expected Song Progression: ${coachingSong.bars.slice(0, 32).map(b => b.symbol).join(' | ')}`
       : '';
     const timelineLine = rev.chordTimelineText || rev.chordTrail || 'n/a';
-    const rolePrompt = state.tab === 'handel'
+    const takePid = rev._profileId || recorder.lastTake?._profileId || getEffectiveProfileId();
+    const rolePrompt = takePid === 'kid'
       ? 'You are a warm, playful piano teacher coaching a 7-year-old. Use High/Low instead of Left/Right, celebrate one specific win first, and give one fun 3-try mission in 3 short sentences.'
-      : 'You are a warm, encouraging piano teacher (following the one-thing-at-a-time rule). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
+      : 'You are a warm, encouraging piano teacher using External Focus of Attention (focus on desired sound, resonance, and phrase shape, not finger anatomy). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
     const fullPrompt = `${rolePrompt}\n\nRecorded Piano Take Summary:\n- Song Being Practiced: ${songCtx}${expectedLine}\n- Detected Tempo: ~${rev.bpm} BPM (${rev.noteCount} notes)\n- Timestamped Chords Played: ${timelineLine}\n- Scores: Groove ${rev.scores.groove}%, Smooth Hands ${rev.scores.smooth}%, Balance ${rev.scores.balance}%, Pedal ${rev.scores.pedal}%\n- Local Coach Win: ${rev.win}\n- Primary Focus: ${rev.primaryFocus?.title || 'None'} — ${rev.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
     try {
       const reply = await callOptionalAiTutor({
@@ -9464,6 +11729,10 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   }
 
   function toggleMidiRecording() {
+    if (state.placementRecording) {
+      finishPlacementCheck();
+      return;
+    }
     stopMidiPlayback();
     stopArrangedSong();
     if (recorder.recording) {
@@ -9472,24 +11741,33 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       const take = recorder.stop();
       updateRecUI();
       if (take && take.noteCount >= 2) {
-        const prev = state.coachReview;
+        const pid = getEffectiveProfileId();
+        take._profileId = pid;
+        const prev = state.latestReviewByProfile[pid] || null;
         const coachingSong = getActiveCoachingSong();
         const review = analyzeMidiTake(take, {
-          kidMode: state.tab === 'handel',
+          kidMode: pid === 'kid',
           prevAnalysis: prev,
           expectedSong: coachingSong,
           targetBpm: coachingSong?.bpm || null,
         });
-        state.prevCoachReview = prev;
+        review._profileId = pid;
+        state.prevCoachReviewByProfile[pid] = prev;
+        state.latestReviewByProfile[pid] = review;
         state.coachReview = review;
         state.coachOpen = true;
         state.coachDetailsOpen = false;
+        state.activeGutFeel = null;
+        state.gutFeedback = '';
         $('coachAiOutput')?.classList.add('hidden');
+        recordTakeOnceIntoActiveProfile(take, review);
         renderCoachReview();
       }
       return;
     }
     state.coachOpen = false;
+    state.activeGutFeel = null;
+    state.gutFeedback = '';
     renderCoachReview();
     recorder.start();
     updateRecUI();
@@ -9662,8 +11940,17 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const s = sound.getStatus();
     $('soundBtn').textContent = s === 'off' ? 'Sound: Off' : (s === 'on' ? 'Sound: On' : 'Sound: Ready');
     $('plainToggleBtn').textContent = state.plainOnly ? 'Mode: Plain English' : 'Mode: Plain + Theory';
-    $('topStreakPill').textContent = `${state.completedDays.size}/14 Days`;
+    const doneCount = getProfileDoneDays(state.activeProfile).size;
+    $('topStreakPill').textContent = `${doneCount}/${COURSE_UNITS.length} Units`;
     $('timbreSelect').value = sound.timbre;
+    const profBtn = $('profileToggleBtn');
+    if (profBtn) {
+      profBtn.textContent = state.activeProfile === 'kid' ? 'Profile: Kid' : 'Profile: Adult';
+      profBtn.classList.toggle('border-[var(--warning)]', state.activeProfile === 'kid');
+      profBtn.classList.toggle('text-[var(--warning)]', state.activeProfile === 'kid');
+      profBtn.classList.toggle('border-[var(--primary)]', state.activeProfile !== 'kid');
+      profBtn.classList.toggle('text-[var(--primary)]', state.activeProfile !== 'kid');
+    }
     if ($('handelHarpsichordBtn')) {
       const grandLbl = sound.grandStatus === 'loading'
         ? 'Sound: Grand (Loading…)'
@@ -9704,6 +11991,12 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     $('toolsBar').classList.toggle('hidden', !state.toolsBarOpen);
     $('toggleToolsBarBtn').textContent = state.toolsBarOpen ? 'Tools ▴' : 'Tools ▾';
   });
+  $('profileToggleBtn').addEventListener('click', () => {
+    state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
+    persist();
+    updateTopBadges();
+    if (state.tab === 'coach') renderCoachTab();
+  });
   $('showQwertyChk').addEventListener('change', (e) => {
     state.showQwerty = !!e.target.checked;
     buildPiano();
@@ -9714,12 +12007,18 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('recPlayBtn').addEventListener('click', toggleMidiPlayback);
   $('recCoachBtn').addEventListener('click', () => {
     if (!state.coachReview && recorder.lastTake?.noteCount >= 2) {
+      const pid = recorder.lastTake._profileId || getEffectiveProfileId();
+      recorder.lastTake._profileId = pid;
+      const prev = state.prevCoachReviewByProfile[pid] || null;
       const coachingSong = getActiveCoachingSong();
       state.coachReview = analyzeMidiTake(recorder.lastTake, {
-        kidMode: state.tab === 'handel',
+        kidMode: pid === 'kid',
+        prevAnalysis: prev,
         expectedSong: coachingSong,
         targetBpm: coachingSong?.bpm || null,
       });
+      state.coachReview._profileId = pid;
+      recordTakeOnceIntoActiveProfile(recorder.lastTake, state.coachReview);
     }
     state.coachOpen = !state.coachOpen;
     renderCoachReview();
@@ -9727,6 +12026,31 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('recCopyBtn').addEventListener('click', copyRecordedMidi);
   $('recDownloadBtn').addEventListener('click', downloadRecordedMidi);
   $('recClearBtn').addEventListener('click', clearRecordedMidi);
+
+  document.querySelectorAll('.gut-check-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const rev = state.coachReview;
+      if (!rev || !rev.ready) return;
+      const take = recorder.lastTake || null;
+      const feel = btn.dataset.feel;
+      const res = evaluateGutCheckMatch(feel, rev);
+      state.activeGutFeel = feel;
+      state.gutFeedback = res.message;
+      const alreadyChecked = take ? !!take._gutChecked : !!rev._gutChecked;
+      if (!alreadyChecked) {
+        if (take) take._gutChecked = true;
+        rev._gutChecked = true;
+        const pid = take?._profileId || rev._profileId || getEffectiveProfileId();
+        const prof = getActiveSkillProfile(pid);
+        prof.gutChecks = prof.gutChecks || { total: 0, matched: 0 };
+        prof.gutChecks.total += 1;
+        if (res.matched) prof.gutChecks.matched += 1;
+        persist();
+        if (state.tab === 'coach') renderSkillProfileDrawer();
+      }
+      renderCoachReview();
+    });
+  });
 
   $('coachCloseBtn').addEventListener('click', () => {
     state.coachOpen = false;
@@ -9880,39 +12204,113 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
 
   // Coach Buttons
   $('compareBtnA').addEventListener('click', () => {
-    const l = CURRICULUM[state.currentDay - 1];
-    if (l.compare) sound.playSequence(l.compare.seqA, 780, (notes) => setHints([], notes));
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (l?.compare) sound.playSequence(l.compare.seqA, 780, (notes) => setHints([], notes));
   });
   $('compareBtnB').addEventListener('click', () => {
-    const l = CURRICULUM[state.currentDay - 1];
-    if (l.compare) sound.playSequence(l.compare.seqB, 780, (notes) => setHints([], notes));
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (l?.compare) sound.playSequence(l.compare.seqB, 780, (notes) => setHints([], notes));
+  });
+  $('lessonAudiateBtn').addEventListener('click', () => {
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (!l) return;
+    const seq = (l.audiateSeq && l.audiateSeq.length)
+      ? l.audiateSeq
+      : l.steps.map(s => s.suggestedNotes);
+    state.audiatedUnits.add(l.id);
+    state.lessonBanner = `🎧 Audiating ${l.id}: listen to the phrase shape and resonance first!`;
+    renderCoachTab();
+    sound.playSequence(seq, 820, (notes) => setHints([], notes));
   });
   $('lessonHearStepBtn').addEventListener('click', () => {
-    const step = CURRICULUM[state.currentDay - 1].steps[state.lessonStepIdx];
+    const step = COURSE_UNITS[state.currentDay - 1]?.steps[state.lessonStepIdx];
     if (step) sound.playChord(step.suggestedNotes);
   });
   $('lessonNextStepBtn').addEventListener('click', () => {
-    const l = CURRICULUM[state.currentDay - 1];
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (!l) return;
     if (state.lessonStepIdx < l.steps.length - 1) {
       state.lessonStepIdx++;
+      resetLessonStepTiming();
       state.lessonBanner = '';
       state.activeNotes.clear();
+      state.activeVelocities.clear();
       renderCoachTab();
     } else {
-      state.completedDays.add(l.day);
-      state.currentDay = Math.min(14, l.day + 1);
+      if (state.activeProfile === 'adult') state.completedDays.add(l.day);
+      const profile = getActiveSkillProfile(state.activeProfile);
+      profile.unitMastery[l.id] = {
+        status: 'done',
+        bestScore: Math.max(profile.unitMastery[l.id]?.bestScore || 0, 90),
+        attempts: (profile.unitMastery[l.id]?.attempts || 0) + 1,
+        lastSeenMs: Date.now(),
+        nextReviewMs: Date.now() + 5 * 24 * 3600 * 1000,
+      };
+      state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
       state.lessonStepIdx = 0;
+      resetLessonStepTiming();
       state.lessonBanner = '';
       state.activeNotes.clear();
+      state.activeVelocities.clear();
       persist();
       renderCoachTab();
     }
+  });
+  $('cueFadeBadge').addEventListener('click', () => {
+    const order = ['full', 'ghost', 'memory'];
+    const idx = (order.indexOf(state.cueFadingMode) + 1) % order.length;
+    state.cueFadingMode = order[idx];
+    persist();
+    renderCoachTab();
+  });
+  $('transferDoneBtn').addEventListener('click', () => {
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (!l) return;
+    if (state.activeProfile === 'adult') state.completedDays.add(l.day);
+    const profile = getActiveSkillProfile(state.activeProfile);
+    profile.unitMastery[l.id] = {
+      status: 'done',
+      bestScore: Math.max(profile.unitMastery[l.id]?.bestScore || 0, 96),
+      attempts: (profile.unitMastery[l.id]?.attempts || 0) + 1,
+      lastSeenMs: Date.now(),
+      nextReviewMs: Date.now() + 7 * 24 * 3600 * 1000,
+    };
+    state.lessonBanner = `★ ${l.id} Mastered via Transfer Challenge!`;
+    persist();
+    renderCoachTab();
   });
 
   $('toggleRoadmapBtn').addEventListener('click', () => {
     const wrap = $('roadmapGridsWrap');
     const hidden = wrap.classList.toggle('hidden');
-    $('toggleRoadmapBtn').textContent = hidden ? 'All 14 Days ▾' : 'Close ▴';
+    $('toggleRoadmapBtn').textContent = hidden ? 'All 4 Levels ▾' : 'Close ▴';
+  });
+  $('toggleSkillProfileBtn').addEventListener('click', () => {
+    state.skillProfileOpen = !state.skillProfileOpen;
+    renderSkillProfileDrawer();
+  });
+  $('placementCheckBtn').addEventListener('click', () => {
+    state.placementOpen = !state.placementOpen;
+    renderPlacementPanel();
+  });
+  $('placementStartBtn').addEventListener('click', startPlacementCheck);
+  $('placementStopBtn').addEventListener('click', finishPlacementCheck);
+  $('placementCancelBtn').addEventListener('click', cancelPlacementCheck);
+  $('placementJumpBtn').addEventListener('click', () => {
+    if (!state.placementResult || typeof state.placementResult.unitIndex !== 'number') return;
+    state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
+    state.lessonStepIdx = 0;
+    resetLessonStepTiming();
+    state.placementOpen = false;
+    state.lessonBanner = `🎯 ${state.placementResult.headline} — welcome to your starting unit!`;
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    persist();
+    renderCoachTab();
+  });
+  $('toggleSessionCardBtn').addEventListener('click', () => {
+    state.sessionCardOpen = !state.sessionCardOpen;
+    renderTodaySessionCard();
   });
 
   // Song Builder Buttons
@@ -9925,7 +12323,11 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     if (!isNaN(idx) && ALL_LIBRARY_SONGS[idx]) {
       const s = ALL_LIBRARY_SONGS[idx];
       $('sheetTextarea').value = s.sheet;
-      const lesson = buildLessonFromSong({ ...parseChordSheet(s.sheet, s.title), bpm: s.bpm, source: 'library' });
+      const lesson = buildLessonFromSong({
+        ...parseChordSheet(s.sheet, s.title),
+        bpm: s.bpm,
+        source: idx < HANDEL_SONGS.length ? 'handel' : 'library',
+      });
       openGeneratedSongLesson(lesson);
     }
   });
@@ -10141,13 +12543,16 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.jamSongName = e.target.value;
     updateJamSongUI();
     if (recorder.lastTake?.noteCount >= 2 && state.coachOpen) {
+      const pid = recorder.lastTake._profileId || state.coachReview?._profileId || getEffectiveProfileId();
       const coachingSong = getActiveCoachingSong();
-      state.coachReview = analyzeMidiTake(recorder.lastTake, {
-        kidMode: state.tab === 'handel',
-        prevAnalysis: state.prevCoachReview,
+      const reRev = analyzeMidiTake(recorder.lastTake, {
+        kidMode: pid === 'kid',
+        prevAnalysis: state.prevCoachReviewByProfile[pid] || null,
         expectedSong: coachingSong,
         targetBpm: coachingSong?.bpm || null,
       });
+      reRev._profileId = pid;
+      state.coachReview = reRev;
       renderCoachReview();
     }
   });
@@ -10156,10 +12561,13 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     $('jamSongInput').value = '';
     updateJamSongUI();
     if (recorder.lastTake?.noteCount >= 2 && state.coachOpen) {
-      state.coachReview = analyzeMidiTake(recorder.lastTake, {
-        kidMode: state.tab === 'handel',
-        prevAnalysis: state.prevCoachReview,
+      const pid = recorder.lastTake._profileId || state.coachReview?._profileId || getEffectiveProfileId();
+      const reRev = analyzeMidiTake(recorder.lastTake, {
+        kidMode: pid === 'kid',
+        prevAnalysis: state.prevCoachReviewByProfile[pid] || null,
       });
+      reRev._profileId = pid;
+      state.coachReview = reRev;
       renderCoachReview();
     }
   });
@@ -10261,6 +12669,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     stopArrangedSong();
     stopMidiPlayback();
     state.activeNotes.clear();
+    state.activeVelocities.clear();
     state.sustainedNotes.clear();
     state.sustainPedal = false;
     $('pedalBadge')?.classList.add('hidden');
@@ -10285,9 +12694,16 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     toggleSettings(false);
   });
   $('resetProgressBtn').addEventListener('click', () => {
-    state.completedDays.clear();
+    if (state.activeProfile === 'adult') {
+      state.completedDays.clear();
+    }
     state.currentDay = 1;
     state.lessonStepIdx = 0;
+    resetLessonStepTiming();
+    state.skillProfiles[state.activeProfile] = createEmptySkillProfile(state.activeProfile);
+    state.prevCoachReviewByProfile[state.activeProfile] = null;
+    state.latestReviewByProfile[state.activeProfile] = null;
+    state.placementResult = null;
     persist();
     renderCoachTab();
     toggleSettings(false);
@@ -10306,6 +12722,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     if (k === ' ' || k === 'escape') {
       e.preventDefault();
       state.activeNotes.clear();
+      state.activeVelocities.clear();
       state.sustainedNotes.clear();
       state.sustainPedal = false;
       $('pedalBadge')?.classList.add('hidden');
@@ -10318,20 +12735,24 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
     if (KB_MAP[k] !== undefined && !heldKb.has(k)) {
       heldKb.add(k);
+      state.lastNoteSource = 'touch';
       const midi = getBaseMidi() + KB_MAP[k];
       if (state.latch) {
         if (state.activeNotes.has(midi)) {
           state.activeNotes.delete(midi);
+          state.activeVelocities.delete(midi);
           recorder.recordNoteOff(midi);
           waterfall.noteOff(midi);
         } else {
           state.activeNotes.add(midi);
+          state.activeVelocities.set(midi, 88);
           recorder.recordNoteOn(midi, 0.85);
           waterfall.pulseNote(midi, 480, 0.85);
           sound.playNote(midi, 0.85);
         }
       } else {
         state.activeNotes.add(midi);
+        state.activeVelocities.set(midi, 88);
         recorder.recordNoteOn(midi, 0.85);
         waterfall.noteOn(midi, 0.85);
         sound.noteOn(midi, 0.85);
@@ -10350,6 +12771,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
         sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);
+          state.activeVelocities.delete(midi);
           onNotesChanged(false);
         }
       }

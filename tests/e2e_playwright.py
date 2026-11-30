@@ -72,16 +72,80 @@ def run_tests():
         assert page.locator("#toolsBar").is_hidden()
         print("  PASS  Handel Studio (5 tricks, toys, 4-brick composer, classics) & hidden Tools bar")
 
-        # 1. Switch to 2-Week Coach Roadmap & Day 1 Play-Through
+        # 1. Verify Handel #librarySelect isolation, Handel tab isolation & 60s Placement Check (before Unit 1 completion)
+        # 1a. Selecting Handel song via #librarySelect in Songs tab -> MUST isolate to Kid (Adult stays 0 takes!)
+        page.locator('.main-tab-btn[data-tab="sheet"]').click()
+        page.locator("#toggleEditorBtn").click()
+        page.locator("#librarySelect").select_option("0")
+        page.locator("#clearBtn").click()
+        page.locator("#recBtn").click()
+        for midi in [60, 64, 67]:
+            page.locator(f'#pianoKeys button[data-midi="{midi}"]').click()
+            page.wait_for_timeout(100)
+        page.locator("#recBtn").click()
+        assert page.locator("#coachReviewCard").is_visible()
+        page.locator("#recClearBtn").click()
+
+        # 1b. Record a take on Handel tab -> MUST also stay isolated from Adult profile
+        page.locator('.main-tab-btn[data-tab="handel"]').click()
+        page.locator("#clearBtn").click()
+        page.locator("#recBtn").click()
+        for midi in [60, 64, 67]:
+            page.locator(f'#pianoKeys button[data-midi="{midi}"]').click()
+            page.wait_for_timeout(100)
+        page.locator("#recBtn").click()
+        assert page.locator("#coachReviewCard").is_visible()
+        assert len(page.locator("#coachWinText").inner_text().strip()) > 10
+        page.locator("#recClearBtn").click()
+
+        # Switch to Course tab -> Adult Skill Profile MUST still have 0 takes!
         page.locator('.main-tab-btn[data-tab="coach"]').click()
-        assert page.locator("#week1Grid button").count() == 7, "Week 1 should have 7 days"
-        assert page.locator("#week2Grid button").count() == 7, "Week 2 should have 7 days"
+        page.locator("#toggleSkillProfileBtn").click()
+        assert page.locator("#skillProfileDrawer").is_visible()
+        assert "0 takes analyzed" in page.locator("#skillProfileTakesCount").inner_text(), "Handel tab & #librarySelect Handel song must NOT pollute Adult profile"
+
+        # 1c. Run 60-Second Placement Check while sitting on L1U1 (0/24 Units) -> MUST NOT falsely mark L1U1 'done' or desync X/24!
+        page.locator("#placementCheckBtn").click()
+        assert page.locator("#placementPanel").is_visible()
+        page.locator("#placementStartBtn").click()
+        for chord in ([60, 64, 67], [59, 62, 67], [60, 64, 69]):
+            for midi in chord:
+                page.locator(f'#pianoKeys button[data-midi="{midi}"]').click()
+            page.wait_for_timeout(200)
+            page.locator("#clearBtn").click()
+        page.locator("#placementStopBtn").click()
+        assert page.locator("#placementResultBox").is_visible(), "Placement result should appear after stopping"
+        assert "Placed at Level" in page.locator("#placementHeadline").inner_text()
+        assert ".." not in page.locator("#placementReason").inner_text(), "Placement reason must not have double periods"
+        assert "0/24 Units" in page.locator("#topStreakPill").inner_text(), "Placement Check must NOT desync topStreakPill"
+        assert "0 / 24" in page.locator("#coachProgressText").inner_text(), "Placement Check must NOT desync coachProgressText"
+        l1u1_text = page.locator('#level1Grid button[data-unit-id="L1U1"]').text_content() or ""
+        assert "L1U1" in l1u1_text and "✓" not in l1u1_text, f"Placement Check must NOT falsely mark L1U1 done, got: {l1u1_text}"
+        saved_after_place = page.evaluate("JSON.parse(localStorage.getItem('keysense_coach_v1') || '{}')")
+        assert saved_after_place.get("skillProfiles", {}).get("adult", {}).get("unitMastery", {}).get("L1U1", {}).get("status") != "done", "Placement Check must not mark L1U1 done in adult unitMastery"
+        assert saved_after_place.get("skillProfiles", {}).get("kid", {}).get("takesAnalyzed", 0) == 2, "Handel tab + #librarySelect Handel takes must route to kid profile"
+        page.locator("#placementJumpBtn").click()
+        assert page.locator("#placementPanel").is_hidden()
+        page.locator("#recClearBtn").click()
+        page.locator("#toggleSkillProfileBtn").click()
+
+        # 1d. 4-Level Adaptive Course (24 Units) Roadmap Switching & Unit 1 Play-Through
+        page.locator("#toggleRoadmapBtn").click()
+        assert page.locator("#level1Grid button").count() == 6, "Level 1 should have 6 units"
+        assert page.locator("#level2Grid button").count() == 6, "Level 2 should have 6 units"
+        assert page.locator("#level3Grid button").count() == 6, "Level 3 should have 6 units"
+        assert page.locator("#level4Grid button").count() == 6, "Level 4 should have 6 units"
+        # Switch across levels (L4U1 -> back to L1U1)
+        page.locator('#level4Grid button[data-unit-id="L4U1"]').click()
+        assert "Level 4" in page.locator("#lessonDayBadge").inner_text()
+        page.locator("#toggleRoadmapBtn").click()
+        page.locator('#level1Grid button[data-unit-id="L1U1"]').click()
         assert "Finding Home" in page.locator("#lessonTitle").inner_text()
 
         # Screenshot 1: Coach View
         page.screenshot(path=f"{SCREENSHOT_DIR}/01_coach_desktop.png", full_page=False)
 
-        # Play C4 (60), E4 (64), G4 (67) to pass Day 1 Step 1
+        # Play C4 (60), E4 (64), G4 (67) to pass Unit 1 Step 1
         page.locator('#pianoKeys button[data-midi="60"]').click()
         page.locator('#pianoKeys button[data-midi="64"]').click()
         page.locator('#pianoKeys button[data-midi="67"]').click()
@@ -96,13 +160,86 @@ def run_tests():
         assert page.locator("#liveChordName").inner_text().strip() == "Cm"
         page.wait_for_timeout(750)
 
-        # Play C Major again to complete Day 1
+        # Play C Major again to complete Unit 1
         page.locator('#pianoKeys button[data-midi="60"]').click()
         page.locator('#pianoKeys button[data-midi="64"]').click()
         page.locator('#pianoKeys button[data-midi="67"]').click()
         page.wait_for_timeout(300)
-        assert "1/14 Days" in page.locator("#topStreakPill").inner_text()
-        print("  PASS  2-Week Coach interactive Day 1 completion & progress tracking")
+        assert "1/24 Units" in page.locator("#topStreakPill").inner_text()
+        print("  PASS  4-Level / 24-Unit Course roadmap switching & Unit 1 completion")
+
+        # 1e. Record a Course take -> updates Adult Skill Profile + Gut-Check deduplication across #jamSongInput re-analysis
+        page.locator("#toggleSkillProfileBtn").click()
+        page.locator("#clearBtn").click()
+        page.locator("#recBtn").click()
+        for midi in [60, 64, 67]:
+            page.locator(f'#pianoKeys button[data-midi="{midi}"]').click()
+        page.wait_for_timeout(300)
+        page.locator("#clearBtn").click()
+        for midi in [59, 62, 67]:
+            page.locator(f'#pianoKeys button[data-midi="{midi}"]').click()
+        page.wait_for_timeout(150)
+        page.locator("#recBtn").click()
+        assert page.locator("#coachReviewCard").is_visible()
+        assert len(page.locator("#coachWinText").inner_text().strip()) > 10, "Win text must remain immediately visible alongside Gut-Check"
+        page.locator('.gut-check-btn[data-feel="smooth"]').click()
+        assert page.locator("#coachGutFeedback").is_visible()
+        assert len(page.locator("#coachGutFeedback").inner_text().strip()) > 10
+        assert "2 takes analyzed" in page.locator("#skillProfileTakesCount").inner_text()
+        assert "%" in page.locator('#skillPillarsGrid [data-pillar="groove"]').inner_text()
+        assert "(1/1)" in page.locator("#skillProfileGutBadge").inner_text() or "(0/1)" in page.locator("#skillProfileGutBadge").inner_text()
+
+        # Re-analyze the same take via #jamSongInput & #jamSongClearBtn -> MUST NOT double-count gutChecks!
+        page.locator('.main-tab-btn[data-tab="jam"]').click()
+        page.locator("#jamSongInput").fill("Vienna")
+        page.locator('.gut-check-btn[data-feel="rushed"]').click()
+        page.locator("#jamSongClearBtn").click()
+        page.locator('.gut-check-btn[data-feel="fuzzy"]').click()
+        page.locator('.main-tab-btn[data-tab="coach"]').click()
+        gut_badge_after = page.locator("#skillProfileGutBadge").inner_text()
+        assert "/1)" in gut_badge_after, f"Re-analyzing via #jamSongInput must NOT double-count gutChecks, got: {gut_badge_after}"
+        page.locator("#recClearBtn").click()
+
+        # Cross-tab Kid Handel take Gut-Check + Kid Reset Progress -> MUST NOT contaminate Adult gutChecks or wipe Adult 1/24 Units!
+        page.locator('.main-tab-btn[data-tab="handel"]').click()
+        page.locator("#clearBtn").click()
+        page.locator("#recBtn").click()
+        for midi in [60, 64, 67]:
+            page.locator(f'#pianoKeys button[data-midi="{midi}"]').click()
+            page.wait_for_timeout(80)
+        page.locator("#recBtn").click()
+        page.locator('.main-tab-btn[data-tab="coach"]').click()
+        page.locator('.gut-check-btn[data-feel="smooth"]').click()
+        assert "/1)" in page.locator("#skillProfileGutBadge").inner_text(), "Cross-tab Kid take Gut-Check must NOT credit Adult profile"
+        page.locator("#recClearBtn").click()
+        page.locator("#toggleToolsBarBtn").click()
+        page.locator("#profileToggleBtn").click()
+        assert "Profile: Kid" in page.locator("#profileToggleBtn").inner_text()
+        assert "0/24 Units" in page.locator("#topStreakPill").inner_text(), "Kid profile must have isolated unit completion count"
+        page.locator("#settingsBtn").click()
+        page.locator("#resetProgressBtn").click()
+        page.locator("#profileToggleBtn").click()
+        assert "Profile: Adult" in page.locator("#profileToggleBtn").inner_text()
+        assert "1/24 Units" in page.locator("#topStreakPill").inner_text(), "Resetting Kid profile must NOT wipe Adult's 1/24 Units"
+        page.locator("#toggleToolsBarBtn").click()
+        page.locator("#toggleSkillProfileBtn").click()
+
+        # 1f. Today's Interleaved Session Runner + Audiate First + Adaptive Cue Fading
+        assert page.locator("#sessionBlocksGrid button").count() == 4, "Interleaved session should show 4 blocks"
+        page.locator("#lessonAudiateBtn").click()
+        assert "Audiate Again" in page.locator("#lessonAudiateBtn").inner_text()
+        page.locator("#cueFadeBadge").click()
+        assert "Ghost" in page.locator("#cueFadeBadge").inner_text()
+        assert "cue-ghost" in (page.locator("#pianoKeys").get_attribute("class") or "")
+        page.locator("#cueFadeBadge").click()
+        assert "Memory" in page.locator("#cueFadeBadge").inner_text()
+        assert "cue-memory" in (page.locator("#pianoKeys").get_attribute("class") or "")
+        page.locator("#cueFadeBadge").click()
+        assert "Full" in page.locator("#cueFadeBadge").inner_text()
+        page.locator('#sessionBlocksGrid button[data-session-block="retrieval"]').click()
+        assert "Memory" in page.locator("#cueFadeBadge").inner_text(), "Cold Retrieval block should engage Memory cues"
+        page.locator("#cueFadeBadge").click()  # restore Full
+        print("  PASS  Skill Profile, Handel/#librarySelect isolation, 60s Placement, Interleaved Session, Audiate, Cue Fade & Gut-Check dedupe")
 
         # 2. Verify Song Builder (Custom Chord Sheet -> 4-Stage Lesson)
         page.locator('.main-tab-btn[data-tab="sheet"]').click()
@@ -322,15 +459,30 @@ def run_tests():
         assert "Scanned Ballad" in page.locator("#songHeaderTitle").inner_text()
         print("  PASS  Gemini 4 Hydrogen grounded Song Lookup & Photo/PDF Vision Scanner")
 
-        # 5. Verify iPhone 16e Mobile Viewport (390x844) has no horizontal overflow
+        # 5. Verify iPhone 16e Mobile Viewport (390x844) has no horizontal overflow across Handel, Course (incl. drawers), and Songs
         mobile_page = browser.new_page(viewport={"width": 390, "height": 844})
         mobile_page.on("pageerror", lambda err: errors.append(f"MOBILE PAGEERROR: {err}"))
         mobile_page.goto(url, wait_until="domcontentloaded")
         mobile_page.wait_for_selector("#pianoKeys button")
-        overflow = mobile_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-        assert overflow <= 2, f"Mobile horizontal overflow detected: {overflow}px"
+
+        overflow_handel = mobile_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert overflow_handel <= 2, f"Mobile horizontal overflow on Handel: {overflow_handel}px"
+
+        mobile_page.locator('.main-tab-btn[data-tab="coach"]').click()
+        mobile_page.locator("#toggleRoadmapBtn").click()
+        mobile_page.locator("#toggleSkillProfileBtn").click()
+        mobile_page.locator("#placementCheckBtn").click()
+        mobile_page.wait_for_timeout(100)
+        overflow_coach = mobile_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert overflow_coach <= 2, f"Mobile horizontal overflow on Course (open drawers): {overflow_coach}px"
         mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/05_iphone16e_mobile.png", full_page=False)
-        print(f"  PASS  iPhone 16e mobile viewport (390x844) zero overflow ({overflow}px)")
+
+        mobile_page.locator('.main-tab-btn[data-tab="sheet"]').click()
+        mobile_page.wait_for_timeout(100)
+        overflow_sheet = mobile_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert overflow_sheet <= 2, f"Mobile horizontal overflow on Songs: {overflow_sheet}px"
+
+        print(f"  PASS  iPhone 16e mobile viewport (390x844) zero overflow (handel={overflow_handel}px, course={overflow_coach}px, songs={overflow_sheet}px)")
 
         browser.close()
 

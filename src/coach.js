@@ -8,6 +8,7 @@ import {
   useFlats,
   detectChord,
   parseChordSymbol,
+  estimateKey,
   buildVoicing,
   bestVoiceLeading,
 } from './theory.js';
@@ -602,6 +603,13 @@ export function analyzeMidiTake(take, opts = {}) {
       songTitle: expectedSong?.title || null,
       chordTimeline: [],
       chordTimelineText: '',
+      telemetry: {
+        keyEstimate: { root: 0, mode: 'maj', label: 'C Major' },
+        uniqueChordsCount: 0,
+        usesBothHands: false,
+        usesSustainPedal: events.some(e => e.type === 'cc' && e.controller === 64 && e.value >= 55),
+        transitionDelays: [],
+      },
     };
   }
 
@@ -819,7 +827,7 @@ export function analyzeMidiTake(take, opts = {}) {
       balanceScore = 76;
       balanceTip = kidMode
         ? 'Your low notes were super strong! Try letting the high melody notes sing a tiny bit louder while the low notes whisper.'
-        : 'Your left-hand bass had great energy — try letting the left hand play ~15% softer so your right hand sings cleanly above it.';
+        : 'Rich bass resonance — try letting the top melody sing like a bell over a softer, velvet bass floor.';
     } else {
       balanceScore = 96;
     }
@@ -837,23 +845,23 @@ export function analyzeMidiTake(take, opts = {}) {
   if (grooveScore >= 84 && smoothScore >= 88 && chordTrail) {
     win = kidMode
       ? `Awesome steady beat (~${estBpm} BPM) and super smooth gliding on ${chordTrail}!`
-      : `Rock-solid groove (~${estBpm} BPM, ${grooveScore}% steady) and really smooth voice leading across ${chordTrail} — your hands barely had to jump!`;
+      : `Locked-in groove (~${estBpm} BPM, ${grooveScore}% steady) with seamless harmonic glide across ${chordTrail} — every chord bloomed cleanly into the next!`;
   } else if (grooveScore >= 84 && chordTrail) {
     win = kidMode
       ? `Awesome steady beat (~${estBpm} BPM) on ${chordTrail}! Your fingers marched right in time.`
-      : `Locked-in pulse (~${estBpm} BPM, ${grooveScore}% steady) on ${chordTrail} — grounded, confident flow.`;
+      : `Grounded, breathing pulse (~${estBpm} BPM, ${grooveScore}% steady) across ${chordTrail} — confident musical forward flow.`;
   } else if (smoothScore >= 88 && chordChanges >= 2) {
     win = kidMode
       ? `Super smooth finger gliding between ${chordTrail} — barely any big jumps!`
-      : `Really smooth voice leading across ${chordTrail} — your hands stayed relaxed and close to the keys.`;
+      : `Silky connected sound across ${chordTrail} — the inner voices glided smoothly from chord to chord.`;
   } else if (balanceScore >= 94 && highVels.length >= 2 && lowVels.length >= 2) {
     win = kidMode
       ? `Lovely balance! Your high notes sang right over the gentle low bass.`
-      : `Great hand balance — your left-hand bass stayed warm and supportive underneath your right-hand chords.`;
+      : `Warm, singing balance — your upper melody rang clearly above a velvet bass foundation.`;
   } else {
     win = kidMode
       ? `Awesome take (${noteOns.length} notes played)! You kept the music moving all the way through.`
-      : `Great full pass (${noteOns.length} notes at ~${estBpm} BPM) — you kept the musical flow going without stopping.`;
+      : `Musical full pass (${noteOns.length} notes at ~${estBpm} BPM) — you kept the phrase alive from start to finish.`;
   }
 
   // 7. Build Candidate Tips & Pick 1 Highest-Leverage Primary Focus
@@ -867,13 +875,13 @@ export function analyzeMidiTake(take, opts = {}) {
     const causePrefix = v.linkedHesitation
       ? (kidMode
         ? `Your hand paused a tiny bit before ${v.toSym} because it had to leap! `
-        : `You hesitated slightly entering ${v.toSym} because your hand jumped ${v.leapSemitones} keys — fixing the shape fixes the timing too! `)
+        : `The phrase paused slightly entering ${v.toSym} during a ${v.leapSemitones}-semitone jump — a closer harmonic shape keeps the pulse unbroken! `)
       : '';
     const glueText = v.keepNames
       ? (kidMode
         ? `Glue one finger onto ${v.keepNames} like superglue and play ${v.altNames}.`
-        : `Keep ${v.keepNames} anchored and shift to ${v.altNames} (saves ${v.savedSemitones} keys of motion).`)
-      : `Try the closer voicing ${v.altNames} right under your fingers.`;
+        : `Let ${v.keepNames} ring cleanly as a bridge into ${v.altNames} (saves ${v.savedSemitones} keys of jump for a warmer blend).`)
+      : `Hear the closer color ${v.altNames} blooming right in the same register.`;
 
     candidates.push({
       priority: v.linkedHesitation ? 100 : 88,
@@ -897,10 +905,10 @@ export function analyzeMidiTake(take, opts = {}) {
     const timeTag = take.durationMs > 15000 ? ` at ${formatMmSs(unlinkedRhythm.tMs)}` : '';
     const dirWord = unlinkedRhythm.isHesitation
       ? `paused briefly (+${unlinkedRhythm.deltaMs}ms)`
-      : (unlinkedRhythm.rushed ? `landed a hair early (${unlinkedRhythm.deltaMs}ms)` : `landed a touch late (+${unlinkedRhythm.deltaMs}ms)`);
+      : (unlinkedRhythm.rushed ? `arrived a hair early (${unlinkedRhythm.deltaMs}ms)` : `arrived a touch late (+${unlinkedRhythm.deltaMs}ms)`);
     const advice = unlinkedRhythm.rushed
-      ? (kidMode ? 'Take one tiny breath before landing on it — try 3 calm passes!' : 'Take a relaxed breath before landing on it, or loop this spot at 75% speed.')
-      : (kidMode ? 'Peek ahead to the next shape one beat early — try 3 smooth passes!' : 'Look ahead to the next shape half a beat early, or loop this 2-bar seam at 75% speed.');
+      ? (kidMode ? 'Take one tiny breath before landing on it — try 3 calm passes!' : 'Let the beat breathe calmly before the chord blooms, or try 3 unhurried passes at 75% speed.')
+      : (kidMode ? 'Peek ahead to the next shape one beat early — try 3 smooth passes!' : 'Hear the arrival chord in your inner ear half a beat early so the phrase flows unbroken at 75% speed.');
     candidates.push({
       priority: unlinkedRhythm.isHesitation ? 96 : (Math.abs(unlinkedRhythm.deltaMs) >= 95 ? 90 : 80),
       type: 'rhythm',
@@ -923,7 +931,7 @@ export function analyzeMidiTake(take, opts = {}) {
       title: `Clean Pedal Lift: ${p.fromSym} → ${p.toSym}${timeTag}`,
       detail: kidMode
         ? `Your pedal held ${p.fromSym} and ${p.toSym} together like paint mixing! Try a quick foot bounce right when ${p.toSym} lands.`
-        : `The sustain pedal stayed down from ${p.fromSym} into ${p.toSym}${timeTag}. A quick up-down legato lift right as ${p.toSym} lands will keep the harmony crystal clear.`,
+        : `Harmonic haze lingered from ${p.fromSym} into ${p.toSym}${timeTag}. Refresh the resonance right as ${p.toSym} blooms so the new chord rings crystal clear.`,
       tMs: p.tMs,
       clusterIdx: p.clusterIdx,
       loopStartMs: Math.max(0, clusters[prevIdx].startMs - 300),
@@ -935,7 +943,7 @@ export function analyzeMidiTake(take, opts = {}) {
     candidates.push({
       priority: 65,
       type: 'balance',
-      title: kidMode ? 'Make the High Melody Sing!' : 'Touch Balance (LH vs. RH)',
+      title: kidMode ? 'Make the High Melody Sing!' : 'Singing Top Melody & Velvet Bass',
       detail: balanceTip,
       tMs: 0,
       clusterIdx: 0,
@@ -1004,10 +1012,10 @@ export function analyzeMidiTake(take, opts = {}) {
   candidates.sort((a, b) => b.priority - a.priority);
   const primaryFocus = candidates[0] || {
     type: 'celebrate',
-    title: kidMode ? 'Ready for a Fun Challenge!' : 'Solid Pass — Ready to Level Up',
+    title: kidMode ? 'Ready for a Fun Challenge!' : 'Solid Pass — Ready to Shape the Phrase',
     detail: kidMode
       ? 'Super clean take! Try playing it once softly like a whisper, or climb one octave higher on the ending.'
-      : 'Everything sat cleanly in pocket with smooth hands and crisp pedaling. Next pass, try lifting your right hand up an inversion on the chorus/ending for extra lift.',
+      : 'Everything sat cleanly in pocket with warm harmonic flow and crisp resonance. Next pass, let the top voice bloom brighter on the chorus or whisper-soft on the ending.',
     tMs: 0,
     clusterIdx: 0,
     loopStartMs: 0,
@@ -1082,6 +1090,36 @@ export function analyzeMidiTake(take, opts = {}) {
     else if (grooveScore >= 85 && smoothScore >= 85) deltaVsPrev = 'Consistently solid across back-to-back takes!';
   }
 
+  // 10. Structured Telemetry for Persistent 5-Pillar Skill Profile & Placement
+  const detectedChords = chordSpans.map(s => s.chord).filter(Boolean);
+  const keyEstRaw = estimateKey(detectedChords);
+  const keyFlat = useFlats(keyEstRaw.root, keyEstRaw.mode);
+  const keyEstimate = {
+    root: keyEstRaw.root,
+    mode: keyEstRaw.mode,
+    label: `${pcName(keyEstRaw.root, keyFlat)} ${keyEstRaw.mode === 'min' ? 'Minor' : 'Major'}`,
+  };
+  const uniqueChordsCount = new Set(detectedChords.map(c => c.baseSymbol || c.symbol)).size;
+  const usesBothHands = lowVels.length >= 2 && highVels.length >= 2;
+  const usesSustainPedal = cc64.some(e => e.value >= 55);
+  const pedalBlurClusterSet = new Set(pedalIssues.map(p => p.clusterIdx));
+  const spellForKey = (ch) => {
+    const base = `${pcName(ch.root, keyFlat)}${ch.q || ''}`;
+    return ch.bass !== ch.root ? `${base}/${pcName(ch.bass, keyFlat)}` : base;
+  };
+  const transitionDelays = [];
+  for (let i = 1; i < chordSpans.length; i++) {
+    const prev = chordSpans[i - 1];
+    const curr = chordSpans[i];
+    if (!prev.chord || !curr.chord || prev.chord.baseSymbol === curr.chord.baseSymbol) continue;
+    transitionDelays.push({
+      pair: `${spellForKey(prev.chord)}->${spellForKey(curr.chord)}`,
+      delayMs: Math.max(0, Math.round(curr.timingDeltaMs || 0)),
+      leap: Math.round(handLeapCost(prev.rhMidis, curr.rhMidis) * 10) / 10,
+      pedalBlur: pedalBlurClusterSet.has(curr.clusterIdx),
+    });
+  }
+
   return {
     ready: true,
     noteCount: noteOns.length,
@@ -1102,6 +1140,13 @@ export function analyzeMidiTake(take, opts = {}) {
     chordTimeline,
     chordTimelineText,
     chordTrail: chordTrail || clusters.slice(0, 5).map(c => c.label).join(' → '),
+    telemetry: {
+      keyEstimate,
+      uniqueChordsCount,
+      usesBothHands,
+      usesSustainPedal,
+      transitionDelays,
+    },
   };
 }
 

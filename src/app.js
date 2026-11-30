@@ -17,7 +17,7 @@ import {
   CHORD_TEMPLATES,
   FLAT_MAJ_KEYS,
 } from './theory.js';
-import { CURRICULUM } from './curriculum.js';
+import { COURSE_LEVELS, COURSE_UNITS, CURRICULUM } from './curriculum.js';
 import {
   HANDEL_FACTS,
   HANDEL_SECRETS,
@@ -64,6 +64,16 @@ import {
   analyzeMidiTake,
   tokenizeMusicText,
 } from './coach.js';
+import {
+  SKILL_PILLARS,
+  SKILL_PILLAR_META,
+  createEmptySkillProfile,
+  recordTakeIntoProfile,
+  evaluateGutCheckMatch,
+  evaluatePlacementTake,
+  buildOfflineTodaySession,
+  migrateSavedProfileStore,
+} from './skill_profile.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
 
@@ -115,7 +125,7 @@ export function initApp() {
   const sound = new SoundEngine();
   sound.timbre = 'harpsichord';
   const recorder = new MidiRecorder();
-  const saved = loadSavedData();
+  const saved = migrateSavedProfileStore(loadSavedData(), COURSE_UNITS);
 
   const state = {
     tab: 'handel', // 'handel' | 'coach' | 'sheet' | 'audio' | 'jam'
@@ -127,11 +137,35 @@ export function initApp() {
     keySelect: 'auto',
     jamSongName: '',
     activeNotes: new Set(),
+    activeVelocities: new Map(), // midi -> MIDI velocity 1..127
+    lastNoteSource: 'touch', // 'midi' | 'touch'
     sustainedNotes: new Set(),
     sustainPedal: false,
+    lastPedalLiftMs: 0,
+    lastPedalDownMs: 0,
+    lessonStepStartMs: Date.now(),
     hintCommon: new Set(),
     hintMove: new Set(),
     history: [],
+
+    // Dual-Profile Skill Profile & Adaptive Learning state
+    activeProfile: saved.activeProfile || 'adult', // 'adult' | 'kid'
+    skillProfiles: saved.skillProfiles || {
+      adult: createEmptySkillProfile('adult'),
+      kid: createEmptySkillProfile('kid'),
+    },
+    savedDrills: saved.savedDrills || [],
+    cueFadingMode: saved.cueFadingMode || 'full', // 'full' | 'ghost' | 'memory'
+    skillProfileOpen: false,
+    placementOpen: false,
+    placementRecording: false,
+    placementTimer: null,
+    placementStartMs: 0,
+    placementResult: null,
+    sessionCardOpen: true,
+    activeGutFeel: null,
+    gutFeedback: '',
+    audiatedUnits: new Set(),
 
     // Handel Kid Composer Lab state
     handelSub: 'tricks', // 'tricks' | 'toys' | 'compose' | 'songs'
@@ -144,9 +178,9 @@ export function initApp() {
     handelBanner: '',
     handelBricks: ['palace', 'trumpet', 'castle', 'magnet'],
 
-    // 2-Week Coach state
+    // 4-Level Adaptive Course state
     completedDays: new Set(saved.completedDays || []),
-    currentDay: saved.currentDay || 1,
+    currentDay: Math.max(1, Math.min(COURSE_UNITS.length, saved.currentDay || 1)),
     lessonStepIdx: 0,
     coachWhyOpen: false,
     lessonBanner: '',
@@ -174,7 +208,8 @@ export function initApp() {
     recPlayTimers: [],
     recTickTimer: null,
     coachReview: null,
-    prevCoachReview: null,
+    prevCoachReviewByProfile: { adult: null, kid: null },
+    latestReviewByProfile: { adult: null, kid: null },
     coachOpen: false,
     coachDetailsOpen: false,
 
@@ -215,18 +250,68 @@ export function initApp() {
   const starterSong = SONG_LIBRARY[0];
   state.activeSong = buildLessonFromSong({ ...parseChordSheet(starterSong.sheet, starterSong.title), bpm: starterSong.bpm, source: 'library' });
 
+  function getEffectiveProfileId() {
+    if (state.tab === 'handel' || state.activeProfile === 'kid') return 'kid';
+    if (state.tab === 'sheet' && (
+      state.activeSong?.source === 'handel'
+      || state.activeSong?.source === 'handel-composer'
+      || HANDEL_SONGS.some(h => h.title === state.activeSong?.title)
+    )) {
+      return 'kid';
+    }
+    return 'adult';
+  }
+
+  function getActiveSkillProfile(overrideId = null) {
+    const pid = overrideId || getEffectiveProfileId();
+    if (!state.skillProfiles[pid]) state.skillProfiles[pid] = createEmptySkillProfile(pid);
+    return state.skillProfiles[pid];
+  }
+
+  function getProfileDoneDays(profileId = state.activeProfile) {
+    const prof = getActiveSkillProfile(profileId);
+    const doneSet = new Set();
+    for (const u of COURSE_UNITS) {
+      if (prof.unitMastery?.[u.id]?.status === 'done') doneSet.add(u.day);
+    }
+    if (profileId === 'adult') {
+      for (const d of state.completedDays) {
+        if (Number.isInteger(d) && d >= 1 && d <= COURSE_UNITS.length) doneSet.add(d);
+      }
+    }
+    return doneSet;
+  }
+
+  function resetLessonStepTiming() {
+    state.lessonStepStartMs = Date.now();
+    state.lastPedalLiftMs = 0;
+  }
+
   function persist() {
     saveData({
+      schemaVersion: 2,
       completedDays: [...state.completedDays],
       currentDay: state.currentDay,
       savedSongs: state.savedSongs.slice(0, 12),
       plainOnly: state.plainOnly,
       aiProvider: state.aiProvider,
       aiKey: state.aiKey,
+      activeProfile: state.activeProfile,
+      skillProfiles: state.skillProfiles,
+      savedDrills: state.savedDrills.slice(0, 12),
+      cueFadingMode: state.cueFadingMode,
     });
   }
 
   const $ = (id) => document.getElementById(id);
+
+  function applyCueFadingVisuals() {
+    const keysEl = $('pianoKeys');
+    if (!keysEl) return;
+    const mode = state.tab === 'coach' ? state.cueFadingMode : 'full';
+    keysEl.classList.toggle('cue-ghost', mode === 'ghost');
+    keysEl.classList.toggle('cue-memory', mode === 'memory');
+  }
 
   // ==========================================================================
   // PIANO WATERFALL VISUALIZER
@@ -470,6 +555,8 @@ export function initApp() {
       waterfall.noteOn(d1, d2);
       state.sustainedNotes.delete(d1);
       state.activeNotes.add(d1);
+      state.activeVelocities.set(d1, d2);
+      state.lastNoteSource = 'midi';
       if (!pianoHandlesLocalSound) sound.noteOn(d1, vel);
       scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
@@ -480,6 +567,7 @@ export function initApp() {
         state.sustainedNotes.add(d1);
       } else {
         state.activeNotes.delete(d1);
+        state.activeVelocities.delete(d1);
         scheduleMidiUiUpdate(false);
       }
     } else if (cmd === 0xb0 && d1 === 64) {
@@ -488,13 +576,19 @@ export function initApp() {
         ? (prevDown ? d2 >= 26 : d2 >= 38)
         : sound.setSustainCC(d2);
       state.sustainPedal = isDown;
+      if (prevDown && !isDown) state.lastPedalLiftMs = Date.now();
+      if (!prevDown && isDown) state.lastPedalDownMs = Date.now();
       recorder.recordSustain(d2);
       waterfall.setSustain(d2 / 127);
       updatePedalBadge(d2, isDown);
-      // Only update UI when pedal actually transitions off with sustained notes
       if (prevDown && !isDown && state.sustainedNotes.size) {
-        state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
+        state.sustainedNotes.forEach(n => {
+          state.activeNotes.delete(n);
+          state.activeVelocities.delete(n);
+        });
         state.sustainedNotes.clear();
+        scheduleMidiUiUpdate(false);
+      } else if (prevDown && !isDown && state.tab === 'coach') {
         scheduleMidiUiUpdate(false);
       }
     }
@@ -577,12 +671,15 @@ export function initApp() {
   function bindKeyButton(el, midi) {
     el.addEventListener('click', () => {
       if (!state.latch) return;
+      state.lastNoteSource = 'touch';
       if (state.activeNotes.has(midi)) {
         state.activeNotes.delete(midi);
+        state.activeVelocities.delete(midi);
         recorder.recordNoteOff(midi);
         waterfall.noteOff(midi);
       } else {
         state.activeNotes.add(midi);
+        state.activeVelocities.set(midi, 88);
         recorder.recordNoteOn(midi, 0.86);
         waterfall.pulseNote(midi, 480, 0.86);
         sound.playNote(midi, 0.86);
@@ -591,7 +688,9 @@ export function initApp() {
     });
     el.addEventListener('pointerdown', () => {
       if (state.latch) return;
+      state.lastNoteSource = 'touch';
       state.activeNotes.add(midi);
+      state.activeVelocities.set(midi, 88);
       recorder.recordNoteOn(midi, 0.86);
       waterfall.noteOn(midi, 0.86);
       if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOn(midi, 0.86);
@@ -606,6 +705,7 @@ export function initApp() {
         else sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);
+          state.activeVelocities.delete(midi);
           onNotesChanged(false);
         }
       }
@@ -742,45 +842,313 @@ export function initApp() {
   }
 
   // ==========================================================================
-  // TAB 1: 2-WEEK GUIDED COACH
+  // TAB 1: 4-LEVEL ADAPTIVE PIANO COURSE (24 UNITS)
   // ==========================================================================
   let lessonAdvanceLock = false;
 
-  function renderCoachTab() {
-    const doneCount = state.completedDays.size;
-    $('coachProgressText').textContent = `${doneCount} / 14`;
-    $('coachProgressBar').style.width = `${Math.round((doneCount / 14) * 100)}%`;
+  function renderSkillProfileDrawer() {
+    const profile = getActiveSkillProfile(state.activeProfile);
+    const drawer = $('skillProfileDrawer');
+    const toggleBtn = $('toggleSkillProfileBtn');
+    const badge = $('skillProfileActiveBadge');
+    const takesEl = $('skillProfileTakesCount');
+    const gutEl = $('skillProfileGutBadge');
+    const grid = $('skillPillarsGrid');
+    const transWrap = $('skillTransitionsWrap');
+    const transChips = $('skillTransitionsChips');
 
-    // Render 14-day compact grid split into Week 1 & Week 2
-    ['week1Grid', 'week2Grid'].forEach((gridId, wIdx) => {
-      const grid = $(gridId);
+    const sampledScores = SKILL_PILLARS
+      .map(k => profile.pillars[k]?.score)
+      .filter(s => typeof s === 'number' && Number.isFinite(s));
+    const avgScore = sampledScores.length
+      ? Math.round(sampledScores.reduce((a, b) => a + b, 0) / sampledScores.length)
+      : null;
+
+    if (toggleBtn) {
+      const arrow = state.skillProfileOpen ? '▴' : '▾';
+      toggleBtn.textContent = avgScore !== null ? `Skill Profile (${avgScore}%) ${arrow}` : `Skill Profile ${arrow}`;
+    }
+    if (drawer) drawer.classList.toggle('hidden', !state.skillProfileOpen);
+    if (badge) badge.textContent = profile.profileId === 'kid' ? 'Kid Profile' : 'Adult Profile';
+    if (takesEl) takesEl.textContent = `${profile.takesAnalyzed} take${profile.takesAnalyzed === 1 ? '' : 's'} analyzed`;
+    if (gutEl) {
+      if (profile.gutChecks && profile.gutChecks.total > 0) {
+        const pct = Math.round((profile.gutChecks.matched / profile.gutChecks.total) * 100);
+        gutEl.textContent = `Ear Calibration: ${pct}% (${profile.gutChecks.matched}/${profile.gutChecks.total})`;
+      } else {
+        gutEl.textContent = 'Ear Calibration: —';
+      }
+    }
+
+    if (grid) {
       grid.innerHTML = '';
-      CURRICULUM.filter(d => d.week === wIdx + 1).forEach(lesson => {
+      SKILL_PILLARS.forEach(key => {
+        const meta = SKILL_PILLAR_META[key];
+        const pObj = profile.pillars[key] || { score: null, samples: 0 };
+        const hasVal = typeof pObj.score === 'number';
+        const val = hasVal ? pObj.score : 0;
+        const barColor = !hasVal
+          ? 'bg-[var(--border)]'
+          : (val >= 85 ? 'bg-[var(--success)]' : (val >= 72 ? 'bg-[var(--primary)]' : 'bg-[var(--warning)]'));
+        const card = document.createElement('div');
+        card.className = 'p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1';
+        card.dataset.pillar = key;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1 font-mono">
+            <span class="font-semibold text-[var(--foreground)]">${meta.label}</span>
+            <span class="font-bold ${hasVal ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}">${hasVal ? `${val}%` : '—'}</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[var(--card)] overflow-hidden">
+            <div class="h-full ${barColor} transition-all duration-300" style="width: ${val}%"></div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    if (transWrap && transChips) {
+      const slowest = Object.entries(profile.transitions || {})
+        .sort((a, b) => (b[1].avgDelayMs || 0) - (a[1].avgDelayMs || 0))
+        .slice(0, 4);
+      transChips.innerHTML = '';
+      if (slowest.length) {
+        transWrap.classList.remove('hidden');
+        slowest.forEach(([pair, stats]) => {
+          const chip = document.createElement('span');
+          chip.className = 'px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--warning)] text-[var(--foreground)] font-mono';
+          chip.textContent = `${pair.replace('->', ' → ')} · ${stats.avgDelayMs}ms`;
+          transChips.appendChild(chip);
+        });
+      } else {
+        transWrap.classList.add('hidden');
+      }
+    }
+  }
+
+  function renderTodaySessionCard() {
+    const profile = getActiveSkillProfile(state.activeProfile);
+    const session = buildOfflineTodaySession(profile, COURSE_UNITS, state.activeSong);
+    const body = $('todaySessionBody');
+    const toggleBtn = $('toggleSessionCardBtn');
+    const sub = $('todaySessionSubtitle');
+    const grid = $('sessionBlocksGrid');
+
+    if (body) body.classList.toggle('hidden', !state.sessionCardOpen);
+    if (toggleBtn) toggleBtn.textContent = state.sessionCardOpen ? 'Hide ▴' : 'Show ▾';
+    if (sub) sub.textContent = session.subtitle;
+    if (!grid) return;
+
+    grid.innerHTML = '';
+    session.blocks.forEach(block => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.sessionBlock = block.id;
+      const accentCls = block.id === 'retrieval'
+        ? 'border-[var(--warning)]'
+        : (block.id === 'core' ? 'border-[var(--primary)]' : 'border-[var(--card-border)]');
+      btn.className = `text-left p-2.5 rounded-lg border ${accentCls} bg-[var(--background)] space-y-1 cursor-pointer`;
+      btn.innerHTML = `
+        <div class="flex items-center justify-between gap-1 font-mono text-[11px] text-[var(--muted-foreground)]">
+          <span class="font-bold text-[var(--primary)]">${block.stepNum}. ${block.id === 'retrieval' ? 'Memory Check' : block.duration}</span>
+          <span>${block.reps > 1 ? `${block.reps} reps` : block.cueMode}</span>
+        </div>
+        <div class="font-bold text-[var(--foreground)] leading-snug">${block.title}</div>
+        <div class="text-[var(--muted-foreground)] leading-snug">${block.detail}</div>
+      `;
+      btn.addEventListener('click', () => {
+        if (block.id === 'apply' && block.songTitle && !block.repertoireId) {
+          const libSong = SONG_LIBRARY.find(s => s.title === block.songTitle);
+          if (libSong) {
+            const parsed = parseChordSheet(libSong.sheet, libSong.title);
+            openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: libSong.bpm, source: 'library' }));
+            return;
+          }
+        }
+        state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, block.unitDay || 1));
+        state.lessonStepIdx = 0;
+        resetLessonStepTiming();
+        state.cueFadingMode = block.cueMode || 'full';
+        state.lessonBanner = block.id === 'retrieval'
+          ? '🧠 Cold Retrieval active — Guides set to Memory! Play Block 1 cleanly from ear.'
+          : `▶ Session Block ${block.stepNum}: ${block.title}`;
+        state.activeNotes.clear();
+        persist();
+        renderCoachTab();
+        const activeU = COURSE_UNITS[state.currentDay - 1];
+        if (block.id === 'warmup' && activeU?.audiateSeq?.length) {
+          sound.playSequence(activeU.audiateSeq.slice(0, 3), 780, (notes) => setHints([], notes));
+        }
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderPlacementPanel() {
+    const panel = $('placementPanel');
+    if (panel) panel.classList.toggle('hidden', !state.placementOpen);
+    $('placementStartBtn')?.classList.toggle('hidden', state.placementRecording);
+    $('placementStopBtn')?.classList.toggle('hidden', !state.placementRecording);
+    $('placementTimerBadge')?.classList.toggle('hidden', !state.placementRecording);
+
+    const resBox = $('placementResultBox');
+    if (resBox && state.placementResult) {
+      resBox.classList.remove('hidden');
+      $('placementHeadline').textContent = state.placementResult.headline || '';
+      $('placementReason').textContent = state.placementResult.reason || '';
+      $('placementJumpBtn')?.classList.toggle('hidden', typeof state.placementResult.unitIndex !== 'number');
+    } else if (resBox) {
+      resBox.classList.add('hidden');
+    }
+  }
+
+  function startPlacementCheck() {
+    stopMidiPlayback();
+    stopArrangedSong();
+    if (recorder.recording) {
+      clearInterval(state.recTickTimer);
+      state.recTickTimer = null;
+      recorder.stop();
+    }
+    state.placementOpen = true;
+    state.placementRecording = true;
+    state.placementStartMs = Date.now();
+    state.placementResult = null;
+    recorder.start();
+    updateRecUI();
+    renderPlacementPanel();
+
+    clearInterval(state.placementTimer);
+    state.placementTimer = setInterval(() => {
+      const elapsedSec = Math.floor((Date.now() - state.placementStartMs) / 1000);
+      const badge = $('placementTimerBadge');
+      if (badge) {
+        const clamped = Math.min(60, elapsedSec);
+        badge.textContent = `0:${String(clamped).padStart(2, '0')} / 1:00`;
+      }
+      if (elapsedSec >= 60) {
+        finishPlacementCheck();
+      }
+    }, 250);
+  }
+
+  function finishPlacementCheck() {
+    clearInterval(state.placementTimer);
+    state.placementTimer = null;
+    state.placementRecording = false;
+    const take = recorder.recording ? recorder.stop() : recorder.lastTake;
+    updateRecUI();
+
+    if (!take || take.noteCount < 2) {
+      state.placementResult = {
+        headline: 'Play a few notes or chords first!',
+        reason: 'Start the 60s Check, play any progression or melody for 15–60 seconds, then tap Stop & Place Me.',
+        unitIndex: null,
+      };
+      renderPlacementPanel();
+      return;
+    }
+
+    const pid = getEffectiveProfileId();
+    take._profileId = pid;
+    const review = analyzeMidiTake(take, { kidMode: pid === 'kid' });
+    review._profileId = pid;
+    recordTakeOnceIntoActiveProfile(take, review, { skipUnitMastery: true });
+    const profile = getActiveSkillProfile(pid);
+    const placement = evaluatePlacementTake(review, profile);
+
+    profile.placedLevel = placement.level;
+    profile.placedUnitId = placement.unitId;
+    profile.placedReason = placement.reason;
+    for (const lvl of placement.clearedLevels || []) {
+      COURSE_UNITS.filter(u => u.level === lvl).forEach(u => {
+        if (profile.unitMastery[u.id]?.status !== 'done') {
+          profile.unitMastery[u.id] = {
+            status: 'placed',
+            bestScore: null,
+            attempts: 0,
+            lastSeenMs: Date.now(),
+            nextReviewMs: 0,
+          };
+        }
+      });
+    }
+
+    state.placementResult = placement;
+    state.coachReview = review;
+    state.coachOpen = false;
+    state.coachDetailsOpen = false;
+    state.activeGutFeel = null;
+    state.gutFeedback = '';
+    persist();
+    renderPlacementPanel();
+    renderCoachReview();
+    renderCoachTab();
+  }
+
+  function cancelPlacementCheck() {
+    clearInterval(state.placementTimer);
+    state.placementTimer = null;
+    if (state.placementRecording && recorder.recording) {
+      recorder.stop();
+    }
+    state.placementRecording = false;
+    state.placementOpen = false;
+    updateRecUI();
+    renderPlacementPanel();
+  }
+
+  function renderCoachTab() {
+    const totalUnits = COURSE_UNITS.length;
+    const profile = getActiveSkillProfile(state.activeProfile);
+    const doneDays = getProfileDoneDays(state.activeProfile);
+    const doneCount = doneDays.size;
+    $('coachProgressText').textContent = `${doneCount} / ${totalUnits}`;
+    $('coachProgressBar').style.width = `${Math.round((doneCount / totalUnits) * 100)}%`;
+
+    // Render 4-Level / 24-Unit Roadmap Grids
+    COURSE_LEVELS.forEach((lvlObj) => {
+      const headerEl = $(`level${lvlObj.level}Header`);
+      if (headerEl) {
+        headerEl.textContent = `${lvlObj.name} — ${lvlObj.repertoireSummary}`;
+      }
+      const grid = $(`level${lvlObj.level}Grid`);
+      if (!grid) return;
+      grid.innerHTML = '';
+      COURSE_UNITS.filter(u => u.level === lvlObj.level).forEach(lesson => {
         const isCurrent = lesson.day === state.currentDay;
-        const isDone = state.completedDays.has(lesson.day);
+        const isDone = doneDays.has(lesson.day) || profile.unitMastery[lesson.id]?.status === 'done';
+        const isPlacedHere = profile.placedUnitId === lesson.id;
+        const isClearedByPlacement = !isDone && profile.unitMastery[lesson.id]?.status === 'placed';
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.dataset.unitId = lesson.id;
         btn.className = `text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
           isCurrent
             ? 'bg-[var(--background)] text-[var(--primary)] border-[var(--primary)] font-bold'
             : isDone
             ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
+            : isPlacedHere
+            ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--warning)]'
             : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
         }`;
+        const statusTag = isDone ? '✓' : (isPlacedHere ? '🎯 Start' : (isClearedByPlacement ? 'Cleared' : lesson.duration));
+        const kindBadge = lesson.kind === 'repertoire' ? '🎼 ' : '';
         btn.innerHTML = `
           <div class="flex items-center justify-between gap-1 text-xs font-mono">
-            <span>Day ${lesson.day}</span>
-            <span>${isDone ? '✓' : lesson.duration}</span>
+            <span>${lesson.id}</span>
+            <span>${statusTag}</span>
           </div>
-          <div class="text-xs font-semibold mt-0.5">${lesson.title}</div>
+          <div class="text-xs font-semibold mt-0.5">${kindBadge}${lesson.title}</div>
         `;
         btn.addEventListener('click', () => {
           state.currentDay = lesson.day;
           state.lessonStepIdx = 0;
+          resetLessonStepTiming();
           state.lessonBanner = '';
           state.activeNotes.clear();
+          state.activeVelocities.clear();
           $('roadmapGridsWrap').classList.add('hidden');
-          $('toggleRoadmapBtn').textContent = 'All 14 Days ▾';
+          $('toggleRoadmapBtn').textContent = 'All 4 Levels ▾';
           persist();
           renderCoachTab();
           updatePianoVisuals();
@@ -789,14 +1157,51 @@ export function initApp() {
       });
     });
 
-    // Active Day Lesson Card
-    const lesson = CURRICULUM[state.currentDay - 1];
+    // Active Unit Stage Card
+    const lesson = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
     const step = lesson.steps[state.lessonStepIdx] || lesson.steps[0];
     const prevStep = state.lessonStepIdx > 0 ? lesson.steps[state.lessonStepIdx - 1] : null;
 
-    $('lessonDayBadge').textContent = `Week ${lesson.week} · Day ${lesson.day} · ${lesson.tag}`;
+    $('lessonDayBadge').textContent = `Level ${lesson.level} · Unit ${lesson.unitInLevel} · ${lesson.tag}`;
     $('lessonTitle').textContent = lesson.title;
     $('lessonBigIdea').textContent = lesson.bigIdea;
+    if ($('lessonAudiatePrompt')) {
+      $('lessonAudiatePrompt').textContent = lesson.audiatePrompt ? `🎧 Hear First: ${lesson.audiatePrompt}` : '';
+    }
+
+    // Cue Fading Pill
+    const cueBtn = $('cueFadeBadge');
+    if (cueBtn) {
+      const cueLabels = { full: 'Guides: Full', ghost: 'Guides: Ghost', memory: 'Guides: Memory' };
+      cueBtn.textContent = cueLabels[state.cueFadingMode] || 'Guides: Full';
+      cueBtn.classList.toggle('border-[var(--warning)]', state.cueFadingMode === 'memory');
+      cueBtn.classList.toggle('text-[var(--warning)]', state.cueFadingMode === 'memory');
+      cueBtn.classList.toggle('border-[var(--card-border)]', state.cueFadingMode !== 'memory');
+      cueBtn.classList.toggle('text-[var(--primary)]', state.cueFadingMode !== 'memory');
+    }
+
+    // Audiate First Button state
+    const audBtn = $('lessonAudiateBtn');
+    if (audBtn) {
+      audBtn.textContent = state.audiatedUnits.has(lesson.id) ? '🎧 Audiate Again ✓' : '🎧 Audiate First';
+    }
+
+    // Variable Transfer Challenge Card
+    const tfBox = $('transferChallengeBox');
+    if (tfBox && lesson.transferChallenge) {
+      tfBox.classList.remove('hidden');
+      $('transferChallengeTitle').textContent = lesson.transferChallenge.title;
+      $('transferChallengePrompt').textContent = lesson.transferChallenge.prompt;
+      const mastered = profile.unitMastery[lesson.id]?.status === 'done';
+      const tfBtn = $('transferDoneBtn');
+      if (tfBtn) {
+        tfBtn.textContent = mastered ? 'Mastered ★' : 'Mark Mastered ★';
+        tfBtn.classList.toggle('border-[var(--success)]', mastered);
+        tfBtn.classList.toggle('text-[var(--success)]', mastered);
+      }
+    } else if (tfBox) {
+      tfBox.classList.add('hidden');
+    }
 
     // A/B Ear Comparison
     const compWrap = $('lessonCompareBox');
@@ -825,8 +1230,10 @@ export function initApp() {
       pill.textContent = idx < state.lessonStepIdx ? `✓ ${idx + 1}` : `${idx + 1}`;
       pill.addEventListener('click', () => {
         state.lessonStepIdx = idx;
+        resetLessonStepTiming();
         state.lessonBanner = '';
         state.activeNotes.clear();
+        state.activeVelocities.clear();
         renderCoachTab();
       });
       dots.appendChild(pill);
@@ -849,22 +1256,104 @@ export function initApp() {
     const common = step.suggestedNotes.filter(n => prevSet.has(n));
     const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
     setHints(common, moved);
+    applyCueFadingVisuals();
+    renderSkillProfileDrawer();
+    renderTodaySessionCard();
+    renderPlacementPanel();
     updateTopBadges();
+  }
+
+  function checkLiveTechniqueValidators(step) {
+    // Gracefully pass through when playing via on-screen touch/QWERTY (no MIDI velocity/pedal hardware)
+    if (state.midiCount === 0 || state.lastNoteSource !== 'midi') {
+      return { ok: true, hint: '' };
+    }
+
+    if (step.requirePedalLift) {
+      const now = Date.now();
+      const recentLift = state.lastPedalLiftMs >= state.lessonStepStartMs && (now - state.lastPedalLiftMs) <= 2200;
+      if (!recentLift) {
+        return {
+          ok: false,
+          hint: 'Nice chord! Now do a crisp sustain pedal lift-and-catch so the new harmony blooms with crystal-clear air.',
+        };
+      }
+    }
+
+    if (step.requireLhSoft) {
+      const active = [...state.activeNotes].sort((a, b) => a - b);
+      const low = active.filter(m => m < 55).map(m => state.activeVelocities.get(m) || 80);
+      const high = active.filter(m => m >= 55).map(m => state.activeVelocities.get(m) || 80);
+      if (low.length === 0 || high.length === 0) {
+        return {
+          ok: false,
+          hint: 'Add a soft left-hand bass note (below G3) under your singing right-hand chord!',
+        };
+      }
+      const avgLow = low.reduce((a, b) => a + b, 0) / low.length;
+      const avgHigh = high.reduce((a, b) => a + b, 0) / high.length;
+      if (avgLow > avgHigh - 6) {
+        return {
+          ok: false,
+          hint: 'Right notes! Now let the low bass whisper like velvet while the upper chord sings brighter above it.',
+        };
+      }
+    }
+
+    if (step.requireTopVoiceLoud) {
+      const active = [...state.activeNotes].sort((a, b) => a - b);
+      if (active.length >= 3) {
+        const topMidi = active[active.length - 1];
+        const topVel = state.activeVelocities.get(topMidi) || 80;
+        const upperInner = active.slice(0, -1).filter(m => m >= topMidi - 12);
+        const innerNotes = upperInner.length ? upperInner : active.slice(0, -1);
+        const innerVels = innerNotes.map(m => state.activeVelocities.get(m) || 80);
+        const innerAvg = innerVels.reduce((a, b) => a + b, 0) / innerVels.length;
+        if (topVel < innerAvg + 4) {
+          return {
+            ok: false,
+            hint: 'Great voicing! Let the highest note ring brighter like a silver bell above the softer inner tones.',
+          };
+        }
+      }
+    }
+
+    return { ok: true, hint: '' };
   }
 
   function checkLessonStepMatch() {
     if (lessonAdvanceLock) return;
-    const lesson = CURRICULUM[state.currentDay - 1];
-    const step = lesson.steps[state.lessonStepIdx];
+    const lesson = COURSE_UNITS[state.currentDay - 1];
+    const step = lesson?.steps[state.lessonStepIdx];
     if (!step) return;
 
     if (notesMatchTarget(state.activeNotes, step.targetChord, step.targetNotes)) {
+      const tech = checkLiveTechniqueValidators(step);
+      if (!tech.ok) {
+        state.lessonBanner = tech.hint;
+        const bannerEl = $('lessonBanner');
+        if (bannerEl) {
+          bannerEl.textContent = tech.hint;
+          bannerEl.classList.remove('hidden');
+        }
+        return;
+      }
+
       lessonAdvanceLock = true;
       const isLast = state.lessonStepIdx >= lesson.steps.length - 1;
       if (isLast) {
-        state.completedDays.add(lesson.day);
+        if (state.activeProfile === 'adult') state.completedDays.add(lesson.day);
+        const profile = getActiveSkillProfile(state.activeProfile);
+        profile.unitMastery[lesson.id] = {
+          status: 'done',
+          bestScore: Math.max(profile.unitMastery[lesson.id]?.bestScore || 0, 95),
+          attempts: (profile.unitMastery[lesson.id]?.attempts || 0) + 1,
+          lastSeenMs: Date.now(),
+          nextReviewMs: Date.now() + 5 * 24 * 3600 * 1000,
+        };
         persist();
-        state.lessonBanner = `✓ Day ${lesson.day} Complete! Ready for Day ${Math.min(14, lesson.day + 1)} whenever you are.`;
+        const nextNum = Math.min(COURSE_UNITS.length, lesson.day + 1);
+        state.lessonBanner = `✓ ${lesson.id} Complete! Try the Transfer Challenge below or advance to Unit ${nextNum}.`;
         renderCoachTab();
         setTimeout(() => { lessonAdvanceLock = false; }, 650);
       } else {
@@ -872,8 +1361,12 @@ export function initApp() {
         renderCoachTab();
         setTimeout(() => {
           state.lessonStepIdx++;
+          resetLessonStepTiming();
           state.lessonBanner = '';
-          if (state.latch) state.activeNotes.clear();
+          if (state.latch) {
+            state.activeNotes.clear();
+            state.activeVelocities.clear();
+          }
           lessonAdvanceLock = false;
           renderCoachTab();
           updatePianoVisuals();
@@ -2197,6 +2690,9 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   // NAVIGATION & GLOBAL CONTROLS
   // ==========================================================================
   function switchTab(tabName) {
+    if (tabName !== 'coach' && state.placementRecording) {
+      cancelPlacementCheck();
+    }
     state.tab = tabName;
     sound.stopMetronome();
     sound.cancelSequences();
@@ -2211,8 +2707,12 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     });
 
     setHints([], []);
+    applyCueFadingVisuals();
     if (tabName === 'handel') renderHandelTab();
-    if (tabName === 'coach') renderCoachTab();
+    if (tabName === 'coach') {
+      resetLessonStepTiming();
+      renderCoachTab();
+    }
     if (tabName === 'sheet') renderSongTab();
     if (tabName === 'audio') drawWaveformCanvas();
     if (tabName === 'jam') onNotesChanged(false);
@@ -2420,6 +2920,34 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     appendInteractiveMusicText(el, rawText);
   }
 
+  function recordTakeOnceIntoActiveProfile(take, review, opts = {}) {
+    if (!take || take._profileRecorded || !review || !review.ready) return;
+    take._profileRecorded = true;
+    const pid = take._profileId || opts.profileId || getEffectiveProfileId();
+    take._profileId = pid;
+    if (review && typeof review === 'object') review._profileId = pid;
+    const skipUnitMastery = !!opts.skipUnitMastery;
+    const unitId = skipUnitMastery
+      ? null
+      : (opts.unitId || (state.tab === 'coach' ? COURSE_UNITS[state.currentDay - 1]?.id : null));
+    const existingStatus = unitId ? state.skillProfiles[pid]?.unitMastery?.[unitId]?.status : null;
+    const unitStatus = skipUnitMastery
+      ? undefined
+      : (opts.unitStatus || (unitId ? (existingStatus || 'in_progress') : undefined));
+    state.skillProfiles[pid] = recordTakeIntoProfile(state.skillProfiles[pid], review, {
+      ...opts,
+      profileId: pid,
+      skipUnitMastery,
+      unitId,
+      unitStatus,
+    });
+    persist();
+    if (state.tab === 'coach') {
+      renderSkillProfileDrawer();
+      renderTodaySessionCard();
+    }
+  }
+
   function renderCoachReview() {
     const card = $('coachReviewCard');
     if (!card) return;
@@ -2437,6 +2965,25 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       deltaEl.classList.remove('hidden');
     } else {
       deltaEl.classList.add('hidden');
+    }
+
+    // Optional 1-Tap Gut-Check row (strictly non-blocking: Win & Focus remain visible!)
+    document.querySelectorAll('.gut-check-btn').forEach(btn => {
+      const active = state.activeGutFeel === btn.dataset.feel;
+      btn.classList.toggle('border-[var(--primary)]', active);
+      btn.classList.toggle('text-[var(--primary)]', active);
+      btn.classList.toggle('font-bold', active);
+      btn.classList.toggle('border-[var(--card-border)]', !active);
+    });
+    const gutFb = $('coachGutFeedback');
+    if (gutFb) {
+      if (state.gutFeedback) {
+        gutFb.textContent = state.gutFeedback;
+        gutFb.classList.remove('hidden');
+      } else {
+        gutFb.textContent = '';
+        gutFb.classList.add('hidden');
+      }
     }
 
     setInteractiveMusicText($('coachWinText'), rev.win);
@@ -2520,9 +3067,10 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       ? `\n- Expected Song Progression: ${coachingSong.bars.slice(0, 32).map(b => b.symbol).join(' | ')}`
       : '';
     const timelineLine = rev.chordTimelineText || rev.chordTrail || 'n/a';
-    const rolePrompt = state.tab === 'handel'
+    const takePid = rev._profileId || recorder.lastTake?._profileId || getEffectiveProfileId();
+    const rolePrompt = takePid === 'kid'
       ? 'You are a warm, playful piano teacher coaching a 7-year-old. Use High/Low instead of Left/Right, celebrate one specific win first, and give one fun 3-try mission in 3 short sentences.'
-      : 'You are a warm, encouraging piano teacher (following the one-thing-at-a-time rule). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
+      : 'You are a warm, encouraging piano teacher using External Focus of Attention (focus on desired sound, resonance, and phrase shape, not finger anatomy). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
     const fullPrompt = `${rolePrompt}\n\nRecorded Piano Take Summary:\n- Song Being Practiced: ${songCtx}${expectedLine}\n- Detected Tempo: ~${rev.bpm} BPM (${rev.noteCount} notes)\n- Timestamped Chords Played: ${timelineLine}\n- Scores: Groove ${rev.scores.groove}%, Smooth Hands ${rev.scores.smooth}%, Balance ${rev.scores.balance}%, Pedal ${rev.scores.pedal}%\n- Local Coach Win: ${rev.win}\n- Primary Focus: ${rev.primaryFocus?.title || 'None'} — ${rev.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
     try {
       const reply = await callOptionalAiTutor({
@@ -2567,6 +3115,10 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   }
 
   function toggleMidiRecording() {
+    if (state.placementRecording) {
+      finishPlacementCheck();
+      return;
+    }
     stopMidiPlayback();
     stopArrangedSong();
     if (recorder.recording) {
@@ -2575,24 +3127,33 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       const take = recorder.stop();
       updateRecUI();
       if (take && take.noteCount >= 2) {
-        const prev = state.coachReview;
+        const pid = getEffectiveProfileId();
+        take._profileId = pid;
+        const prev = state.latestReviewByProfile[pid] || null;
         const coachingSong = getActiveCoachingSong();
         const review = analyzeMidiTake(take, {
-          kidMode: state.tab === 'handel',
+          kidMode: pid === 'kid',
           prevAnalysis: prev,
           expectedSong: coachingSong,
           targetBpm: coachingSong?.bpm || null,
         });
-        state.prevCoachReview = prev;
+        review._profileId = pid;
+        state.prevCoachReviewByProfile[pid] = prev;
+        state.latestReviewByProfile[pid] = review;
         state.coachReview = review;
         state.coachOpen = true;
         state.coachDetailsOpen = false;
+        state.activeGutFeel = null;
+        state.gutFeedback = '';
         $('coachAiOutput')?.classList.add('hidden');
+        recordTakeOnceIntoActiveProfile(take, review);
         renderCoachReview();
       }
       return;
     }
     state.coachOpen = false;
+    state.activeGutFeel = null;
+    state.gutFeedback = '';
     renderCoachReview();
     recorder.start();
     updateRecUI();
@@ -2765,8 +3326,17 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const s = sound.getStatus();
     $('soundBtn').textContent = s === 'off' ? 'Sound: Off' : (s === 'on' ? 'Sound: On' : 'Sound: Ready');
     $('plainToggleBtn').textContent = state.plainOnly ? 'Mode: Plain English' : 'Mode: Plain + Theory';
-    $('topStreakPill').textContent = `${state.completedDays.size}/14 Days`;
+    const doneCount = getProfileDoneDays(state.activeProfile).size;
+    $('topStreakPill').textContent = `${doneCount}/${COURSE_UNITS.length} Units`;
     $('timbreSelect').value = sound.timbre;
+    const profBtn = $('profileToggleBtn');
+    if (profBtn) {
+      profBtn.textContent = state.activeProfile === 'kid' ? 'Profile: Kid' : 'Profile: Adult';
+      profBtn.classList.toggle('border-[var(--warning)]', state.activeProfile === 'kid');
+      profBtn.classList.toggle('text-[var(--warning)]', state.activeProfile === 'kid');
+      profBtn.classList.toggle('border-[var(--primary)]', state.activeProfile !== 'kid');
+      profBtn.classList.toggle('text-[var(--primary)]', state.activeProfile !== 'kid');
+    }
     if ($('handelHarpsichordBtn')) {
       const grandLbl = sound.grandStatus === 'loading'
         ? 'Sound: Grand (Loading…)'
@@ -2807,6 +3377,12 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     $('toolsBar').classList.toggle('hidden', !state.toolsBarOpen);
     $('toggleToolsBarBtn').textContent = state.toolsBarOpen ? 'Tools ▴' : 'Tools ▾';
   });
+  $('profileToggleBtn').addEventListener('click', () => {
+    state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
+    persist();
+    updateTopBadges();
+    if (state.tab === 'coach') renderCoachTab();
+  });
   $('showQwertyChk').addEventListener('change', (e) => {
     state.showQwerty = !!e.target.checked;
     buildPiano();
@@ -2817,12 +3393,18 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('recPlayBtn').addEventListener('click', toggleMidiPlayback);
   $('recCoachBtn').addEventListener('click', () => {
     if (!state.coachReview && recorder.lastTake?.noteCount >= 2) {
+      const pid = recorder.lastTake._profileId || getEffectiveProfileId();
+      recorder.lastTake._profileId = pid;
+      const prev = state.prevCoachReviewByProfile[pid] || null;
       const coachingSong = getActiveCoachingSong();
       state.coachReview = analyzeMidiTake(recorder.lastTake, {
-        kidMode: state.tab === 'handel',
+        kidMode: pid === 'kid',
+        prevAnalysis: prev,
         expectedSong: coachingSong,
         targetBpm: coachingSong?.bpm || null,
       });
+      state.coachReview._profileId = pid;
+      recordTakeOnceIntoActiveProfile(recorder.lastTake, state.coachReview);
     }
     state.coachOpen = !state.coachOpen;
     renderCoachReview();
@@ -2830,6 +3412,31 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('recCopyBtn').addEventListener('click', copyRecordedMidi);
   $('recDownloadBtn').addEventListener('click', downloadRecordedMidi);
   $('recClearBtn').addEventListener('click', clearRecordedMidi);
+
+  document.querySelectorAll('.gut-check-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const rev = state.coachReview;
+      if (!rev || !rev.ready) return;
+      const take = recorder.lastTake || null;
+      const feel = btn.dataset.feel;
+      const res = evaluateGutCheckMatch(feel, rev);
+      state.activeGutFeel = feel;
+      state.gutFeedback = res.message;
+      const alreadyChecked = take ? !!take._gutChecked : !!rev._gutChecked;
+      if (!alreadyChecked) {
+        if (take) take._gutChecked = true;
+        rev._gutChecked = true;
+        const pid = take?._profileId || rev._profileId || getEffectiveProfileId();
+        const prof = getActiveSkillProfile(pid);
+        prof.gutChecks = prof.gutChecks || { total: 0, matched: 0 };
+        prof.gutChecks.total += 1;
+        if (res.matched) prof.gutChecks.matched += 1;
+        persist();
+        if (state.tab === 'coach') renderSkillProfileDrawer();
+      }
+      renderCoachReview();
+    });
+  });
 
   $('coachCloseBtn').addEventListener('click', () => {
     state.coachOpen = false;
@@ -2983,39 +3590,113 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
 
   // Coach Buttons
   $('compareBtnA').addEventListener('click', () => {
-    const l = CURRICULUM[state.currentDay - 1];
-    if (l.compare) sound.playSequence(l.compare.seqA, 780, (notes) => setHints([], notes));
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (l?.compare) sound.playSequence(l.compare.seqA, 780, (notes) => setHints([], notes));
   });
   $('compareBtnB').addEventListener('click', () => {
-    const l = CURRICULUM[state.currentDay - 1];
-    if (l.compare) sound.playSequence(l.compare.seqB, 780, (notes) => setHints([], notes));
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (l?.compare) sound.playSequence(l.compare.seqB, 780, (notes) => setHints([], notes));
+  });
+  $('lessonAudiateBtn').addEventListener('click', () => {
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (!l) return;
+    const seq = (l.audiateSeq && l.audiateSeq.length)
+      ? l.audiateSeq
+      : l.steps.map(s => s.suggestedNotes);
+    state.audiatedUnits.add(l.id);
+    state.lessonBanner = `🎧 Audiating ${l.id}: listen to the phrase shape and resonance first!`;
+    renderCoachTab();
+    sound.playSequence(seq, 820, (notes) => setHints([], notes));
   });
   $('lessonHearStepBtn').addEventListener('click', () => {
-    const step = CURRICULUM[state.currentDay - 1].steps[state.lessonStepIdx];
+    const step = COURSE_UNITS[state.currentDay - 1]?.steps[state.lessonStepIdx];
     if (step) sound.playChord(step.suggestedNotes);
   });
   $('lessonNextStepBtn').addEventListener('click', () => {
-    const l = CURRICULUM[state.currentDay - 1];
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (!l) return;
     if (state.lessonStepIdx < l.steps.length - 1) {
       state.lessonStepIdx++;
+      resetLessonStepTiming();
       state.lessonBanner = '';
       state.activeNotes.clear();
+      state.activeVelocities.clear();
       renderCoachTab();
     } else {
-      state.completedDays.add(l.day);
-      state.currentDay = Math.min(14, l.day + 1);
+      if (state.activeProfile === 'adult') state.completedDays.add(l.day);
+      const profile = getActiveSkillProfile(state.activeProfile);
+      profile.unitMastery[l.id] = {
+        status: 'done',
+        bestScore: Math.max(profile.unitMastery[l.id]?.bestScore || 0, 90),
+        attempts: (profile.unitMastery[l.id]?.attempts || 0) + 1,
+        lastSeenMs: Date.now(),
+        nextReviewMs: Date.now() + 5 * 24 * 3600 * 1000,
+      };
+      state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
       state.lessonStepIdx = 0;
+      resetLessonStepTiming();
       state.lessonBanner = '';
       state.activeNotes.clear();
+      state.activeVelocities.clear();
       persist();
       renderCoachTab();
     }
+  });
+  $('cueFadeBadge').addEventListener('click', () => {
+    const order = ['full', 'ghost', 'memory'];
+    const idx = (order.indexOf(state.cueFadingMode) + 1) % order.length;
+    state.cueFadingMode = order[idx];
+    persist();
+    renderCoachTab();
+  });
+  $('transferDoneBtn').addEventListener('click', () => {
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (!l) return;
+    if (state.activeProfile === 'adult') state.completedDays.add(l.day);
+    const profile = getActiveSkillProfile(state.activeProfile);
+    profile.unitMastery[l.id] = {
+      status: 'done',
+      bestScore: Math.max(profile.unitMastery[l.id]?.bestScore || 0, 96),
+      attempts: (profile.unitMastery[l.id]?.attempts || 0) + 1,
+      lastSeenMs: Date.now(),
+      nextReviewMs: Date.now() + 7 * 24 * 3600 * 1000,
+    };
+    state.lessonBanner = `★ ${l.id} Mastered via Transfer Challenge!`;
+    persist();
+    renderCoachTab();
   });
 
   $('toggleRoadmapBtn').addEventListener('click', () => {
     const wrap = $('roadmapGridsWrap');
     const hidden = wrap.classList.toggle('hidden');
-    $('toggleRoadmapBtn').textContent = hidden ? 'All 14 Days ▾' : 'Close ▴';
+    $('toggleRoadmapBtn').textContent = hidden ? 'All 4 Levels ▾' : 'Close ▴';
+  });
+  $('toggleSkillProfileBtn').addEventListener('click', () => {
+    state.skillProfileOpen = !state.skillProfileOpen;
+    renderSkillProfileDrawer();
+  });
+  $('placementCheckBtn').addEventListener('click', () => {
+    state.placementOpen = !state.placementOpen;
+    renderPlacementPanel();
+  });
+  $('placementStartBtn').addEventListener('click', startPlacementCheck);
+  $('placementStopBtn').addEventListener('click', finishPlacementCheck);
+  $('placementCancelBtn').addEventListener('click', cancelPlacementCheck);
+  $('placementJumpBtn').addEventListener('click', () => {
+    if (!state.placementResult || typeof state.placementResult.unitIndex !== 'number') return;
+    state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
+    state.lessonStepIdx = 0;
+    resetLessonStepTiming();
+    state.placementOpen = false;
+    state.lessonBanner = `🎯 ${state.placementResult.headline} — welcome to your starting unit!`;
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    persist();
+    renderCoachTab();
+  });
+  $('toggleSessionCardBtn').addEventListener('click', () => {
+    state.sessionCardOpen = !state.sessionCardOpen;
+    renderTodaySessionCard();
   });
 
   // Song Builder Buttons
@@ -3028,7 +3709,11 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     if (!isNaN(idx) && ALL_LIBRARY_SONGS[idx]) {
       const s = ALL_LIBRARY_SONGS[idx];
       $('sheetTextarea').value = s.sheet;
-      const lesson = buildLessonFromSong({ ...parseChordSheet(s.sheet, s.title), bpm: s.bpm, source: 'library' });
+      const lesson = buildLessonFromSong({
+        ...parseChordSheet(s.sheet, s.title),
+        bpm: s.bpm,
+        source: idx < HANDEL_SONGS.length ? 'handel' : 'library',
+      });
       openGeneratedSongLesson(lesson);
     }
   });
@@ -3244,13 +3929,16 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.jamSongName = e.target.value;
     updateJamSongUI();
     if (recorder.lastTake?.noteCount >= 2 && state.coachOpen) {
+      const pid = recorder.lastTake._profileId || state.coachReview?._profileId || getEffectiveProfileId();
       const coachingSong = getActiveCoachingSong();
-      state.coachReview = analyzeMidiTake(recorder.lastTake, {
-        kidMode: state.tab === 'handel',
-        prevAnalysis: state.prevCoachReview,
+      const reRev = analyzeMidiTake(recorder.lastTake, {
+        kidMode: pid === 'kid',
+        prevAnalysis: state.prevCoachReviewByProfile[pid] || null,
         expectedSong: coachingSong,
         targetBpm: coachingSong?.bpm || null,
       });
+      reRev._profileId = pid;
+      state.coachReview = reRev;
       renderCoachReview();
     }
   });
@@ -3259,10 +3947,13 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     $('jamSongInput').value = '';
     updateJamSongUI();
     if (recorder.lastTake?.noteCount >= 2 && state.coachOpen) {
-      state.coachReview = analyzeMidiTake(recorder.lastTake, {
-        kidMode: state.tab === 'handel',
-        prevAnalysis: state.prevCoachReview,
+      const pid = recorder.lastTake._profileId || state.coachReview?._profileId || getEffectiveProfileId();
+      const reRev = analyzeMidiTake(recorder.lastTake, {
+        kidMode: pid === 'kid',
+        prevAnalysis: state.prevCoachReviewByProfile[pid] || null,
       });
+      reRev._profileId = pid;
+      state.coachReview = reRev;
       renderCoachReview();
     }
   });
@@ -3364,6 +4055,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     stopArrangedSong();
     stopMidiPlayback();
     state.activeNotes.clear();
+    state.activeVelocities.clear();
     state.sustainedNotes.clear();
     state.sustainPedal = false;
     $('pedalBadge')?.classList.add('hidden');
@@ -3388,9 +4080,16 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     toggleSettings(false);
   });
   $('resetProgressBtn').addEventListener('click', () => {
-    state.completedDays.clear();
+    if (state.activeProfile === 'adult') {
+      state.completedDays.clear();
+    }
     state.currentDay = 1;
     state.lessonStepIdx = 0;
+    resetLessonStepTiming();
+    state.skillProfiles[state.activeProfile] = createEmptySkillProfile(state.activeProfile);
+    state.prevCoachReviewByProfile[state.activeProfile] = null;
+    state.latestReviewByProfile[state.activeProfile] = null;
+    state.placementResult = null;
     persist();
     renderCoachTab();
     toggleSettings(false);
@@ -3409,6 +4108,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     if (k === ' ' || k === 'escape') {
       e.preventDefault();
       state.activeNotes.clear();
+      state.activeVelocities.clear();
       state.sustainedNotes.clear();
       state.sustainPedal = false;
       $('pedalBadge')?.classList.add('hidden');
@@ -3421,20 +4121,24 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
     if (KB_MAP[k] !== undefined && !heldKb.has(k)) {
       heldKb.add(k);
+      state.lastNoteSource = 'touch';
       const midi = getBaseMidi() + KB_MAP[k];
       if (state.latch) {
         if (state.activeNotes.has(midi)) {
           state.activeNotes.delete(midi);
+          state.activeVelocities.delete(midi);
           recorder.recordNoteOff(midi);
           waterfall.noteOff(midi);
         } else {
           state.activeNotes.add(midi);
+          state.activeVelocities.set(midi, 88);
           recorder.recordNoteOn(midi, 0.85);
           waterfall.pulseNote(midi, 480, 0.85);
           sound.playNote(midi, 0.85);
         }
       } else {
         state.activeNotes.add(midi);
+        state.activeVelocities.set(midi, 88);
         recorder.recordNoteOn(midi, 0.85);
         waterfall.noteOn(midi, 0.85);
         sound.noteOn(midi, 0.85);
@@ -3453,6 +4157,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
         sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);
+          state.activeVelocities.delete(midi);
           onNotesChanged(false);
         }
       }

@@ -9,7 +9,17 @@ import {
   explainTransition,
   getNextChordSuggestions,
 } from '../src/theory.js';
-import { CURRICULUM } from '../src/curriculum.js';
+import { COURSE_LEVELS, COURSE_UNITS, CURRICULUM } from '../src/curriculum.js';
+import {
+  SKILL_PILLARS,
+  createEmptySkillProfile,
+  recordTakeIntoProfile,
+  evaluateGutCheckMatch,
+  evaluatePlacementTake,
+  buildOfflineTodaySession,
+  summarizeProfileForAi,
+  migrateSavedProfileStore,
+} from '../src/skill_profile.js';
 import {
   parseChordSheet,
   extractChordSheetFromAiReply,
@@ -110,24 +120,50 @@ test('Plain-English transitions explain borrowed & magnet chords clearly', () =>
   assert.equal(nexts[0].symbol, 'Cmaj7');
 });
 
-console.log('\n2. 2-Week Curriculum Integrity');
-test('Contains all 14 days (7 in Week 1, 7 in Week 2) with valid chord/note targets', () => {
-  assert.equal(CURRICULUM.length, 14);
-  assert.equal(CURRICULUM.filter(d => d.week === 1).length, 7);
-  assert.equal(CURRICULUM.filter(d => d.week === 2).length, 7);
-  CURRICULUM.forEach((lesson, idx) => {
+console.log('\n2. 4-Level / 24-Unit Curriculum Integrity');
+test('Contains 4 Levels and 24 Units (6 per level) with backwards-compatible CURRICULUM alias & valid targets', () => {
+  assert.equal(COURSE_LEVELS.length, 4);
+  assert.equal(COURSE_UNITS.length, 24);
+  assert.equal(CURRICULUM, COURSE_UNITS, 'CURRICULUM must remain an alias to COURSE_UNITS');
+  for (let lvl = 1; lvl <= 4; lvl++) {
+    assert.equal(COURSE_UNITS.filter(u => u.level === lvl).length, 6, `Level ${lvl} should have 6 units`);
+    assert.equal(COURSE_UNITS.filter(u => u.week === lvl).length, 6, `Week ${lvl} alias should have 6 units`);
+  }
+
+  const seenIds = new Set();
+  const seenLegacyDays = new Set();
+  const libTitles = new Set(SONG_LIBRARY.map(s => s.title));
+  const validSkills = new Set(SKILL_PILLARS);
+
+  COURSE_UNITS.forEach((lesson, idx) => {
     assert.equal(lesson.day, idx + 1);
-    assert.ok(lesson.steps.length >= 3, `Day ${lesson.day} should have >=3 steps`);
+    assert.ok(!seenIds.has(lesson.id), `Duplicate unit id: ${lesson.id}`);
+    seenIds.add(lesson.id);
+    if (typeof lesson.legacyDay === 'number') seenLegacyDays.add(lesson.legacyDay);
+    assert.ok(['interactive', 'repertoire'].includes(lesson.kind), `${lesson.id} invalid kind`);
+    assert.ok(validSkills.has(lesson.skillTag), `${lesson.id} invalid skillTag: ${lesson.skillTag}`);
+    assert.ok(lesson.audiatePrompt && lesson.audiatePrompt.length > 10, `${lesson.id} missing audiatePrompt`);
+    assert.ok(Array.isArray(lesson.audiateSeq) && lesson.audiateSeq.length >= 2, `${lesson.id} missing audiateSeq`);
+    assert.ok(lesson.transferChallenge?.title && lesson.transferChallenge?.prompt, `${lesson.id} missing transferChallenge`);
+    if (lesson.songTitle) {
+      assert.ok(libTitles.has(lesson.songTitle), `${lesson.id} songTitle "${lesson.songTitle}" must exist in SONG_LIBRARY`);
+    }
+    assert.ok(lesson.steps.length >= 3, `${lesson.id} should have >=3 steps`);
     lesson.steps.forEach((step, sIdx) => {
-      assert.ok(step.suggestedNotes && step.suggestedNotes.length >= 2, `Day ${lesson.day} step ${sIdx + 1} missing suggestedNotes`);
+      assert.ok(step.suggestedNotes && step.suggestedNotes.length >= 2, `${lesson.id} step ${sIdx + 1} missing suggestedNotes`);
       if (step.targetChord) {
         const parsed = parseChordSymbol(step.targetChord);
-        assert.ok(parsed, `Day ${lesson.day} invalid targetChord: ${step.targetChord}`);
+        assert.ok(parsed, `${lesson.id} invalid targetChord: ${step.targetChord}`);
         const detected = detectChord(step.suggestedNotes);
-        assert.equal(detected.root, parsed.root, `Day ${lesson.day} step ${sIdx + 1} suggestedNotes root mismatch for ${step.targetChord}`);
+        assert.equal(detected.root, parsed.root, `${lesson.id} step ${sIdx + 1} suggestedNotes root mismatch for ${step.targetChord}`);
       }
     });
   });
+
+  assert.equal(seenLegacyDays.size, 14, 'All 14 original legacyDay values (1..14) must map uniquely');
+  assert.ok(COURSE_UNITS.find(u => u.id === 'L1U6').steps.some(s => s.requirePedalLift), 'L1U6 must include requirePedalLift');
+  assert.ok(COURSE_UNITS.find(u => u.id === 'L2U4').steps.some(s => s.requireLhSoft), 'L2U4 must include requireLhSoft');
+  assert.ok(COURSE_UNITS.find(u => u.id === 'L3U4').steps.some(s => s.requireTopVoiceLoud), 'L3U4 must include requireTopVoiceLoud');
 });
 
 console.log('\n3. Chord Sheet Parser & 4-Stage Song Lesson Builder');
@@ -729,6 +765,261 @@ test('Builds full timestamped chordTimeline and flags out-of-chart chords when p
   const chartTip = allTips.find(t => t.type === 'chart');
   assert.ok(chartTip, 'Should emit a Chart Check tip for the out-of-chart F#m chord');
   assert.ok(chartTip.title.includes('F#m') || chartTip.detail.includes('F#m'), 'Chart Check tip should name the unexpected chord');
+});
+
+console.log('\n11. 5-Pillar MIDI Skill Profile, Telemetry, Placement & Interleaved Session');
+test('Emits structured telemetry on both early-return and full analyzeMidiTake paths', () => {
+  const shortRev = analyzeMidiTake({ durationMs: 200, events: [{ t: 0, type: 'noteOn', midi: 60, vel: 80 }] });
+  assert.equal(shortRev.ready, false);
+  assert.ok(shortRev.telemetry, 'Early return must include telemetry');
+  assert.equal(shortRev.telemetry.uniqueChordsCount, 0);
+  assert.equal(shortRev.telemetry.usesBothHands, false);
+  assert.deepEqual(shortRev.telemetry.transitionDelays, []);
+
+  // Two-hand, pedal-used progression with a mid-song hesitation (+400ms) before Bb, then resolving to F
+  const events = [
+    { t: 0, type: 'cc', controller: 64, value: 127 },
+    { t: 0, type: 'noteOn', midi: 41, vel: 58 }, { t: 4, type: 'noteOn', midi: 53, vel: 78 }, { t: 6, type: 'noteOn', midi: 57, vel: 80 }, { t: 8, type: 'noteOn', midi: 60, vel: 84 },
+    { t: 800, type: 'noteOn', midi: 36, vel: 56 }, { t: 804, type: 'noteOn', midi: 52, vel: 78 }, { t: 806, type: 'noteOn', midi: 55, vel: 80 }, { t: 808, type: 'noteOn', midi: 60, vel: 84 },
+    { t: 1600, type: 'noteOn', midi: 41, vel: 58 }, { t: 1604, type: 'noteOn', midi: 53, vel: 78 }, { t: 1606, type: 'noteOn', midi: 57, vel: 80 }, { t: 1608, type: 'noteOn', midi: 60, vel: 84 },
+    // Deliberate mid-song hesitation before Bb (1280ms gap on 800ms grid -> +480ms hesitation!)
+    { t: 2880, type: 'noteOn', midi: 34, vel: 58 }, { t: 2884, type: 'noteOn', midi: 53, vel: 78 }, { t: 2886, type: 'noteOn', midi: 58, vel: 80 }, { t: 2888, type: 'noteOn', midi: 62, vel: 84 },
+    { t: 3680, type: 'noteOn', midi: 41, vel: 58 }, { t: 3684, type: 'noteOn', midi: 53, vel: 78 }, { t: 3686, type: 'noteOn', midi: 57, vel: 80 }, { t: 3688, type: 'noteOn', midi: 60, vel: 84 },
+  ];
+  const rev = analyzeMidiTake({ durationMs: 4400, events });
+  assert.equal(rev.ready, true);
+  assert.ok(rev.telemetry.keyEstimate && typeof rev.telemetry.keyEstimate.root === 'number');
+  assert.ok(rev.telemetry.uniqueChordsCount >= 3, `Expected >=3 unique chords, got ${rev.telemetry.uniqueChordsCount}`);
+  assert.equal(rev.telemetry.usesBothHands, true, 'Should detect both hands');
+  assert.equal(rev.telemetry.usesSustainPedal, true, 'Should detect sustain pedal');
+  assert.ok(rev.telemetry.transitionDelays.length >= 3, 'Should record transitionDelays');
+  assert.ok(rev.telemetry.transitionDelays.some(d => d.pair.includes('Bb') && d.delayMs >= 150), 'Should flag hesitation into Bb');
+});
+
+test('Updates 5-pillar EWMA cleanly, isolates Adult vs Kid profiles, and schedules SM-2 transition reviews', () => {
+  const adult0 = createEmptySkillProfile('adult');
+  const kid0 = createEmptySkillProfile('kid');
+  const tNow = 1700000000000;
+
+  // Take 1: single-hand, no pedal -> must NOT pollute pedal or balance pillars
+  const rev1 = {
+    ready: true,
+    scores: { groove: 80, smooth: 70, pedal: 96, balance: 94 },
+    primaryFocus: { type: 'voicing' },
+    telemetry: {
+      keyEstimate: { root: 0, mode: 'maj', label: 'C Major' },
+      uniqueChordsCount: 3,
+      usesBothHands: false,
+      usesSustainPedal: false,
+      transitionDelays: [
+        { pair: 'F->Bb', delayMs: 260, leap: 6.0, pedalBlur: false },
+        { pair: 'C->G', delayMs: 20, leap: 1.5, pedalBlur: false },
+      ],
+    },
+  };
+  const adult1 = recordTakeIntoProfile(adult0, rev1, { nowMs: tNow, unitId: 'L1U4' });
+  assert.equal(adult1.takesAnalyzed, 1);
+  assert.equal(adult1.pillars.groove.score, 80);
+  assert.equal(adult1.pillars.smooth.score, 70);
+  assert.equal(adult1.pillars.pedal.score, null, 'No-pedal take must not fabricate pedal score');
+  assert.equal(adult1.pillars.balance.score, null, '1-hand take must not fabricate balance score');
+  assert.ok(typeof adult1.pillars.fluency.score === 'number');
+  assert.equal(kid0.takesAnalyzed, 0, 'Kid profile must stay untouched');
+  assert.ok(adult1.transitions['F->Bb'].nextReviewMs < adult1.transitions['C->G'].nextReviewMs, 'Missed/slow transition must schedule earlier review than clean transition');
+
+  // Take 2: two-hand with pedal -> EWMA (alpha=0.35): groove = round(80*0.65 + 100*0.35) = 87
+  const rev2 = {
+    ready: true,
+    scores: { groove: 100, smooth: 90, pedal: 86, balance: 96 },
+    primaryFocus: { type: 'celebrate' },
+    telemetry: {
+      keyEstimate: { root: 5, mode: 'maj', label: 'F Major' },
+      uniqueChordsCount: 5,
+      usesBothHands: true,
+      usesSustainPedal: true,
+      transitionDelays: [{ pair: 'F->Bb', delayMs: 90, leap: 2.0, pedalBlur: false }],
+    },
+  };
+  const adult2 = recordTakeIntoProfile(adult1, rev2, { nowMs: tNow + 60000, gutCheck: 'smooth' });
+  assert.equal(adult2.takesAnalyzed, 2);
+  assert.equal(adult2.pillars.groove.score, 87);
+  assert.equal(adult2.pillars.smooth.score, 77);
+  assert.equal(adult2.pillars.pedal.score, 86);
+  assert.equal(adult2.pillars.balance.score, 96);
+  assert.equal(adult2.gutChecks.total, 1);
+  assert.equal(adult2.gutChecks.matched, 1);
+  assert.ok(adult2.keysPlayed['5:maj'], 'Should record F Major key played');
+
+  const aiSummary = summarizeProfileForAi(adult2);
+  assert.ok(aiSummary.includes('Groove:87%') && aiSummary.includes('F→Bb'), `Expected compact AI summary, got: ${aiSummary}`);
+});
+
+test('Placement Check accurately separates beginner vs intermediate takes & Today Session builds 4 interleaved blocks', () => {
+  const beginnerRev = {
+    ready: true,
+    scores: { groove: 66, smooth: 68, pedal: 96, balance: 94 },
+    telemetry: {
+      keyEstimate: { root: 0, mode: 'maj', label: 'C Major' },
+      uniqueChordsCount: 2,
+      usesBothHands: false,
+      usesSustainPedal: false,
+      transitionDelays: [{ pair: 'C->G', delayMs: 220, leap: 7, pedalBlur: false }],
+    },
+  };
+  const begPlace = evaluatePlacementTake(beginnerRev);
+  assert.equal(begPlace.level, 1);
+  assert.equal(begPlace.clearedLevels.length, 0);
+  assert.ok(begPlace.reason.includes('66%') && begPlace.reason.includes('68%'));
+
+  const intermRev = {
+    ready: true,
+    scores: { groove: 91, smooth: 92, pedal: 90, balance: 96 },
+    telemetry: {
+      keyEstimate: { root: 10, mode: 'maj', label: 'Bb Major' },
+      uniqueChordsCount: 6,
+      usesBothHands: true,
+      usesSustainPedal: true,
+      transitionDelays: [{ pair: 'F/C->C7', delayMs: 240, leap: 3, pedalBlur: false }],
+    },
+  };
+  const intPlace = evaluatePlacementTake(intermRev);
+  assert.equal(intPlace.level, 4);
+  assert.deepEqual(intPlace.clearedLevels, [1, 2, 3]);
+  assert.ok(intPlace.unitId.startsWith('L4'));
+
+  let prof = createEmptySkillProfile('adult');
+  prof = recordTakeIntoProfile(prof, intermRev, { nowMs: 1000 });
+  prof.placedLevel = 2;
+  const session = buildOfflineTodaySession(prof, COURSE_UNITS, null, 1000 + 24 * 3600 * 1000);
+  assert.equal(session.blocks.length, 4, 'Interleaved session must have 4 blocks (Warmup, Core, Apply, Cold Retrieval)');
+  assert.ok(session.blocks[0].title.includes('F/C → C7'), `Warmup should target slowest/due transition, got: ${session.blocks[0].title}`);
+  assert.equal(session.blocks[0].reps, 3);
+  assert.ok(session.blocks[1].unitId.startsWith('L2'), `Core unit should start at placedLevel 2, got: ${session.blocks[1].unitId}`);
+  assert.equal(session.blocks[3].id, 'retrieval');
+  assert.equal(session.blocks[3].cueMode, 'memory', 'Cold Retrieval block must fade guides to memory');
+});
+
+test('Gut-Check calibration & lossless v1->v2 localStorage migration preserve all legacy progress', () => {
+  const cleanRev = { ready: true, scores: { groove: 92, smooth: 90, pedal: 96, balance: 96 }, primaryFocus: { type: 'celebrate' } };
+  assert.equal(evaluateGutCheckMatch('smooth', cleanRev).matched, true);
+  assert.equal(evaluateGutCheckMatch('rushed', cleanRev).matched, false);
+
+  const blurRev = { ready: true, scores: { groove: 88, smooth: 84, pedal: 72, balance: 94 }, primaryFocus: { type: 'pedal' } };
+  assert.equal(evaluateGutCheckMatch('fuzzy', blurRev).matched, true);
+
+  const legacyV1 = {
+    completedDays: [1, 6, 14],
+    currentDay: 6,
+    savedSongs: [{ title: 'Custom Song', sheet: '| C | G |' }],
+    plainOnly: true,
+    aiProvider: 'gemini',
+    aiKey: 'demo-key-123',
+  };
+  const v2 = migrateSavedProfileStore(legacyV1, COURSE_UNITS);
+  assert.equal(v2.schemaVersion, 2);
+  assert.equal(v2.aiKey, 'demo-key-123');
+  assert.equal(v2.plainOnly, true);
+  assert.equal(v2.savedSongs.length, 1);
+  assert.equal(v2.skillProfiles.adult.unitMastery.L1U1.status, 'done');
+  assert.equal(v2.skillProfiles.adult.unitMastery.L2U1.status, 'done');
+  assert.equal(v2.skillProfiles.adult.unitMastery.L4U5.status, 'done');
+  assert.equal(v2.currentDay, 7, 'Legacy Day 6 should map cleanly to Unit L2U1 (day 7)');
+  assert.equal(v2.skillProfiles.kid.takesAnalyzed, 0, 'Kid profile starts clean');
+
+  // Re-migrating v2 must be idempotent
+  const v2Again = migrateSavedProfileStore(v2, COURSE_UNITS);
+  assert.deepEqual(v2Again.completedDays, v2.completedDays);
+  assert.equal(v2Again.currentDay, v2.currentDay);
+});
+
+test('Promotes unitMastery in_progress -> done monotonically, honors skipUnitMastery, and sanitizes NaN/Infinity/corrupt stores', () => {
+  // 1. in_progress -> done promotion & monotonic 'done' preservation
+  const weakRev = { ready: true, scores: { groove: 70, smooth: 70, pedal: 95, balance: 94 }, telemetry: { uniqueChordsCount: 2, usesBothHands: false, usesSustainPedal: false, transitionDelays: [] } };
+  const strongRev = { ready: true, scores: { groove: 96, smooth: 94, pedal: 95, balance: 94 }, telemetry: { uniqueChordsCount: 3, usesBothHands: false, usesSustainPedal: false, transitionDelays: [] } };
+  let p = createEmptySkillProfile('adult');
+  p = recordTakeIntoProfile(p, weakRev, { nowMs: 1000, unitId: 'L1U2' });
+  assert.equal(p.unitMastery.L1U2.status, 'in_progress');
+  p = recordTakeIntoProfile(p, strongRev, { nowMs: 2000, unitId: 'L1U2' });
+  assert.equal(p.unitMastery.L1U2.status, 'done', 'Composite >= 85 must promote in_progress -> done');
+  p = recordTakeIntoProfile(p, weakRev, { nowMs: 3000, unitId: 'L1U2' });
+  assert.equal(p.unitMastery.L1U2.status, 'done', 'Done status must stay monotonic on later lower take');
+
+  // skipUnitMastery leaves unitMastery untouched even if unitId is passed
+  p = recordTakeIntoProfile(p, strongRev, { nowMs: 4000, unitId: 'L1U3', skipUnitMastery: true });
+  assert.equal(p.unitMastery.L1U3, undefined, 'skipUnitMastery must not touch unitMastery');
+
+  // 2. NaN / Infinity inputs & corrupt stored profile produce zero non-finite values
+  const corruptProfile = {
+    profileId: 'adult',
+    takesAnalyzed: Infinity,
+    lastSessionMs: NaN,
+    placedLevel: NaN,
+    pillars: {
+      groove: { score: 150, samples: Infinity, history: [NaN, 82, Infinity, -10] },
+      smooth: { score: NaN, samples: -3, history: ['bad', 90] },
+      pedal: { score: Infinity, samples: 1, history: [NaN] },
+      balance: { score: -Infinity, samples: 1, history: [Infinity] },
+      fluency: { score: 80, samples: 1, history: [80] },
+    },
+    transitions: {
+      'C->G': { attempts: Infinity, avgDelayMs: NaN, avgLeap: Infinity, misses: Infinity, pedalBlurs: NaN, streak: Infinity, lastSeenMs: NaN, nextReviewMs: Infinity },
+    },
+    keysPlayed: { '0:maj': { takes: Infinity, avgGroove: NaN, label: 'C Major' } },
+    unitMastery: { L1U1: { status: 'in_progress', bestScore: NaN, attempts: Infinity, lastSeenMs: NaN, nextReviewMs: Infinity } },
+    gutChecks: { total: 5, matched: 10 },
+  };
+  const toxicReview = {
+    ready: true,
+    scores: { groove: NaN, smooth: Infinity, pedal: NaN, balance: -Infinity },
+    primaryFocus: { type: 'voicing' },
+    telemetry: {
+      keyEstimate: { root: 0, mode: 'maj', label: 'C Major' },
+      uniqueChordsCount: 'not-a-number',
+      usesBothHands: true,
+      usesSustainPedal: true,
+      transitionDelays: [
+        { pair: 'C->G', delayMs: NaN, leap: Infinity, pedalBlur: false },
+        { pair: 'G->F', delayMs: Infinity, leap: NaN, pedalBlur: true },
+      ],
+    },
+  };
+  const cleaned = recordTakeIntoProfile(corruptProfile, toxicReview, { nowMs: 5000, unitId: 'L1U1' });
+  const assertAllFinite = (obj, path = '') => {
+    if (typeof obj === 'number') {
+      assert.ok(Number.isFinite(obj), `Non-finite number at ${path}: ${obj}`);
+    } else if (Array.isArray(obj)) {
+      obj.forEach((v, i) => assertAllFinite(v, `${path}[${i}]`));
+    } else if (obj && typeof obj === 'object') {
+      Object.entries(obj).forEach(([k, v]) => assertAllFinite(v, path ? `${path}.${k}` : k));
+    }
+  };
+  assertAllFinite(cleaned);
+  assert.ok(cleaned.gutChecks.matched <= cleaned.gutChecks.total, 'gutChecks.matched must be clamped <= total');
+
+  const toxicPlacement = evaluatePlacementTake(toxicReview, cleaned);
+  assert.ok(!toxicPlacement.reason.includes('NaN') && !toxicPlacement.reason.includes('Infinity'), `Corrupt placement reason: ${toxicPlacement.reason}`);
+  for (const feel of ['smooth', 'rushed', 'fuzzy']) {
+    const gc = evaluateGutCheckMatch(feel, toxicReview);
+    assert.ok(!gc.message.includes('NaN') && !gc.message.includes('Infinity'), `Corrupt gut-check message: ${gc.message}`);
+  }
+  const aiSum = summarizeProfileForAi(cleaned);
+  assert.ok(!aiSum.includes('NaN') && !aiSum.includes('Infinity') && !aiSum.includes('200%'), `Corrupt AI summary: ${aiSum}`);
+
+  // 3. No-pedal evaluatePlacementTake has clean single-period punctuation
+  const noPedalL2 = {
+    ready: true,
+    scores: { groove: 82, smooth: 82, pedal: 95, balance: 94 },
+    telemetry: { keyEstimate: { root: 0, mode: 'maj', label: 'C Major' }, uniqueChordsCount: 3, usesBothHands: false, usesSustainPedal: false, transitionDelays: [] },
+  };
+  const npRes = evaluatePlacementTake(noPedalL2);
+  assert.ok(!npRes.reason.includes('..'), `No-pedal reason must not contain double period: ${npRes.reason}`);
+  assert.ok(!npRes.reason.includes('adding '), `No-pedal reason must not contain awkward "adding ...": ${npRes.reason}`);
+
+  // 4. migrateSavedProfileStore filters invalid completedDays on both v1 and v2
+  const dirtyV1 = migrateSavedProfileStore({ completedDays: [0, 99, 'bad', -1, 1.7, 2.5, 999, 1, 6], currentDay: 99 }, COURSE_UNITS);
+  assert.deepEqual(dirtyV1.completedDays, [1, 7], 'v1 migration must ignore invalid/non-integer/out-of-range completedDays');
+  const dirtyV2 = migrateSavedProfileStore({ schemaVersion: 2, completedDays: [0, 99, 'bad', -1, 2.5, 999, 1, 5], currentDay: 99 }, COURSE_UNITS);
+  assert.deepEqual(dirtyV2.completedDays, [1, 5], 'v2 migration must filter invalid/non-integer/out-of-range completedDays');
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);
