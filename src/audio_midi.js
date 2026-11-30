@@ -6,17 +6,12 @@
 import { midiName } from './theory.js';
 
 // Real Yamaha C5 Concert Grand Piano multi-samples (Salamander Grand Piano, CC BY 3.0)
-// Core playing range (C2–C6) listed first so the center of the keyboard loads within ~1s
+// Lightweight 12-sample set (every tritone C2–C7, core octaves first) for fast loading & low Android RAM
 const SALAMANDER_BASE = 'https://tonejs.github.io/audio/salamander/';
 const SALAMANDER_MAP = [
-  [36, 'C2.mp3'],  [39, 'Ds2.mp3'], [42, 'Fs2.mp3'], [45, 'A2.mp3'],
-  [48, 'C3.mp3'],  [51, 'Ds3.mp3'], [54, 'Fs3.mp3'], [57, 'A3.mp3'],
-  [60, 'C4.mp3'],  [63, 'Ds4.mp3'], [66, 'Fs4.mp3'], [69, 'A4.mp3'],
-  [72, 'C5.mp3'],  [75, 'Ds5.mp3'], [78, 'Fs5.mp3'], [81, 'A5.mp3'],
-  [84, 'C6.mp3'],
-  [21, 'A0.mp3'],  [24, 'C1.mp3'],  [27, 'Ds1.mp3'], [30, 'Fs1.mp3'], [33, 'A1.mp3'],
-  [87, 'Ds6.mp3'], [90, 'Fs6.mp3'], [93, 'A6.mp3'],
-  [96, 'C7.mp3'],  [99, 'Ds7.mp3'], [102, 'Fs7.mp3'], [105, 'A7.mp3'], [108, 'C8.mp3'],
+  [60, 'C4.mp3'], [66, 'Fs4.mp3'], [54, 'Fs3.mp3'], [48, 'C3.mp3'],
+  [72, 'C5.mp3'], [78, 'Fs5.mp3'], [42, 'Fs2.mp3'], [36, 'C2.mp3'],
+  [84, 'C6.mp3'], [90, 'Fs6.mp3'], [24, 'C1.mp3'], [96, 'C7.mp3'],
 ];
 
 export class SoundEngine {
@@ -51,30 +46,28 @@ export class SoundEngine {
   }
 
   createConcertReverb(ctx) {
-    // Warm, natural 1.8s stereo concert-room impulse response (zero external files)
+    // Lightweight warm 1.1s stereo room impulse response (mobile-CPU friendly)
     const rate = ctx.sampleRate;
-    const len = Math.floor(rate * 1.85);
+    const len = Math.floor(rate * 1.1);
     const impulse = ctx.createBuffer(2, len, rate);
     for (let ch = 0; ch < 2; ch++) {
       const data = impulse.getChannelData(ch);
       let lp = 0;
       for (let i = 0; i < len; i++) {
         const t = i / len;
-        // Soft pre-delay + smooth exponential room tail
-        const env = i < rate * 0.015 ? (i / (rate * 0.015)) * 0.6 : Math.pow(1 - t, 2.7);
+        const env = i < rate * 0.012 ? (i / (rate * 0.012)) * 0.5 : Math.pow(1 - t, 3.0);
         const white = Math.random() * 2 - 1;
-        // Warm wooden-hall damping (low-pass the noise tail)
-        lp = lp * 0.72 + white * 0.28;
+        lp = lp * 0.75 + white * 0.25;
         data[i] = lp * env;
       }
     }
     const conv = ctx.createConvolver();
     conv.buffer = impulse;
     const wet = ctx.createGain();
-    wet.gain.value = 0.24;
+    wet.gain.value = 0.20;
     const damp = ctx.createBiquadFilter();
     damp.type = 'lowpass';
-    damp.frequency.value = 2800;
+    damp.frequency.value = 2600;
     conv.connect(damp);
     damp.connect(wet);
     return { input: conv, output: wet };
@@ -127,45 +120,49 @@ export class SoundEngine {
       } catch (_) {}
     }
     if (this.ctx && this.timbre === 'grand' && !this._grandLoadStarted) {
-      this.loadGrandSamples();
+      this.loadGrandSamples(this.ctx);
     }
     return this.ctx;
   }
 
   // Progressively fetches & decodes real Yamaha C5 Salamander Grand Piano samples over HTTPS
-  async loadGrandSamples() {
+  async loadGrandSamples(existingCtx = null) {
     if (this._grandLoadStarted) return;
-    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if (typeof fetch !== 'function') {
+      this.grandStatus = 'fallback';
+      return;
+    }
     if (typeof location !== 'undefined' && location.protocol !== 'https:') {
       this.grandStatus = 'fallback';
       return;
     }
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
+    // Mark started BEFORE touching ensureContext() to guarantee zero recursion
     this._grandLoadStarted = true;
+    const ctx = existingCtx || this.ensureContext();
+    if (!ctx) {
+      this._grandLoadStarted = false;
+      return;
+    }
+
     this.grandStatus = 'loading';
     if (this.onStateChange) this.onStateChange(this.getStatus());
 
-    const batchSize = 5;
     let loadedCount = 0;
-    for (let i = 0; i < SALAMANDER_MAP.length; i += batchSize) {
-      const batch = SALAMANDER_MAP.slice(i, i + batchSize);
-      await Promise.all(batch.map(async ([midi, file]) => {
-        try {
-          const res = await fetch(SALAMANDER_BASE + file, { mode: 'cors' });
-          if (!res.ok) return;
-          const arr = await res.arrayBuffer();
-          const audioBuf = await ctx.decodeAudioData(arr);
-          this.grandSamples.set(midi, audioBuf);
-          loadedCount++;
-        } catch (_) {}
-      }));
-      // Flip status to ready as soon as the core middle octaves have loaded
-      if (loadedCount >= 6 && this.grandStatus !== 'ready') {
-        this.grandStatus = 'ready';
-        if (this.onStateChange) this.onStateChange(this.getStatus());
-      }
+    // Sequential decoding avoids Android Chrome RAM spikes while keeping middle octaves ready in <1s
+    for (const [midi, file] of SALAMANDER_MAP) {
+      if (!this.ctx || this.ctx.state === 'closed') break;
+      try {
+        const res = await fetch(SALAMANDER_BASE + file, { mode: 'cors' });
+        if (!res.ok) continue;
+        const arr = await res.arrayBuffer();
+        const audioBuf = await ctx.decodeAudioData(arr);
+        this.grandSamples.set(midi, audioBuf);
+        loadedCount++;
+        if (loadedCount === 4 && this.grandStatus !== 'ready') {
+          this.grandStatus = 'ready';
+          if (this.onStateChange) this.onStateChange(this.getStatus());
+        }
+      } catch (_) {}
     }
 
     this.grandStatus = loadedCount > 0 ? 'ready' : 'fallback';

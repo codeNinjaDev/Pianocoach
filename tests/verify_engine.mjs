@@ -319,6 +319,20 @@ test('Analog sustain pedal (CC 64) supports half-pedaling and hysteresis without
   assert.deepEqual(damped, [60]);
 });
 
+test('Grand Piano sample loader never infinitely recurses with ensureContext() on HTTPS', () => {
+  const se = new SoundEngine();
+  se.timbre = 'grand';
+  se.ctx = { state: 'running', decodeAudioData: async () => ({ duration: 2 }) };
+  se.unlocked = true;
+  // Simulate calling ensureContext() with grand timbre before samples load
+  let ensureCalls = 0;
+  const origEnsure = se.ensureContext.bind(se);
+  se.ensureContext = () => { ensureCalls++; return origEnsure(); };
+  se.ensureContext();
+  assert.ok(ensureCalls <= 2, `Expected no recursion in ensureContext/loadGrandSamples, got ${ensureCalls} calls`);
+  assert.equal(se._grandLoadStarted, true);
+});
+
 test('Records MIDI notes & sustain, trims leading silence, formats copy text, and encodes valid .mid binary', () => {
   const rec = new MidiRecorder();
   rec.start(1000);
