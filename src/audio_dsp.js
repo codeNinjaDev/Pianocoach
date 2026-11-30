@@ -149,103 +149,96 @@ function diatonicBonus(tpl, key) {
   return 0;
 }
 
-export function analyzePcmAudio(rawMonoSamples, origSampleRate) {
-  const { samples, sampleRate } = downsampleMono(rawMonoSamples, origSampleRate, 11025);
-  const duration = samples.length / sampleRate;
-  const bpm = estimateBpmFromSamples(samples, sampleRate);
+// Musical note frequencies from MIDI 40 (E2) to 83 (B5), tracking bass register separately
+const NOTE_BANK = [];
+for (let m = 40; m <= 83; m++) {
+  const weight = m >= 48 && m <= 76 ? 1.0 : 0.72;
+  NOTE_BANK.push({ pc: m % 12, isBass: m <= 55, freq: 440 * Math.pow(2, (m - 69) / 12), weight });
+}
 
-  // Waveform peaks for Canvas visualization (180 buckets)
-  const peakCount = 180;
-  const peaks = new Float32Array(peakCount);
-  const bucketSize = Math.max(1, Math.floor(samples.length / peakCount));
-  for (let b = 0; b < peakCount; b++) {
-    let maxVal = 0;
-    const start = b * bucketSize;
-    const end = Math.min(samples.length, start + bucketSize);
-    for (let i = start; i < end; i++) {
-      const v = Math.abs(samples[i]);
-      if (v > maxVal) maxVal = v;
+const HANN_CACHE = new Map();
+function getHannWindow(len) {
+  let hann = HANN_CACHE.get(len);
+  if (!hann) {
+    hann = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (len - 1)));
     }
-    peaks[b] = maxVal;
+    HANN_CACHE.set(len, hann);
+  }
+  return hann;
+}
+
+export function extractChromaFrame(samples, offset, len, sampleRate, rmsThreshold = 0.008) {
+  let energy = 0;
+  let count = 0;
+  for (let i = 0; i < len; i += 4) {
+    const s = samples[offset + i];
+    energy += s * s;
+    count++;
+  }
+  const rms = Math.sqrt(energy / Math.max(1, count));
+  const chroma = new Float32Array(12);
+  const bassChroma = new Float32Array(12);
+  let active = false;
+
+  if (rms > rmsThreshold) {
+    const hann = getHannWindow(len);
+    for (const n of NOTE_BANK) {
+      const mag = Math.sqrt(goertzelPower(samples, offset, len, n.freq, sampleRate, hann));
+      chroma[n.pc] += mag * n.weight;
+      if (n.isBass) bassChroma[n.pc] += mag;
+    }
+    const norm = Math.hypot(...chroma);
+    if (norm > 1e-6) {
+      for (let c = 0; c < 12; c++) chroma[c] /= norm;
+      active = true;
+    }
+    const bNorm = Math.hypot(...bassChroma);
+    if (bNorm > 1e-6) {
+      for (let c = 0; c < 12; c++) bassChroma[c] /= bNorm;
+    }
   }
 
-  // Sliding-window Chromagram (adaptive hop so even 4-min songs run in < 1s)
-  const frameLen = 4096;
-  const hopSec = duration > 120 ? 0.5 : (duration > 45 ? 0.35 : 0.25);
-  const hop = Math.max(1024, Math.floor(sampleRate * hopSec));
-  const hann = new Float32Array(frameLen);
-  for (let i = 0; i < frameLen; i++) {
-    hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (frameLen - 1)));
-  }
+  return { rms, active, chroma, bassChroma };
+}
 
-  // Musical note frequencies from MIDI 40 (E2) to 83 (B5), tracking bass register separately
-  const notes = [];
-  for (let m = 40; m <= 83; m++) {
-    const weight = m >= 48 && m <= 76 ? 1.0 : 0.72;
-    notes.push({ pc: m % 12, isBass: m <= 55, freq: 440 * Math.pow(2, (m - 69) / 12), weight });
-  }
-
-  const frames = [];
+// Viterbi chord sequence decoding + Krumhansl-Schmuckler key estimation over chroma frames
+export function analyzeChromaFrames(frames, hopSec = 0.25, duration = null, rmsThreshold = 0.008) {
   const globalChroma = new Float32Array(12);
   let activeFrames = 0;
-
-  for (let offset = 0; offset + frameLen <= samples.length; offset += hop) {
-    let energy = 0;
-    for (let i = 0; i < frameLen; i += 4) {
-      const s = samples[offset + i];
-      energy += s * s;
+  for (const fr of frames) {
+    if (fr.active || fr.rms > rmsThreshold) {
+      for (let c = 0; c < 12; c++) globalChroma[c] += fr.chroma[c];
+      activeFrames++;
     }
-    const rms = Math.sqrt(energy / (frameLen / 4));
-    const time = (offset + frameLen / 2) / sampleRate;
-
-    const chroma = new Float32Array(12);
-    const bassChroma = new Float32Array(12);
-    if (rms > 0.008) {
-      for (const n of notes) {
-        const mag = Math.sqrt(goertzelPower(samples, offset, frameLen, n.freq, sampleRate, hann));
-        chroma[n.pc] += mag * n.weight;
-        if (n.isBass) bassChroma[n.pc] += mag;
-      }
-      const norm = Math.hypot(...chroma);
-      if (norm > 1e-6) {
-        for (let c = 0; c < 12; c++) {
-          chroma[c] /= norm;
-          globalChroma[c] += chroma[c];
-        }
-        activeFrames++;
-      }
-      const bNorm = Math.hypot(...bassChroma);
-      if (bNorm > 1e-6) {
-        for (let c = 0; c < 12; c++) bassChroma[c] /= bNorm;
-      }
-    }
-    frames.push({ time, rms, chroma, bassChroma });
   }
-
   if (activeFrames > 0) {
     for (let c = 0; c < 12; c++) globalChroma[c] /= activeFrames;
   }
 
   const key = estimateKeyFromChroma(globalChroma);
   const flat = useFlats(key.root, key.mode);
+  const keyLabel = `${pcName(key.root, flat)} ${key.mode === 'min' ? 'Minor' : 'Major'}`;
 
-  // Frame-by-frame cosine similarity + bass root bonus + Viterbi smoothing
   const numTemplates = AUDIO_TEMPLATES.length;
   const T = frames.length;
-  if (!T) {
-    return { duration, bpm, key, keyLabel: `${pcName(key.root, flat)} ${key.mode === 'min' ? 'Minor' : 'Major'}`, peaks: [...peaks], segments: [] };
+  if (!T || activeFrames === 0) {
+    return { key, keyLabel, segments: [] };
   }
 
+  const totalDur = duration != null ? duration : (frames[T - 1].time + hopSec / 2);
   const dp = Array.from({ length: T }, () => new Float32Array(numTemplates));
   const back = Array.from({ length: T }, () => new Int16Array(numTemplates));
   const switchPenalty = 0.22;
 
   for (let t = 0; t < T; t++) {
     const fr = frames[t];
+    const isActive = fr.active || fr.rms > rmsThreshold;
     for (let k = 0; k < numTemplates; k++) {
       const tpl = AUDIO_TEMPLATES[k];
       let sim = 0;
-      if (fr.rms > 0.008) {
+      if (isActive) {
         for (let c = 0; c < 12; c++) sim += fr.chroma[c] * tpl.vec[c];
         sim = (sim / tpl.norm) + tpl.bias + diatonicBonus(tpl, key) + (fr.bassChroma[tpl.root] * 0.14);
       }
@@ -280,10 +273,10 @@ export function analyzePcmAudio(rawMonoSamples, origSampleRate) {
   // Merge consecutive identical chord frames into clean timed segments
   const rawSegments = [];
   for (let t = 0; t < T; t++) {
-    if (frames[t].rms <= 0.008) continue;
+    if (!(frames[t].active || frames[t].rms > rmsThreshold)) continue;
     const tpl = AUDIO_TEMPLATES[path[t]];
     const start = Math.max(0, frames[t].time - hopSec / 2);
-    const end = Math.min(duration, frames[t].time + hopSec / 2);
+    const end = Math.min(totalDur, frames[t].time + hopSec / 2);
     const last = rawSegments[rawSegments.length - 1];
     if (last && last.root === tpl.root && last.q === tpl.q && start - last.end <= hopSec * 1.6) {
       last.end = end;
@@ -304,14 +297,77 @@ export function analyzePcmAudio(rawMonoSamples, origSampleRate) {
       };
     });
 
+  return { key, keyLabel, segments };
+}
+
+export function analyzePcmAudio(rawMonoSamples, origSampleRate) {
+  const { samples, sampleRate } = downsampleMono(rawMonoSamples, origSampleRate, 11025);
+  const duration = samples.length / sampleRate;
+  const bpm = estimateBpmFromSamples(samples, sampleRate);
+
+  // Waveform peaks for Canvas visualization (180 buckets)
+  const peakCount = 180;
+  const peaks = new Float32Array(peakCount);
+  const bucketSize = Math.max(1, Math.floor(samples.length / peakCount));
+  for (let b = 0; b < peakCount; b++) {
+    let maxVal = 0;
+    const start = b * bucketSize;
+    const end = Math.min(samples.length, start + bucketSize);
+    for (let i = start; i < end; i++) {
+      const v = Math.abs(samples[i]);
+      if (v > maxVal) maxVal = v;
+    }
+    peaks[b] = maxVal;
+  }
+
+  // Sliding-window Chromagram (adaptive hop so even 4-min songs run in < 1s)
+  const frameLen = 4096;
+  const hopSec = duration > 120 ? 0.5 : (duration > 45 ? 0.35 : 0.25);
+  const hop = Math.max(1024, Math.floor(sampleRate * hopSec));
+
+  const frames = [];
+  for (let offset = 0; offset + frameLen <= samples.length; offset += hop) {
+    const time = (offset + frameLen / 2) / sampleRate;
+    const fr = extractChromaFrame(samples, offset, frameLen, sampleRate, 0.008);
+    frames.push({ time, ...fr });
+  }
+
+  const { key, keyLabel, segments } = analyzeChromaFrames(frames, hopSec, duration, 0.008);
+
   return {
     duration: Number(duration.toFixed(2)),
     bpm,
     key,
-    keyLabel: `${pcName(key.root, flat)} ${key.mode === 'min' ? 'Minor' : 'Major'}`,
+    keyLabel,
     peaks: [...peaks],
     segments
   };
+}
+
+// Live Microphone Linear-PCM Goertzel + Bass-Weighted Instant Chord Detection
+export function detectChordFromPcmFrame(rawSamples, sampleRate, key = null, rmsThreshold = 0.01) {
+  const ds = sampleRate > 16000 ? downsampleMono(rawSamples, sampleRate, 11025) : { samples: rawSamples, sampleRate };
+  const fr = extractChromaFrame(ds.samples, 0, ds.samples.length, ds.sampleRate, rmsThreshold);
+  if (!fr.active) {
+    return { chord: null, confidence: 0, rms: fr.rms, active: false, chroma: fr.chroma, bassChroma: fr.bassChroma };
+  }
+
+  let best = null;
+  let bestScore = -1;
+  for (const tpl of AUDIO_TEMPLATES) {
+    let sim = 0;
+    for (let c = 0; c < 12; c++) sim += fr.chroma[c] * tpl.vec[c];
+    sim = (sim / tpl.norm) + tpl.bias + (key ? diatonicBonus(tpl, key) * 0.55 : 0) + (fr.bassChroma[tpl.root] * 0.14);
+    if (sim > bestScore) { bestScore = sim; best = tpl; }
+  }
+
+  if (!best || bestScore < 0.58) {
+    return { chord: null, confidence: Math.max(0, bestScore), rms: fr.rms, active: true, chroma: fr.chroma, bassChroma: fr.bassChroma };
+  }
+
+  const flat = key ? useFlats(key.root, key.mode) : [1, 3, 5, 6, 8, 10].includes(best.root);
+  const chord = parseChordSymbol(pcName(best.root, flat) + best.q);
+  return { chord, confidence: bestScore, rms: fr.rms, active: true, chroma: fr.chroma, bassChroma: fr.bassChroma };
 }
 
 // Live Microphone Spectrum → Instant Chord Detection

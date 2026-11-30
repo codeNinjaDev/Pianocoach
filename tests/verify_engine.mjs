@@ -20,6 +20,8 @@ import {
 import {
   synthesizeProgressionPcm,
   analyzePcmAudio,
+  analyzeChromaFrames,
+  detectChordFromPcmFrame,
   encodePcmToWavBuffer,
 } from '../src/audio_dsp.js';
 
@@ -202,6 +204,26 @@ test('Detects jazz Dm7 -> G7 -> Cmaj7 progression from synthesized PCM audio', (
   const result = analyzePcmAudio(samples, sampleRate);
   const roots = result.segments.map(s => s.root);
   assert.deepEqual(roots, [2, 7, 0], `Expected roots [2,7,0], got ${result.segments.map(s => s.symbol).join(' -> ')}`);
+});
+
+test('Live Mic linear-PCM Goertzel + Viterbi detects non-C Ab -> Bb -> Cm -> Eb progression cleanly', () => {
+  const prog = [
+    [44, 56, 60, 63], // Ab
+    [46, 58, 62, 65], // Bb
+    [48, 60, 63, 67], // Cm
+    [51, 58, 63, 67], // Eb
+  ];
+  const { samples, sampleRate } = synthesizeProgressionPcm(prog, 1.8, 22050);
+  const frameLen = 8192;
+  const hop = Math.floor(sampleRate * 0.24);
+  const frames = [];
+  for (let off = 0; off + frameLen <= samples.length; off += hop) {
+    const res = detectChordFromPcmFrame(samples.subarray(off, off + frameLen), sampleRate, null, 0.01);
+    frames.push({ time: (off + frameLen / 2) / sampleRate, ...res });
+  }
+  const refined = analyzeChromaFrames(frames, 0.24, null, 0.01);
+  assert.equal(refined.keyLabel, 'Eb Major');
+  assert.deepEqual(refined.segments.map(s => s.baseSymbol), ['Ab', 'Bb', 'Cm', 'Eb']);
 });
 
 import {

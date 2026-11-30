@@ -557,11 +557,23 @@
         </div>
 
         <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
-          <h3 class="text-sm font-bold text-[var(--foreground)]">Live Mic Listener (For Any YouTube/Spotify Track)</h3>
-          <p class="text-xs text-[var(--muted-foreground)]">Play a song on YouTube or Spotify out loud near your device — KeySense listens live and captures the chords into a lesson.</p>
+          <h3 class="text-sm font-bold text-[var(--foreground)]">Live Mic Listener (Piano, Guitar, YouTube or Spotify)</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Play live music or a track out loud near your device — KeySense listens with linear-PCM Goertzel + bass tracking, then runs full Viterbi key &amp; chord smoothing when you stop.</p>
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <button id="micListenBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">Start Mic Listener</button>
             <button id="buildFromMicBtn" type="button" class="hidden px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Build Lesson From Mic →</button>
+          </div>
+          <div id="micLiveBar" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1.5">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2">
+                <span class="text-[var(--muted-foreground)]">Hearing:</span>
+                <span id="micNowChord" class="font-mono font-bold text-sm text-[var(--primary)]">…</span>
+              </div>
+              <span id="micLiveKey" class="text-[var(--muted-foreground)] font-mono">Detecting key…</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-[var(--border)] overflow-hidden">
+              <div id="micLevelFill" class="h-full bg-[var(--primary)] transition-all duration-150" style="width: 0%"></div>
+            </div>
           </div>
           <div id="micStatusText" class="text-xs text-[var(--muted-foreground)]">Ready to listen.</div>
           <div id="micCapturedRow" class="flex flex-wrap gap-1.5"></div>

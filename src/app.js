@@ -37,7 +37,9 @@ import {
 } from './sheet_builder.js';
 import {
   analyzePcmAudio,
-  detectChordFromFFT,
+  analyzeChromaFrames,
+  detectChordFromPcmFrame,
+  estimateKeyFromChroma,
   synthesizeProgressionPcm,
   encodePcmToWavBuffer,
 } from './audio_dsp.js';
@@ -146,7 +148,10 @@ export function initApp() {
     audioAnimId: null,
     micRunning: false,
     micStream: null,
+    micCtx: null,
     micTimer: null,
+    micFrames: [],
+    micKey: null,
     micCaptured: [],
     linkResult: null,
 
@@ -1162,18 +1167,52 @@ export function initApp() {
     $('linkAddAiKeyBtn').addEventListener('click', () => toggleSettings(true));
   }
 
-  // Live Microphone Capture (listen to YouTube / Spotify playing on speakers!)
+  // Live Microphone Capture (linear-PCM Goertzel + bass tracking + post-stop Viterbi smoothing)
   async function toggleMicCapture() {
     const btn = $('micListenBtn');
     const status = $('micStatusText');
+    const liveBar = $('micLiveBar');
+    const nowChordEl = $('micNowChord');
+    const liveKeyEl = $('micLiveKey');
+    const levelFillEl = $('micLevelFill');
+    const HOP_MS = 240;
+
     if (state.micRunning) {
       state.micRunning = false;
       clearInterval(state.micTimer);
-      if (state.micStream) state.micStream.getTracks().forEach(t => t.stop());
+      state.micTimer = null;
+      if (state.micStream) {
+        state.micStream.getTracks().forEach(t => t.stop());
+        state.micStream = null;
+      }
+      if (state.micCtx) {
+        state.micCtx.close().catch(() => {});
+        state.micCtx = null;
+      }
+      liveBar.classList.add('hidden');
+      levelFillEl.style.width = '0%';
       btn.textContent = 'Start Mic Listener';
-      status.textContent = state.micCaptured.length
-        ? `Captured ${state.micCaptured.length} chords — click "Build Lesson From Mic" below!`
-        : 'Mic stopped.';
+
+      if (state.micFrames.length >= 4) {
+        const refined = analyzeChromaFrames(state.micFrames, HOP_MS / 1000, null, 0.01);
+        if (refined.segments.length >= 2) {
+          state.micCaptured = refined.segments;
+          state.micKey = refined.key;
+          renderMicCaptured();
+        } else if (state.micCaptured.length && refined.key) {
+          state.micKey = refined.key;
+        }
+        const keyTxt = state.micKey
+          ? `Detected ${pcName(state.micKey.root, useFlats(state.micKey.root, state.micKey.mode))} ${state.micKey.mode === 'min' ? 'Minor' : 'Major'} · `
+          : '';
+        status.textContent = state.micCaptured.length
+          ? `${keyTxt}${state.micCaptured.length} chords captured — click "Build Lesson From Mic" below!`
+          : 'Mic stopped — no clear chords heard (try moving closer to the piano or speaker).';
+      } else {
+        status.textContent = state.micCaptured.length
+          ? `Captured ${state.micCaptured.length} chords — click "Build Lesson From Mic" below!`
+          : 'Mic stopped.';
+      }
       return;
     }
 
@@ -1183,47 +1222,103 @@ export function initApp() {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Disable voice-call DSP filters so Android/iOS mics don't suppress sustained chords
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
       const AC = window.AudioContext || window.webkitAudioContext;
       const ctx = new AC();
+      if (ctx.state === 'suspended') await ctx.resume();
       const src = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 8192;
+      try {
+        analyser.fftSize = 16384;
+      } catch (_) {
+        analyser.fftSize = 8192;
+      }
       src.connect(analyser);
 
       state.micStream = stream;
+      state.micCtx = ctx;
       state.micRunning = true;
+      state.micFrames = [];
+      state.micKey = null;
       state.micCaptured = [];
+      renderMicCaptured();
+      liveBar.classList.remove('hidden');
+      nowChordEl.textContent = '…';
+      liveKeyEl.textContent = 'Detecting key…';
+      levelFillEl.style.width = '0%';
       btn.textContent = 'Stop Listening';
-      status.textContent = 'Listening… play your YouTube/Spotify song out loud near the mic!';
+      status.textContent = 'Listening with Goertzel + bass tracking… play live music or a song out loud, then tap Stop to lock in the smoothed key & progression!';
 
-      const buf = new Uint8Array(analyser.frequencyBinCount);
+      const timeBuf = new Float32Array(analyser.fftSize);
+      const globalChroma = new Float32Array(12);
+      let activeCount = 0;
       let streakChord = null;
       let streakCount = 0;
+      const startTime = performance.now();
 
       state.micTimer = setInterval(() => {
         if (!state.micRunning) return;
-        analyser.getByteFrequencyData(buf);
-        const estKey = state.micCaptured.length ? estimateKey(state.micCaptured) : { root: 0, mode: 'maj' };
-        const detected = detectChordFromFFT(buf, ctx.sampleRate, analyser.fftSize, estKey);
-        if (detected) {
-          if (streakChord && streakChord.baseSymbol === detected.baseSymbol) {
+        analyser.getFloatTimeDomainData(timeBuf);
+        const liveKey = activeCount >= 8 ? estimateKeyFromChroma(globalChroma) : null;
+        const res = detectChordFromPcmFrame(timeBuf, ctx.sampleRate, liveKey, 0.01);
+        const elapsedSec = (performance.now() - startTime) / 1000;
+
+        state.micFrames.push({
+          time: elapsedSec,
+          rms: res.rms,
+          active: res.active,
+          chroma: res.chroma,
+          bassChroma: res.bassChroma,
+        });
+
+        // Update live input level meter & currently-heard readout
+        const pct = Math.min(100, Math.round(res.rms * 380));
+        levelFillEl.style.width = `${pct}%`;
+
+        if (res.active) {
+          for (let c = 0; c < 12; c++) globalChroma[c] += res.chroma[c];
+          activeCount++;
+        }
+
+        if (liveKey) {
+          state.micKey = liveKey;
+          const flat = useFlats(liveKey.root, liveKey.mode);
+          liveKeyEl.textContent = `Key: ${pcName(liveKey.root, flat)} ${liveKey.mode === 'min' ? 'Minor' : 'Major'}`;
+        }
+
+        if (res.chord) {
+          nowChordEl.textContent = res.chord.baseSymbol;
+          if (streakChord && streakChord.baseSymbol === res.chord.baseSymbol) {
             streakCount++;
           } else {
-            streakChord = detected;
+            streakChord = res.chord;
             streakCount = 1;
           }
-          if (streakCount === 3) {
+          if (streakCount === 2) {
             const last = state.micCaptured[state.micCaptured.length - 1];
-            if (!last || last.baseSymbol !== detected.baseSymbol) {
-              state.micCaptured.push(detected);
+            if (!last || last.baseSymbol !== res.chord.baseSymbol) {
+              state.micCaptured.push(res.chord);
               renderMicCaptured();
-              const vo = buildVoicing(detected.root, detected.q, 0);
+              const vo = buildVoicing(res.chord.root, res.chord.q, 0);
               setHints([], vo);
             }
           }
+        } else {
+          nowChordEl.textContent = res.active ? '…' : 'Quiet';
+          if (!res.active) {
+            streakChord = null;
+            streakCount = 0;
+          }
         }
-      }, 220);
+      }, HOP_MS);
     } catch (_) {
       status.textContent = 'Mic permission was declined or blocked in this embedded frame.';
     }
@@ -1949,6 +2044,7 @@ export function initApp() {
     const lesson = buildLessonFromSong({
       title: 'Captured Song (Mic)',
       bars: state.micCaptured,
+      keyOverride: state.micKey ? `${state.micKey.root}:${state.micKey.mode}` : 'auto',
       source: 'mic'
     });
     openGeneratedSongLesson(lesson);
