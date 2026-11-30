@@ -20,6 +20,7 @@ export class SoundEngine {
     this.heldKeys = new Set();     // physically held keys
     this.sustainedKeys = new Set();// keys kept ringing by sustain pedal
     this.sustainDown = false;
+    this.sustainValue = 0;         // continuous 0.0..1.0 for analog / half-damper pedals
     this.hammerBuf = null;
   }
 
@@ -37,7 +38,11 @@ export class SoundEngine {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
-        this.ctx = new AC();
+        try {
+          this.ctx = new AC({ latencyHint: 'interactive' });
+        } catch (_) {
+          this.ctx = new AC();
+        }
         const comp = this.ctx.createDynamicsCompressor();
         comp.threshold.value = -14;
         comp.knee.value = 18;
@@ -353,8 +358,8 @@ export class SoundEngine {
   }
 
   startHeldVoice(ctx, midi, velocity) {
-    // Cleanly fade any existing ringing instance of this exact note
-    if (this.voices.has(midi)) this.dampVoice(midi, 0.015);
+    // Smoothly crossfade any existing ringing instance of this exact note (no harsh chop)
+    if (this.voices.has(midi)) this.dampVoice(midi, 0.045);
 
     const now = ctx.currentTime;
     if (this.timbre === 'grand') {
@@ -467,13 +472,33 @@ export class SoundEngine {
     clearTimeout(v.stopTimer);
     try {
       const now = v.ctx.currentTime;
-      const rel = customRelease !== null ? customRelease : v.releaseSec;
-      v.env.gain.cancelScheduledValues(now);
-      const cur = Math.max(0.0002, v.env.gain.value);
-      v.env.gain.setValueAtTime(cur, now);
-      v.env.gain.exponentialRampToValueAtTime(0.0001, now + rel);
+      const rel = Math.max(0.035, customRelease !== null ? customRelease : v.releaseSec);
+      if (typeof v.env.gain.cancelAndHoldAtTime === 'function') {
+        v.env.gain.cancelAndHoldAtTime(now);
+      } else {
+        v.env.gain.cancelScheduledValues(now);
+        const cur = Math.max(0.0002, v.env.gain.value);
+        v.env.gain.setValueAtTime(cur, now);
+      }
+      // Smooth exponential damper tail with zero click or volume snap
+      v.env.gain.setTargetAtTime(0.0001, now, rel / 4.5);
       const oscList = v.oscs || [v.osc1, v.osc2].filter(Boolean);
-      oscList.forEach(o => o.stop(now + rel + 0.03));
+      oscList.forEach(o => o.stop(now + rel + 0.08));
+    } catch (_) {}
+  }
+
+  // Gentle partial damping when an analog sustain pedal is held in the half-pedal zone
+  halfDampVoice(midi, pedalDepth) {
+    const v = this.voices.get(midi);
+    if (!v) return;
+    try {
+      const now = v.ctx.currentTime;
+      if (typeof v.env.gain.cancelAndHoldAtTime === 'function') {
+        v.env.gain.cancelAndHoldAtTime(now);
+      }
+      // Deeper pedal = longer singing decay (0.45s at light touch -> 2.8s near full)
+      const tau = 0.25 + pedalDepth * 1.4;
+      v.env.gain.setTargetAtTime(0.0005, now, tau);
     } catch (_) {}
   }
 
@@ -506,12 +531,44 @@ export class SoundEngine {
     this.heldKeys.delete(midi);
     if (this.sustainDown) {
       this.sustainedKeys.add(midi);
+      // If pedal is in analog half-damper range (0.22..0.74), gently brush the strings
+      if (this.sustainValue < 0.74) {
+        this.halfDampVoice(midi, this.sustainValue);
+      }
       return;
     }
     this.dampVoice(midi);
   }
 
+  // Continuous analog / half-damper sustain pedal handler (accepts MIDI CC 64 value 0..127)
+  setSustainCC(ccValue) {
+    const val = Math.max(0, Math.min(1, (ccValue || 0) / 127));
+    this.sustainValue = val;
+    // Hysteresis prevents jagged on/off chatter around a single midpoint threshold
+    const wasDown = this.sustainDown;
+    const isDown = wasDown ? val >= 0.20 : val >= 0.30;
+    this.sustainDown = isDown;
+
+    if (!isDown) {
+      for (const midi of this.sustainedKeys) {
+        if (!this.heldKeys.has(midi)) {
+          this.dampVoice(midi);
+        }
+      }
+      this.sustainedKeys.clear();
+    } else if (val < 0.74 && this.sustainedKeys.size) {
+      // Smoothly engage partial felt damping when easing an analog pedal halfway up
+      for (const midi of this.sustainedKeys) {
+        if (!this.heldKeys.has(midi)) {
+          this.halfDampVoice(midi, val);
+        }
+      }
+    }
+    return isDown;
+  }
+
   setSustain(isDown) {
+    this.sustainValue = isDown ? 1.0 : 0.0;
     this.sustainDown = !!isDown;
     if (!this.sustainDown) {
       for (const midi of this.sustainedKeys) {
@@ -527,6 +584,7 @@ export class SoundEngine {
     this.heldKeys.clear();
     this.sustainedKeys.clear();
     this.sustainDown = false;
+    this.sustainValue = 0;
     for (const midi of [...this.voices.keys()]) {
       this.dampVoice(midi, 0.06);
     }
@@ -705,10 +763,11 @@ export class MidiRecorder {
     this.events.push({ t, type: 'noteOff', midi, vel: 0 });
   }
 
-  recordSustain(isDown, nowMs = Date.now()) {
+  recordSustain(val, nowMs = Date.now()) {
     if (!this.recording) return;
     const t = Math.max(0, Math.round(nowMs - this.startMs));
-    this.events.push({ t, type: 'cc', controller: 64, value: isDown ? 127 : 0 });
+    const value = typeof val === 'number' ? Math.max(0, Math.min(127, Math.round(val))) : (val ? 127 : 0);
+    this.events.push({ t, type: 'cc', controller: 64, value });
   }
 
   stop(nowMs = Date.now()) {

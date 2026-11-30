@@ -271,6 +271,30 @@ export function initApp() {
     }
   }
 
+  let midiUiRaf = null;
+  let midiPendingRecord = false;
+  function scheduleMidiUiUpdate(recordHistory) {
+    if (recordHistory) midiPendingRecord = true;
+    if (midiUiRaf !== null) return;
+    midiUiRaf = requestAnimationFrame(() => {
+      const rec = midiPendingRecord;
+      midiUiRaf = null;
+      midiPendingRecord = false;
+      onNotesChanged(rec);
+    });
+  }
+
+  function updatePedalBadge(ccValue, isDown) {
+    const badge = $('pedalBadge');
+    if (!badge) return;
+    if (!isDown) {
+      badge.classList.add('hidden');
+      return;
+    }
+    badge.classList.remove('hidden');
+    badge.textContent = ccValue < 96 ? 'Half-Pedal ◐' : 'Pedal ●';
+  }
+
   function handleMIDI(ev) {
     const [statusByte, d1, d2] = ev.data;
     const cmd = statusByte & 0xf0;
@@ -279,12 +303,13 @@ export function initApp() {
         replayCurrentTargetHandsFree();
         return;
       }
-      const vel = Math.max(0.25, d2 / 127);
-      recorder.recordNoteOn(d1, vel);
+      // Expressive piano velocity curve (avoids harsh jump at soft playing)
+      const vel = 0.08 + 0.92 * Math.pow(d2 / 127, 1.35);
+      recorder.recordNoteOn(d1, d2);
       state.sustainedNotes.delete(d1);
       state.activeNotes.add(d1);
       sound.noteOn(d1, vel);
-      onNotesChanged(true);
+      scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
       recorder.recordNoteOff(d1);
       sound.noteOff(d1);
@@ -292,18 +317,19 @@ export function initApp() {
         state.sustainedNotes.add(d1);
       } else {
         state.activeNotes.delete(d1);
-        onNotesChanged(false);
+        scheduleMidiUiUpdate(false);
       }
     } else if (cmd === 0xb0 && d1 === 64) {
-      state.sustainPedal = d2 >= 64;
-      recorder.recordSustain(state.sustainPedal);
-      sound.setSustain(state.sustainPedal);
-      const badge = $('pedalBadge');
-      if (badge) badge.classList.toggle('hidden', !state.sustainPedal);
-      if (!state.sustainPedal) {
+      const prevDown = state.sustainPedal;
+      const isDown = sound.setSustainCC(d2);
+      state.sustainPedal = isDown;
+      recorder.recordSustain(d2);
+      updatePedalBadge(d2, isDown);
+      // Only update UI when pedal actually transitions off with sustained notes
+      if (prevDown && !isDown && state.sustainedNotes.size) {
         state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
         state.sustainedNotes.clear();
-        onNotesChanged(false);
+        scheduleMidiUiUpdate(false);
       }
     }
   }
@@ -1869,10 +1895,10 @@ export function initApp() {
             onNotesChanged(false);
           }
         } else if (ev.type === 'cc' && ev.controller === 64) {
-          state.sustainPedal = ev.value >= 64;
-          sound.setSustain(state.sustainPedal);
-          $('pedalBadge')?.classList.toggle('hidden', !state.sustainPedal);
-          if (!state.sustainPedal) {
+          const prevDown = state.sustainPedal;
+          state.sustainPedal = sound.setSustainCC(ev.value);
+          updatePedalBadge(ev.value, state.sustainPedal);
+          if (prevDown && !state.sustainPedal && state.sustainedNotes.size) {
             state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
             state.sustainedNotes.clear();
             onNotesChanged(false);

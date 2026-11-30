@@ -295,6 +295,30 @@ test('Holds released notes while sustain pedal is down and damps them on pedal r
   assert.deepEqual(damped, [60, 64]);
 });
 
+test('Analog sustain pedal (CC 64) supports half-pedaling and hysteresis without choppy cutoffs', () => {
+  const se = new SoundEngine();
+  se.enabled = false;
+  const damped = [];
+  const halfDamped = [];
+  se.dampVoice = (m) => damped.push(m);
+  se.halfDampVoice = (m, depth) => halfDamped.push([m, depth]);
+
+  // Press analog pedal halfway (CC 64 = 60 -> ~47%)
+  assert.equal(se.setSustainCC(60), true);
+  se.noteOn(60, 0.8);
+  se.noteOff(60);
+  assert.equal(damped.length, 0, 'Half-pedal should not abruptly damp note');
+  assert.equal(halfDamped.length, 1, 'Half-pedal should apply gentle partial damping');
+
+  // Slight foot jitter down to CC 64 = 32 (~25%) stays engaged due to hysteresis
+  assert.equal(se.setSustainCC(32), true);
+  assert.equal(damped.length, 0);
+
+  // Full release (CC 64 = 10 -> ~8%) damps cleanly
+  assert.equal(se.setSustainCC(10), false);
+  assert.deepEqual(damped, [60]);
+});
+
 test('Records MIDI notes & sustain, trims leading silence, formats copy text, and encodes valid .mid binary', () => {
   const rec = new MidiRecorder();
   rec.start(1000);
