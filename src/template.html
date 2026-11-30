@@ -449,8 +449,11 @@
       <!-- Compact Top Course Strip + Collapsible Roadmap / Skill Profile / Placement -->
       <div class="p-2.5 sm:px-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <button id="courseFirstUnitBtn" type="button" title="Jump to beginning (Level 1 · Unit 1)" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] text-xs font-semibold cursor-pointer shrink-0">⏮ Unit 1</button>
+            <button id="coursePrevUnitBtn" type="button" title="Previous Unit" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer shrink-0">←</button>
             <span id="lessonDayBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--primary)] shrink-0">Level 1 · Unit 1</span>
+            <button id="courseNextUnitBtn" type="button" title="Next Unit" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer shrink-0">→</button>
             <h3 id="lessonTitle" class="text-sm sm:text-base font-bold tracking-tight text-[var(--foreground)] truncate"></h3>
             <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 24</span>
           </div>
@@ -467,6 +470,10 @@
 
         <!-- 4-Level / 24-Unit Collapsible Roadmap Drawer -->
         <div id="roadmapGridsWrap" class="hidden space-y-2 pt-1.5 border-t border-[var(--card-border)]">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)]">Tap any unit to jump directly:</span>
+            <button id="roadmapStartOverBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">⏮ Jump to Beginning (Level 1 · Unit 1)</button>
+          </div>
           <div id="level1Header" class="text-xs font-semibold text-[var(--muted-foreground)]">Level 1 — Foundations &amp; Smooth Chords</div>
           <div id="level1Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
           <div id="level2Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 2 — Groove, Bass &amp; Independence</div>
@@ -528,10 +535,10 @@
           <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
             <button id="aiSessionPlanBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">✨ AI Plan</button>
             <button id="aiCustomDrillBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">🎹 4-Bar Drill</button>
-            <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Hide ▴</button>
+            <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Show ▾</button>
           </div>
         </div>
-        <div id="todaySessionBody" class="space-y-2">
+        <div id="todaySessionBody" class="hidden space-y-2">
           <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
           <div id="aiSessionPlanBox" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--primary)] space-y-1.5 min-w-0 max-w-full">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -540,10 +547,10 @@
             </div>
             <div id="aiSessionPlanText" class="text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line break-words min-w-0 max-w-full"></div>
           </div>
-          <div id="savedDrillsRow" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1">
-            <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">Saved 4-Bar AI Drills:</div>
-            <div id="savedDrillsChips" class="flex flex-wrap items-center gap-1.5"></div>
-          </div>
+        </div>
+        <div id="savedDrillsRow" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1">
+          <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">Saved 4-Bar AI Drills:</div>
+          <div id="savedDrillsChips" class="flex flex-wrap items-center gap-1.5"></div>
         </div>
       </div>
 
@@ -647,7 +654,10 @@
             <button id="lessonAudiateBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer">🎧 Audiate First</button>
             <button id="lessonHearStepBtn" type="button" class="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer">▶ Hear Target</button>
           </div>
-          <button id="lessonNextStepBtn" type="button" class="px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">Next Step →</button>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="lessonPrevStepBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">← Prev Step</button>
+            <button id="lessonNextStepBtn" type="button" class="px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">Next Step →</button>
+          </div>
         </div>
       </div>
     </section>

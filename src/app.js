@@ -174,7 +174,9 @@ export function initApp() {
     placementTimer: null,
     placementStartMs: 0,
     placementResult: null,
-    sessionCardOpen: true,
+    sessionCardOpen: false,
+    activeSessionBlockId: null,
+    lessonDemoTimer: null,
     aiSessionPlanByProfile: { adult: '', kid: '' },
     aiSessionPlanOpen: false,
     aiSessionLoading: false,
@@ -1029,20 +1031,27 @@ export function initApp() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.sessionBlock = block.id;
-      const accentCls = block.id === 'retrieval'
-        ? 'border-[var(--warning)]'
-        : (block.id === 'core' ? 'border-[var(--primary)]' : 'border-[var(--card-border)]');
-      btn.className = `text-left p-2.5 rounded-lg border ${accentCls} bg-[var(--background)] space-y-1 cursor-pointer`;
+      const isActive = state.activeSessionBlockId === block.id;
+      btn.dataset.active = isActive ? 'true' : 'false';
+      const borderCls = isActive
+        ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]'
+        : 'border-[var(--card-border)]';
+      btn.className = `text-left p-2.5 rounded-lg border ${borderCls} bg-[var(--background)] space-y-1 cursor-pointer`;
+      const metaRight = isActive
+        ? '<span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] font-bold">● Active</span>'
+        : `<span>${block.reps > 1 ? `${block.reps} reps` : block.cueMode}</span>`;
       btn.innerHTML = `
         <div class="flex items-center justify-between gap-1 font-mono text-[11px] text-[var(--muted-foreground)]">
-          <span class="font-bold text-[var(--primary)]">${block.stepNum}. ${block.id === 'retrieval' ? 'Memory Check' : block.duration}</span>
-          <span>${block.reps > 1 ? `${block.reps} reps` : block.cueMode}</span>
+          <span class="font-bold ${isActive ? 'text-[var(--primary)]' : 'text-[var(--foreground)]'}">${block.stepNum}. ${block.id === 'retrieval' ? 'Memory Check' : block.duration}</span>
+          ${metaRight}
         </div>
         <div class="font-bold text-[var(--foreground)] leading-snug">${block.title}</div>
         <div class="text-[var(--muted-foreground)] leading-snug">${block.detail}</div>
       `;
       btn.addEventListener('click', () => {
+        clearLessonDemoTimer(true);
         stopPiecePlayback(true);
+        state.activeSessionBlockId = block.id;
         state.repImportedPiece = null;
         state.repShowPrepSteps = false;
         state.repSectionIdx = -1;
@@ -1068,7 +1077,7 @@ export function initApp() {
         renderCoachTab();
         const activeU = COURSE_UNITS[state.currentDay - 1];
         if (block.id === 'warmup' && activeU?.audiateSeq?.length) {
-          sound.playSequence(activeU.audiateSeq.slice(0, 3), 780, (notes) => setHints([], notes));
+          playCoachDemoAndRestoreHints(activeU.audiateSeq.slice(0, 3), 780);
         }
       });
       grid.appendChild(btn);
@@ -1432,6 +1441,67 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     renderPlacementPanel();
   }
 
+  function clearLessonDemoTimer(cancelAudio = false) {
+    if (state.lessonDemoTimer) {
+      clearTimeout(state.lessonDemoTimer);
+      state.lessonDemoTimer = null;
+    }
+    if (cancelAudio) sound.cancelSequences();
+  }
+
+  function restoreCurrentLessonStepHints() {
+    if (state.tab !== 'coach') return;
+    if (isRepertoirePanelVisible()) {
+      if (!state.pieceActive) setHints([], []);
+      return;
+    }
+    const lesson = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    const step = lesson.steps[state.lessonStepIdx] || lesson.steps[0];
+    const prevStep = state.lessonStepIdx > 0 ? lesson.steps[state.lessonStepIdx - 1] : null;
+    const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
+    const common = step.suggestedNotes.filter(n => prevSet.has(n));
+    const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
+    setHints(common, moved);
+    applyCueFadingVisuals();
+  }
+
+  function playCoachDemoAndRestoreHints(seq, stepMs = 780) {
+    if (!Array.isArray(seq) || !seq.length) return;
+    clearLessonDemoTimer(false);
+    const leadIn = Math.max(0, sound.sequenceLeadInMs || 0);
+    sound.playSequence(seq, stepMs, (notes) => setHints([], notes));
+    state.lessonDemoTimer = setTimeout(() => {
+      state.lessonDemoTimer = null;
+      restoreCurrentLessonStepHints();
+    }, leadIn + seq.length * stepMs + 180);
+  }
+
+  function jumpToCourseUnit(dayNum, stepIdx = 0) {
+    clearLessonDemoTimer(true);
+    stopPiecePlayback(true);
+    state.repImportedPiece = null;
+    state.repShowPrepSteps = false;
+    state.repSectionIdx = -1;
+    state.repLiveStatus = '';
+    state.repError = '';
+    state.activeSessionBlockId = null;
+    const clampedDay = Math.max(1, Math.min(COURSE_UNITS.length, dayNum));
+    const targetUnit = COURSE_UNITS[clampedDay - 1] || COURSE_UNITS[0];
+    state.currentDay = clampedDay;
+    state.lessonStepIdx = Math.max(0, Math.min((targetUnit.steps?.length || 1) - 1, stepIdx));
+    resetLessonStepTiming();
+    state.lessonBanner = '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    const roadmapWrap = $('roadmapGridsWrap');
+    const roadmapBtn = $('toggleRoadmapBtn');
+    if (roadmapWrap) roadmapWrap.classList.add('hidden');
+    if (roadmapBtn) roadmapBtn.textContent = 'All 4 Levels ▾';
+    persist();
+    renderCoachTab();
+    updatePianoVisuals();
+  }
+
   function renderCoachTab() {
     const totalUnits = COURSE_UNITS.length;
     const profile = getActiveSkillProfile(state.activeProfile);
@@ -1439,6 +1509,23 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     const doneCount = doneDays.size;
     $('coachProgressText').textContent = `${doneCount} / ${totalUnits}`;
     $('coachProgressBar').style.width = `${Math.round((doneCount / totalUnits) * 100)}%`;
+
+    // Sync top-bar and footer course navigation buttons
+    const isAtBeginning = state.currentDay <= 1 && state.lessonStepIdx <= 0;
+    const isFirstUnit = state.currentDay <= 1;
+    const isLastUnit = state.currentDay >= totalUnits;
+    const syncNavBtn = (id, disabled) => {
+      const el = $(id);
+      if (!el) return;
+      el.disabled = disabled;
+      el.classList.toggle('opacity-40', disabled);
+      el.classList.toggle('cursor-not-allowed', disabled);
+      el.classList.toggle('cursor-pointer', !disabled);
+    };
+    syncNavBtn('courseFirstUnitBtn', isAtBeginning);
+    syncNavBtn('coursePrevUnitBtn', isFirstUnit);
+    syncNavBtn('courseNextUnitBtn', isLastUnit);
+    syncNavBtn('lessonPrevStepBtn', isAtBeginning);
 
     // Render 4-Level / 24-Unit Roadmap Grids
     COURSE_LEVELS.forEach((lvlObj) => {
@@ -1475,25 +1562,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
           </div>
           <div class="text-xs font-semibold mt-0.5">${kindBadge}${lesson.title}</div>
         `;
-        btn.addEventListener('click', () => {
-          stopPiecePlayback(true);
-          state.repImportedPiece = null;
-          state.repShowPrepSteps = false;
-          state.repSectionIdx = -1;
-          state.repLiveStatus = '';
-          state.repError = '';
-          state.currentDay = lesson.day;
-          state.lessonStepIdx = 0;
-          resetLessonStepTiming();
-          state.lessonBanner = '';
-          state.activeNotes.clear();
-          state.activeVelocities.clear();
-          $('roadmapGridsWrap').classList.add('hidden');
-          $('toggleRoadmapBtn').textContent = 'All 4 Levels ▾';
-          persist();
-          renderCoachTab();
-          updatePianoVisuals();
-        });
+        btn.addEventListener('click', () => jumpToCourseUnit(lesson.day, 0));
         grid.appendChild(btn);
       });
     });
@@ -1570,6 +1639,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       }`;
       pill.textContent = idx < state.lessonStepIdx ? `✓ ${idx + 1}` : `${idx + 1}`;
       pill.addEventListener('click', () => {
+        clearLessonDemoTimer(true);
         state.lessonStepIdx = idx;
         resetLessonStepTiming();
         state.lessonBanner = '';
@@ -4648,13 +4718,21 @@ ${baseChart}`,
   });
 
   // Coach Buttons
+  $('courseFirstUnitBtn').addEventListener('click', () => jumpToCourseUnit(1, 0));
+  $('roadmapStartOverBtn').addEventListener('click', () => jumpToCourseUnit(1, 0));
+  $('coursePrevUnitBtn').addEventListener('click', () => {
+    if (state.currentDay > 1) jumpToCourseUnit(state.currentDay - 1, 0);
+  });
+  $('courseNextUnitBtn').addEventListener('click', () => {
+    if (state.currentDay < COURSE_UNITS.length) jumpToCourseUnit(state.currentDay + 1, 0);
+  });
   $('compareBtnA').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
-    if (l?.compare) sound.playSequence(l.compare.seqA, 780, (notes) => setHints([], notes));
+    if (l?.compare) playCoachDemoAndRestoreHints(l.compare.seqA, 780);
   });
   $('compareBtnB').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
-    if (l?.compare) sound.playSequence(l.compare.seqB, 780, (notes) => setHints([], notes));
+    if (l?.compare) playCoachDemoAndRestoreHints(l.compare.seqB, 780);
   });
   $('lessonAudiateBtn').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
@@ -4665,15 +4743,35 @@ ${baseChart}`,
     state.audiatedUnits.add(l.id);
     state.lessonBanner = `🎧 Audiating ${l.id}: listen to the phrase shape and resonance first!`;
     renderCoachTab();
-    sound.playSequence(seq, 820, (notes) => setHints([], notes));
+    playCoachDemoAndRestoreHints(seq, 820);
   });
   $('lessonHearStepBtn').addEventListener('click', () => {
     const step = COURSE_UNITS[state.currentDay - 1]?.steps[state.lessonStepIdx];
-    if (step) sound.playChord(step.suggestedNotes);
+    if (step) {
+      clearLessonDemoTimer(true);
+      restoreCurrentLessonStepHints();
+      sound.playChord(step.suggestedNotes);
+    }
+  });
+  $('lessonPrevStepBtn').addEventListener('click', () => {
+    if (state.lessonStepIdx > 0) {
+      clearLessonDemoTimer(true);
+      state.lessonStepIdx--;
+      resetLessonStepTiming();
+      state.lessonBanner = '';
+      state.activeNotes.clear();
+      state.activeVelocities.clear();
+      renderCoachTab();
+    } else if (state.currentDay > 1) {
+      const prevUnit = COURSE_UNITS[state.currentDay - 2];
+      const lastIdx = prevUnit?.steps?.length ? prevUnit.steps.length - 1 : 0;
+      jumpToCourseUnit(state.currentDay - 1, lastIdx);
+    }
   });
   $('lessonNextStepBtn').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
     if (!l) return;
+    clearLessonDemoTimer(true);
     if (state.lessonStepIdx < l.steps.length - 1) {
       state.lessonStepIdx++;
       resetLessonStepTiming();
@@ -4694,6 +4792,7 @@ ${baseChart}`,
       };
       state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
       state.lessonStepIdx = 0;
+      state.activeSessionBlockId = null;
       state.repShowPrepSteps = false;
       state.repImportedPiece = null;
       state.repSectionIdx = -1;

@@ -482,8 +482,11 @@
       <!-- Compact Top Course Strip + Collapsible Roadmap / Skill Profile / Placement -->
       <div class="p-2.5 sm:px-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <button id="courseFirstUnitBtn" type="button" title="Jump to beginning (Level 1 · Unit 1)" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] text-xs font-semibold cursor-pointer shrink-0">⏮ Unit 1</button>
+            <button id="coursePrevUnitBtn" type="button" title="Previous Unit" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer shrink-0">←</button>
             <span id="lessonDayBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--primary)] shrink-0">Level 1 · Unit 1</span>
+            <button id="courseNextUnitBtn" type="button" title="Next Unit" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer shrink-0">→</button>
             <h3 id="lessonTitle" class="text-sm sm:text-base font-bold tracking-tight text-[var(--foreground)] truncate"></h3>
             <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 24</span>
           </div>
@@ -500,6 +503,10 @@
 
         <!-- 4-Level / 24-Unit Collapsible Roadmap Drawer -->
         <div id="roadmapGridsWrap" class="hidden space-y-2 pt-1.5 border-t border-[var(--card-border)]">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)]">Tap any unit to jump directly:</span>
+            <button id="roadmapStartOverBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">⏮ Jump to Beginning (Level 1 · Unit 1)</button>
+          </div>
           <div id="level1Header" class="text-xs font-semibold text-[var(--muted-foreground)]">Level 1 — Foundations &amp; Smooth Chords</div>
           <div id="level1Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
           <div id="level2Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 2 — Groove, Bass &amp; Independence</div>
@@ -561,10 +568,10 @@
           <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
             <button id="aiSessionPlanBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">✨ AI Plan</button>
             <button id="aiCustomDrillBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">🎹 4-Bar Drill</button>
-            <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Hide ▴</button>
+            <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Show ▾</button>
           </div>
         </div>
-        <div id="todaySessionBody" class="space-y-2">
+        <div id="todaySessionBody" class="hidden space-y-2">
           <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
           <div id="aiSessionPlanBox" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--primary)] space-y-1.5 min-w-0 max-w-full">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -573,10 +580,10 @@
             </div>
             <div id="aiSessionPlanText" class="text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line break-words min-w-0 max-w-full"></div>
           </div>
-          <div id="savedDrillsRow" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1">
-            <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">Saved 4-Bar AI Drills:</div>
-            <div id="savedDrillsChips" class="flex flex-wrap items-center gap-1.5"></div>
-          </div>
+        </div>
+        <div id="savedDrillsRow" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1">
+          <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">Saved 4-Bar AI Drills:</div>
+          <div id="savedDrillsChips" class="flex flex-wrap items-center gap-1.5"></div>
         </div>
       </div>
 
@@ -680,7 +687,10 @@
             <button id="lessonAudiateBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer">🎧 Audiate First</button>
             <button id="lessonHearStepBtn" type="button" class="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer">▶ Hear Target</button>
           </div>
-          <button id="lessonNextStepBtn" type="button" class="px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">Next Step →</button>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="lessonPrevStepBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">← Prev Step</button>
+            <button id="lessonNextStepBtn" type="button" class="px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">Next Step →</button>
+          </div>
         </div>
       </div>
     </section>
@@ -10730,7 +10740,9 @@ function initApp() {
     placementTimer: null,
     placementStartMs: 0,
     placementResult: null,
-    sessionCardOpen: true,
+    sessionCardOpen: false,
+    activeSessionBlockId: null,
+    lessonDemoTimer: null,
     aiSessionPlanByProfile: { adult: '', kid: '' },
     aiSessionPlanOpen: false,
     aiSessionLoading: false,
@@ -11585,20 +11597,27 @@ function initApp() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.sessionBlock = block.id;
-      const accentCls = block.id === 'retrieval'
-        ? 'border-[var(--warning)]'
-        : (block.id === 'core' ? 'border-[var(--primary)]' : 'border-[var(--card-border)]');
-      btn.className = `text-left p-2.5 rounded-lg border ${accentCls} bg-[var(--background)] space-y-1 cursor-pointer`;
+      const isActive = state.activeSessionBlockId === block.id;
+      btn.dataset.active = isActive ? 'true' : 'false';
+      const borderCls = isActive
+        ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]'
+        : 'border-[var(--card-border)]';
+      btn.className = `text-left p-2.5 rounded-lg border ${borderCls} bg-[var(--background)] space-y-1 cursor-pointer`;
+      const metaRight = isActive
+        ? '<span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] font-bold">● Active</span>'
+        : `<span>${block.reps > 1 ? `${block.reps} reps` : block.cueMode}</span>`;
       btn.innerHTML = `
         <div class="flex items-center justify-between gap-1 font-mono text-[11px] text-[var(--muted-foreground)]">
-          <span class="font-bold text-[var(--primary)]">${block.stepNum}. ${block.id === 'retrieval' ? 'Memory Check' : block.duration}</span>
-          <span>${block.reps > 1 ? `${block.reps} reps` : block.cueMode}</span>
+          <span class="font-bold ${isActive ? 'text-[var(--primary)]' : 'text-[var(--foreground)]'}">${block.stepNum}. ${block.id === 'retrieval' ? 'Memory Check' : block.duration}</span>
+          ${metaRight}
         </div>
         <div class="font-bold text-[var(--foreground)] leading-snug">${block.title}</div>
         <div class="text-[var(--muted-foreground)] leading-snug">${block.detail}</div>
       `;
       btn.addEventListener('click', () => {
+        clearLessonDemoTimer(true);
         stopPiecePlayback(true);
+        state.activeSessionBlockId = block.id;
         state.repImportedPiece = null;
         state.repShowPrepSteps = false;
         state.repSectionIdx = -1;
@@ -11624,7 +11643,7 @@ function initApp() {
         renderCoachTab();
         const activeU = COURSE_UNITS[state.currentDay - 1];
         if (block.id === 'warmup' && activeU?.audiateSeq?.length) {
-          sound.playSequence(activeU.audiateSeq.slice(0, 3), 780, (notes) => setHints([], notes));
+          playCoachDemoAndRestoreHints(activeU.audiateSeq.slice(0, 3), 780);
         }
       });
       grid.appendChild(btn);
@@ -11988,6 +12007,67 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     renderPlacementPanel();
   }
 
+  function clearLessonDemoTimer(cancelAudio = false) {
+    if (state.lessonDemoTimer) {
+      clearTimeout(state.lessonDemoTimer);
+      state.lessonDemoTimer = null;
+    }
+    if (cancelAudio) sound.cancelSequences();
+  }
+
+  function restoreCurrentLessonStepHints() {
+    if (state.tab !== 'coach') return;
+    if (isRepertoirePanelVisible()) {
+      if (!state.pieceActive) setHints([], []);
+      return;
+    }
+    const lesson = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    const step = lesson.steps[state.lessonStepIdx] || lesson.steps[0];
+    const prevStep = state.lessonStepIdx > 0 ? lesson.steps[state.lessonStepIdx - 1] : null;
+    const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
+    const common = step.suggestedNotes.filter(n => prevSet.has(n));
+    const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
+    setHints(common, moved);
+    applyCueFadingVisuals();
+  }
+
+  function playCoachDemoAndRestoreHints(seq, stepMs = 780) {
+    if (!Array.isArray(seq) || !seq.length) return;
+    clearLessonDemoTimer(false);
+    const leadIn = Math.max(0, sound.sequenceLeadInMs || 0);
+    sound.playSequence(seq, stepMs, (notes) => setHints([], notes));
+    state.lessonDemoTimer = setTimeout(() => {
+      state.lessonDemoTimer = null;
+      restoreCurrentLessonStepHints();
+    }, leadIn + seq.length * stepMs + 180);
+  }
+
+  function jumpToCourseUnit(dayNum, stepIdx = 0) {
+    clearLessonDemoTimer(true);
+    stopPiecePlayback(true);
+    state.repImportedPiece = null;
+    state.repShowPrepSteps = false;
+    state.repSectionIdx = -1;
+    state.repLiveStatus = '';
+    state.repError = '';
+    state.activeSessionBlockId = null;
+    const clampedDay = Math.max(1, Math.min(COURSE_UNITS.length, dayNum));
+    const targetUnit = COURSE_UNITS[clampedDay - 1] || COURSE_UNITS[0];
+    state.currentDay = clampedDay;
+    state.lessonStepIdx = Math.max(0, Math.min((targetUnit.steps?.length || 1) - 1, stepIdx));
+    resetLessonStepTiming();
+    state.lessonBanner = '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    const roadmapWrap = $('roadmapGridsWrap');
+    const roadmapBtn = $('toggleRoadmapBtn');
+    if (roadmapWrap) roadmapWrap.classList.add('hidden');
+    if (roadmapBtn) roadmapBtn.textContent = 'All 4 Levels ▾';
+    persist();
+    renderCoachTab();
+    updatePianoVisuals();
+  }
+
   function renderCoachTab() {
     const totalUnits = COURSE_UNITS.length;
     const profile = getActiveSkillProfile(state.activeProfile);
@@ -11995,6 +12075,23 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     const doneCount = doneDays.size;
     $('coachProgressText').textContent = `${doneCount} / ${totalUnits}`;
     $('coachProgressBar').style.width = `${Math.round((doneCount / totalUnits) * 100)}%`;
+
+    // Sync top-bar and footer course navigation buttons
+    const isAtBeginning = state.currentDay <= 1 && state.lessonStepIdx <= 0;
+    const isFirstUnit = state.currentDay <= 1;
+    const isLastUnit = state.currentDay >= totalUnits;
+    const syncNavBtn = (id, disabled) => {
+      const el = $(id);
+      if (!el) return;
+      el.disabled = disabled;
+      el.classList.toggle('opacity-40', disabled);
+      el.classList.toggle('cursor-not-allowed', disabled);
+      el.classList.toggle('cursor-pointer', !disabled);
+    };
+    syncNavBtn('courseFirstUnitBtn', isAtBeginning);
+    syncNavBtn('coursePrevUnitBtn', isFirstUnit);
+    syncNavBtn('courseNextUnitBtn', isLastUnit);
+    syncNavBtn('lessonPrevStepBtn', isAtBeginning);
 
     // Render 4-Level / 24-Unit Roadmap Grids
     COURSE_LEVELS.forEach((lvlObj) => {
@@ -12031,25 +12128,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
           </div>
           <div class="text-xs font-semibold mt-0.5">${kindBadge}${lesson.title}</div>
         `;
-        btn.addEventListener('click', () => {
-          stopPiecePlayback(true);
-          state.repImportedPiece = null;
-          state.repShowPrepSteps = false;
-          state.repSectionIdx = -1;
-          state.repLiveStatus = '';
-          state.repError = '';
-          state.currentDay = lesson.day;
-          state.lessonStepIdx = 0;
-          resetLessonStepTiming();
-          state.lessonBanner = '';
-          state.activeNotes.clear();
-          state.activeVelocities.clear();
-          $('roadmapGridsWrap').classList.add('hidden');
-          $('toggleRoadmapBtn').textContent = 'All 4 Levels ▾';
-          persist();
-          renderCoachTab();
-          updatePianoVisuals();
-        });
+        btn.addEventListener('click', () => jumpToCourseUnit(lesson.day, 0));
         grid.appendChild(btn);
       });
     });
@@ -12126,6 +12205,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       }`;
       pill.textContent = idx < state.lessonStepIdx ? `✓ ${idx + 1}` : `${idx + 1}`;
       pill.addEventListener('click', () => {
+        clearLessonDemoTimer(true);
         state.lessonStepIdx = idx;
         resetLessonStepTiming();
         state.lessonBanner = '';
@@ -15204,13 +15284,21 @@ ${baseChart}`,
   });
 
   // Coach Buttons
+  $('courseFirstUnitBtn').addEventListener('click', () => jumpToCourseUnit(1, 0));
+  $('roadmapStartOverBtn').addEventListener('click', () => jumpToCourseUnit(1, 0));
+  $('coursePrevUnitBtn').addEventListener('click', () => {
+    if (state.currentDay > 1) jumpToCourseUnit(state.currentDay - 1, 0);
+  });
+  $('courseNextUnitBtn').addEventListener('click', () => {
+    if (state.currentDay < COURSE_UNITS.length) jumpToCourseUnit(state.currentDay + 1, 0);
+  });
   $('compareBtnA').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
-    if (l?.compare) sound.playSequence(l.compare.seqA, 780, (notes) => setHints([], notes));
+    if (l?.compare) playCoachDemoAndRestoreHints(l.compare.seqA, 780);
   });
   $('compareBtnB').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
-    if (l?.compare) sound.playSequence(l.compare.seqB, 780, (notes) => setHints([], notes));
+    if (l?.compare) playCoachDemoAndRestoreHints(l.compare.seqB, 780);
   });
   $('lessonAudiateBtn').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
@@ -15221,15 +15309,35 @@ ${baseChart}`,
     state.audiatedUnits.add(l.id);
     state.lessonBanner = `🎧 Audiating ${l.id}: listen to the phrase shape and resonance first!`;
     renderCoachTab();
-    sound.playSequence(seq, 820, (notes) => setHints([], notes));
+    playCoachDemoAndRestoreHints(seq, 820);
   });
   $('lessonHearStepBtn').addEventListener('click', () => {
     const step = COURSE_UNITS[state.currentDay - 1]?.steps[state.lessonStepIdx];
-    if (step) sound.playChord(step.suggestedNotes);
+    if (step) {
+      clearLessonDemoTimer(true);
+      restoreCurrentLessonStepHints();
+      sound.playChord(step.suggestedNotes);
+    }
+  });
+  $('lessonPrevStepBtn').addEventListener('click', () => {
+    if (state.lessonStepIdx > 0) {
+      clearLessonDemoTimer(true);
+      state.lessonStepIdx--;
+      resetLessonStepTiming();
+      state.lessonBanner = '';
+      state.activeNotes.clear();
+      state.activeVelocities.clear();
+      renderCoachTab();
+    } else if (state.currentDay > 1) {
+      const prevUnit = COURSE_UNITS[state.currentDay - 2];
+      const lastIdx = prevUnit?.steps?.length ? prevUnit.steps.length - 1 : 0;
+      jumpToCourseUnit(state.currentDay - 1, lastIdx);
+    }
   });
   $('lessonNextStepBtn').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
     if (!l) return;
+    clearLessonDemoTimer(true);
     if (state.lessonStepIdx < l.steps.length - 1) {
       state.lessonStepIdx++;
       resetLessonStepTiming();
@@ -15250,6 +15358,7 @@ ${baseChart}`,
       };
       state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
       state.lessonStepIdx = 0;
+      state.activeSessionBlockId = null;
       state.repShowPrepSteps = false;
       state.repImportedPiece = null;
       state.repSectionIdx = -1;

@@ -224,8 +224,12 @@ def run_tests():
         page.locator("#toggleToolsBarBtn").click()
         page.locator("#toggleSkillProfileBtn").click()
 
-        # 1f. Today's Interleaved Session Runner + Audiate First + Adaptive Cue Fading
+        # 1f. Today's Interleaved Session Runner + Audiate First + Adaptive Cue Fading + Course Navigation
+        assert not page.locator("#todaySessionBody").is_visible(), "Today's Session should start collapsed so the active lesson fits on tablets"
+        page.locator("#toggleSessionCardBtn").click()
+        assert page.locator("#todaySessionBody").is_visible(), "Clicking Show should expand Today's Session"
         assert page.locator("#sessionBlocksGrid button").count() == 4, "Interleaved session should show 4 blocks"
+        assert page.locator('#sessionBlocksGrid button[data-active="true"]').count() == 0, "No session block should be highlighted before user clicks one"
         page.locator("#lessonAudiateBtn").click()
         assert "Audiate Again" in page.locator("#lessonAudiateBtn").inner_text()
         page.locator("#cueFadeBadge").click()
@@ -237,9 +241,31 @@ def run_tests():
         page.locator("#cueFadeBadge").click()
         assert "Full" in page.locator("#cueFadeBadge").inner_text()
         page.locator('#sessionBlocksGrid button[data-session-block="retrieval"]').click()
+        assert page.locator('#sessionBlocksGrid button[data-active="true"]').count() == 1, "Only the clicked session block should be highlighted"
+        assert page.locator('#sessionBlocksGrid button[data-session-block="retrieval"]').get_attribute("data-active") == "true"
         assert "Memory" in page.locator("#cueFadeBadge").inner_text(), "Cold Retrieval block should engage Memory cues"
         page.locator("#cueFadeBadge").click()  # restore Full
-        print("  PASS  Skill Profile, Handel/#librarySelect isolation, 60s Placement, Interleaved Session, Audiate, Cue Fade & Gut-Check dedupe")
+        page.locator("#toggleSessionCardBtn").click()  # collapse again
+
+        # Verify 1-tap Course navigation: Next Unit, Prev Step across unit boundary, Prev Unit, and Jump to Unit 1
+        if not page.locator("#courseFirstUnitBtn").is_disabled():
+            page.locator("#courseFirstUnitBtn").click()
+        assert "Level 1 · Unit 1" in page.locator("#lessonDayBadge").inner_text()
+        assert page.locator("#courseFirstUnitBtn").is_disabled(), "⏮ Unit 1 should be disabled when already on Level 1 · Unit 1 Step 1"
+        assert page.locator("#coursePrevUnitBtn").is_disabled(), "← Prev Unit should be disabled on Unit 1"
+        page.locator("#courseNextUnitBtn").click()
+        assert "Level 1 · Unit 2" in page.locator("#lessonDayBadge").inner_text()
+        page.locator("#lessonPrevStepBtn").click()
+        assert "Level 1 · Unit 1" in page.locator("#lessonDayBadge").inner_text(), "Prev Step from Step 1 of Unit 2 should step back into Unit 1"
+        page.locator("#courseNextUnitBtn").click()
+        page.locator("#courseNextUnitBtn").click()
+        assert "Level 1 · Unit 3" in page.locator("#lessonDayBadge").inner_text()
+        page.locator("#coursePrevUnitBtn").click()
+        assert "Level 1 · Unit 2" in page.locator("#lessonDayBadge").inner_text()
+        page.locator("#courseFirstUnitBtn").click()
+        assert "Level 1 · Unit 1" in page.locator("#lessonDayBadge").inner_text()
+        assert page.locator("#courseFirstUnitBtn").is_disabled(), "⏮ Unit 1 should be disabled again at Level 1 · Unit 1 Step 1"
+        print("  PASS  Skill Profile, Handel/#librarySelect isolation, 60s Placement, Interleaved Session, Active-only highlight, Course Nav & Cue Fade")
 
         # 1g. Phase 2: Repertoire Piece Player (Bach Minuet in G, Wait-Mode, Cue Fading, .mid Upload)
         page.locator("#toggleRoadmapBtn").click()
