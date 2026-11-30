@@ -4,8 +4,8 @@ import socketserver
 import threading
 from playwright.sync_api import sync_playwright
 
-ROOT_DIR = "/home/antigravity/piano-coach"
-SCREENSHOT_DIR = "/home/antigravity/piano-coach/dist/screenshots"
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCREENSHOT_DIR = os.path.join(ROOT_DIR, "dist", "screenshots")
 os.makedirs(SCREENSHOT_DIR, exist_ok=True)
 
 
