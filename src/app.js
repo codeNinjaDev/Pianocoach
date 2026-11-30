@@ -209,6 +209,21 @@ export function initApp() {
     window.addEventListener(evt, () => sound.unlockFromGesture(), { passive: true });
   });
 
+  function updateMidiOutUI() {
+    const outBtn = $('midiOutBtn');
+    if (!outBtn) return;
+    if (!sound.midiOut) {
+      outBtn.classList.add('hidden');
+      return;
+    }
+    outBtn.classList.remove('hidden');
+    outBtn.textContent = sound.useMidiOut ? 'Out: Piano' : 'Out: Tablet';
+    outBtn.classList.toggle('border-[var(--primary)]', sound.useMidiOut);
+    outBtn.classList.toggle('text-[var(--primary)]', sound.useMidiOut);
+    outBtn.classList.toggle('border-[var(--card-border)]', !sound.useMidiOut);
+    outBtn.classList.toggle('text-[var(--muted-foreground)]', !sound.useMidiOut);
+  }
+
   async function connectMIDI(silent = false) {
     const btn = $('midiBtn');
     const status = $('pianoStatus');
@@ -231,6 +246,23 @@ export function initApp() {
           if (!firstName && input.name) firstName = input.name.trim();
           input.onmidimessage = handleMIDI;
         }
+        let firstOut = null;
+        let matchedOut = null;
+        const firstLower = firstName.toLowerCase();
+        for (const output of access.outputs.values()) {
+          if (!firstOut) firstOut = output;
+          const outName = (output.name || '').trim().toLowerCase();
+          if (!matchedOut && firstLower && outName && (outName === firstLower || outName.includes(firstLower) || firstLower.includes(outName))) {
+            matchedOut = output;
+          } else if (!matchedOut && outName && !outName.includes('through')) {
+            matchedOut = output;
+          }
+        }
+        const chosenOut = matchedOut || firstOut;
+        const hadOut = !!sound.midiOut;
+        sound.setMidiOutput(chosenOut, chosenOut ? (hadOut ? sound.useMidiOut : true) : false);
+        updateMidiOutUI();
+
         state.midiCount = count;
         if (count > 0) {
           const shortName = firstName ? firstName.split(/\s+/)[0].slice(0, 10) : String(count);
@@ -239,7 +271,9 @@ export function initApp() {
           state.latch = false;
           updateLatchUI();
           if (bar) bar.classList.remove('hidden');
-          status.textContent = `Connected: ${firstName || count + ' MIDI device'} (Hold switched off for live keys).`;
+          status.textContent = chosenOut
+            ? `Connected: ${firstName || 'MIDI Piano'} — Playback routed to your piano speakers (tap "Out: Piano" to switch to Tablet).`
+            : `Connected: ${firstName || count + ' MIDI device'} (Hold switched off for live keys).`;
         } else if (!silent) {
           btn.textContent = 'MIDI: 0';
           btn.classList.remove('text-[var(--success)]', 'border-[var(--success)]');
@@ -298,6 +332,8 @@ export function initApp() {
   function handleMIDI(ev) {
     const [statusByte, d1, d2] = ev.data;
     const cmd = statusByte & 0xf0;
+    const pianoHandlesLocalSound = !!(sound.midiOut && sound.useMidiOut);
+
     if (cmd === 0x90 && d2 > 0) {
       if ($('handsFreeChk')?.checked && d1 < 48) {
         replayCurrentTargetHandsFree();
@@ -308,11 +344,11 @@ export function initApp() {
       recorder.recordNoteOn(d1, d2);
       state.sustainedNotes.delete(d1);
       state.activeNotes.add(d1);
-      sound.noteOn(d1, vel);
+      if (!pianoHandlesLocalSound) sound.noteOn(d1, vel);
       scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
       recorder.recordNoteOff(d1);
-      sound.noteOff(d1);
+      if (!pianoHandlesLocalSound) sound.noteOff(d1);
       if (state.sustainPedal) {
         state.sustainedNotes.add(d1);
       } else {
@@ -321,7 +357,9 @@ export function initApp() {
       }
     } else if (cmd === 0xb0 && d1 === 64) {
       const prevDown = state.sustainPedal;
-      const isDown = sound.setSustainCC(d2);
+      const isDown = pianoHandlesLocalSound
+        ? (prevDown ? d2 >= 26 : d2 >= 38)
+        : sound.setSustainCC(d2);
       state.sustainPedal = isDown;
       recorder.recordSustain(d2);
       updatePedalBadge(d2, isDown);
@@ -403,13 +441,15 @@ export function initApp() {
       if (state.latch) return;
       state.activeNotes.add(midi);
       recorder.recordNoteOn(midi, 0.86);
-      sound.noteOn(midi, 0.86);
+      if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOn(midi, 0.86);
+      else sound.noteOn(midi, 0.86);
       onNotesChanged(true);
     });
     const releaseKey = () => {
       if (!state.latch && state.activeNotes.has(midi)) {
         recorder.recordNoteOff(midi);
-        sound.noteOff(midi);
+        if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOff(midi);
+        else sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);
           onNotesChanged(false);
@@ -1878,16 +1918,22 @@ export function initApp() {
     sound.allNotesOff();
     updateRecUI();
 
+    const toYamaha = !!(sound.midiOut && sound.useMidiOut);
     take.events.forEach(ev => {
       const tid = setTimeout(() => {
         if (!state.recPlaying) return;
         if (ev.type === 'noteOn') {
           state.sustainedNotes.delete(ev.midi);
           state.activeNotes.add(ev.midi);
-          sound.noteOn(ev.midi, Math.max(0.25, (ev.vel || 96) / 127));
+          if (toYamaha) {
+            sound.sendMidiNoteOn(ev.midi, ev.vel || 96);
+          } else {
+            sound.noteOn(ev.midi, Math.max(0.25, (ev.vel || 96) / 127));
+          }
           onNotesChanged(false);
         } else if (ev.type === 'noteOff') {
-          sound.noteOff(ev.midi);
+          if (toYamaha) sound.sendMidiNoteOff(ev.midi);
+          else sound.noteOff(ev.midi);
           if (state.sustainPedal) {
             state.sustainedNotes.add(ev.midi);
           } else {
@@ -1896,7 +1942,12 @@ export function initApp() {
           }
         } else if (ev.type === 'cc' && ev.controller === 64) {
           const prevDown = state.sustainPedal;
-          state.sustainPedal = sound.setSustainCC(ev.value);
+          if (toYamaha) {
+            sound.sendMidiSustainCC(ev.value);
+            state.sustainPedal = prevDown ? ev.value >= 26 : ev.value >= 38;
+          } else {
+            state.sustainPedal = sound.setSustainCC(ev.value);
+          }
           updatePedalBadge(ev.value, state.sustainPedal);
           if (prevDown && !state.sustainPedal && state.sustainedNotes.size) {
             state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
@@ -2350,6 +2401,13 @@ export function initApp() {
     sound.playChord([60, 64, 67], 0.03, 1.0);
   });
   $('midiBtn').addEventListener('click', () => connectMIDI(false));
+  $('midiOutBtn').addEventListener('click', () => {
+    if (!sound.midiOut) return;
+    if (sound.useMidiOut) sound.panicMidiOut();
+    sound.useMidiOut = !sound.useMidiOut;
+    updateMidiOutUI();
+    sound.playChord([60, 64, 67], 0.03, 0.9);
+  });
 
   $('latchBtn').addEventListener('click', () => {
     state.latch = !state.latch;

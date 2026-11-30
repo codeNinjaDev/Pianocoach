@@ -35,6 +35,11 @@ export class SoundEngine {
     this.grandSamples = new Map(); // midi -> AudioBuffer (real Yamaha C5 recordings)
     this.grandStatus = 'idle';     // 'idle' | 'loading' | 'ready' | 'fallback'
     this._grandLoadStarted = false;
+    this.midiOut = null;           // Web MIDI MIDIOutput port (plays back through user's Yamaha!)
+    this.useMidiOut = false;
+    this.midiOutActiveNotes = new Set();
+    this._midiOutNoteGen = new Map();
+    this._midiOutTimers = [];
   }
 
   configureAudioSession() {
@@ -497,8 +502,95 @@ export class SoundEngine {
     osc2.stop(stopAt);
   }
 
+  setMidiOutput(port, enabled = null) {
+    if (this.midiOut && this.midiOut !== port) {
+      this.panicMidiOut();
+    }
+    this.midiOut = port || null;
+    if (!this.midiOut) {
+      this.useMidiOut = false;
+    } else if (typeof enabled === 'boolean') {
+      this.useMidiOut = enabled;
+    }
+  }
+
+  sendMidiNoteOn(midi, velocity = 0.82) {
+    if (!this.midiOut || !this.useMidiOut) return false;
+    const note = midi & 0x7f;
+    const vel7 = Math.max(1, Math.min(127, Math.round(velocity <= 1 ? velocity * 127 : velocity)));
+    const nextGen = (this._midiOutNoteGen.get(note) || 0) + 1;
+    this._midiOutNoteGen.set(note, nextGen);
+    try {
+      if (this.midiOutActiveNotes.has(note)) {
+        this.midiOut.send([0x80, note, 0]);
+      }
+      this.midiOut.send([0x90, note, vel7]);
+      this.midiOutActiveNotes.add(note);
+      return nextGen;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  sendMidiNoteOff(midi, expectedGen = null) {
+    if (!this.midiOut) return false;
+    const note = midi & 0x7f;
+    if (expectedGen !== null && this._midiOutNoteGen.get(note) !== expectedGen) {
+      return false;
+    }
+    this.midiOutActiveNotes.delete(note);
+    try {
+      this.midiOut.send([0x80, note, 0]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  sendMidiSustainCC(ccValue) {
+    if (!this.midiOut || !this.useMidiOut) return false;
+    try {
+      this.midiOut.send([0xb0, 64, Math.max(0, Math.min(127, Math.round(ccValue)))]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  panicMidiOut() {
+    this._midiOutTimers.forEach(t => clearTimeout(t));
+    this._midiOutTimers = [];
+    this._midiOutNoteGen.clear();
+    if (!this.midiOut) {
+      this.midiOutActiveNotes.clear();
+      return;
+    }
+    try {
+      for (const note of this.midiOutActiveNotes) {
+        this.midiOut.send([0x80, note & 0x7f, 0]);
+      }
+      this.midiOutActiveNotes.clear();
+      // Sustain pedal off (CC 64 = 0) + All Notes Off (CC 123 = 0)
+      this.midiOut.send([0xb0, 64, 0]);
+      this.midiOut.send([0xb0, 123, 0]);
+    } catch (_) {}
+  }
+
   playNote(midi, velocity = 0.82, delay = 0, dur = 1.2) {
     if (!this.enabled) return;
+    if (this.midiOut && this.useMidiOut) {
+      const startMs = Math.max(0, Math.round(delay * 1000));
+      const holdMs = Math.max(120, Math.round(dur * 1000));
+      const trigger = () => {
+        const gen = this.sendMidiNoteOn(midi, velocity);
+        if (gen) {
+          this._midiOutTimers.push(setTimeout(() => this.sendMidiNoteOff(midi, gen), holdMs));
+        }
+      };
+      if (startMs === 0) trigger();
+      else this._midiOutTimers.push(setTimeout(trigger, startMs));
+      return;
+    }
     const ctx = this.ensureContext();
     if (!ctx) {
       this.playWavFallback(midi, delay);
@@ -751,6 +843,7 @@ export class SoundEngine {
     for (const midi of [...this.voices.keys()]) {
       this.dampVoice(midi, 0.06);
     }
+    this.panicMidiOut();
   }
 
   playChord(notes, strum = 0.028, dur = 1.35, velocity = 0.82) {
@@ -763,6 +856,7 @@ export class SoundEngine {
       this._seqTimers.forEach(t => clearTimeout(t));
     }
     this._seqTimers = [];
+    this.panicMidiOut();
   }
 
   playSequence(chordArrays, stepMs = 850, onStep = null) {

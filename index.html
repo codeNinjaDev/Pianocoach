@@ -137,6 +137,7 @@
 
         <div class="flex items-center gap-1.5 text-xs">
           <button id="midiBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer font-medium">MIDI</button>
+          <button id="midiOutBtn" type="button" class="hidden px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] cursor-pointer font-medium">Out: Piano</button>
           <button id="soundBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Sound: Ready</button>
           <button id="toggleToolsBarBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Tools ▾</button>
         </div>
@@ -3430,6 +3431,11 @@ class SoundEngine {
     this.grandSamples = new Map(); // midi -> AudioBuffer (real Yamaha C5 recordings)
     this.grandStatus = 'idle';     // 'idle' | 'loading' | 'ready' | 'fallback'
     this._grandLoadStarted = false;
+    this.midiOut = null;           // Web MIDI MIDIOutput port (plays back through user's Yamaha!)
+    this.useMidiOut = false;
+    this.midiOutActiveNotes = new Set();
+    this._midiOutNoteGen = new Map();
+    this._midiOutTimers = [];
   }
 
   configureAudioSession() {
@@ -3892,8 +3898,95 @@ class SoundEngine {
     osc2.stop(stopAt);
   }
 
+  setMidiOutput(port, enabled = null) {
+    if (this.midiOut && this.midiOut !== port) {
+      this.panicMidiOut();
+    }
+    this.midiOut = port || null;
+    if (!this.midiOut) {
+      this.useMidiOut = false;
+    } else if (typeof enabled === 'boolean') {
+      this.useMidiOut = enabled;
+    }
+  }
+
+  sendMidiNoteOn(midi, velocity = 0.82) {
+    if (!this.midiOut || !this.useMidiOut) return false;
+    const note = midi & 0x7f;
+    const vel7 = Math.max(1, Math.min(127, Math.round(velocity <= 1 ? velocity * 127 : velocity)));
+    const nextGen = (this._midiOutNoteGen.get(note) || 0) + 1;
+    this._midiOutNoteGen.set(note, nextGen);
+    try {
+      if (this.midiOutActiveNotes.has(note)) {
+        this.midiOut.send([0x80, note, 0]);
+      }
+      this.midiOut.send([0x90, note, vel7]);
+      this.midiOutActiveNotes.add(note);
+      return nextGen;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  sendMidiNoteOff(midi, expectedGen = null) {
+    if (!this.midiOut) return false;
+    const note = midi & 0x7f;
+    if (expectedGen !== null && this._midiOutNoteGen.get(note) !== expectedGen) {
+      return false;
+    }
+    this.midiOutActiveNotes.delete(note);
+    try {
+      this.midiOut.send([0x80, note, 0]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  sendMidiSustainCC(ccValue) {
+    if (!this.midiOut || !this.useMidiOut) return false;
+    try {
+      this.midiOut.send([0xb0, 64, Math.max(0, Math.min(127, Math.round(ccValue)))]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  panicMidiOut() {
+    this._midiOutTimers.forEach(t => clearTimeout(t));
+    this._midiOutTimers = [];
+    this._midiOutNoteGen.clear();
+    if (!this.midiOut) {
+      this.midiOutActiveNotes.clear();
+      return;
+    }
+    try {
+      for (const note of this.midiOutActiveNotes) {
+        this.midiOut.send([0x80, note & 0x7f, 0]);
+      }
+      this.midiOutActiveNotes.clear();
+      // Sustain pedal off (CC 64 = 0) + All Notes Off (CC 123 = 0)
+      this.midiOut.send([0xb0, 64, 0]);
+      this.midiOut.send([0xb0, 123, 0]);
+    } catch (_) {}
+  }
+
   playNote(midi, velocity = 0.82, delay = 0, dur = 1.2) {
     if (!this.enabled) return;
+    if (this.midiOut && this.useMidiOut) {
+      const startMs = Math.max(0, Math.round(delay * 1000));
+      const holdMs = Math.max(120, Math.round(dur * 1000));
+      const trigger = () => {
+        const gen = this.sendMidiNoteOn(midi, velocity);
+        if (gen) {
+          this._midiOutTimers.push(setTimeout(() => this.sendMidiNoteOff(midi, gen), holdMs));
+        }
+      };
+      if (startMs === 0) trigger();
+      else this._midiOutTimers.push(setTimeout(trigger, startMs));
+      return;
+    }
     const ctx = this.ensureContext();
     if (!ctx) {
       this.playWavFallback(midi, delay);
@@ -4146,6 +4239,7 @@ class SoundEngine {
     for (const midi of [...this.voices.keys()]) {
       this.dampVoice(midi, 0.06);
     }
+    this.panicMidiOut();
   }
 
   playChord(notes, strum = 0.028, dur = 1.35, velocity = 0.82) {
@@ -4158,6 +4252,7 @@ class SoundEngine {
       this._seqTimers.forEach(t => clearTimeout(t));
     }
     this._seqTimers = [];
+    this.panicMidiOut();
   }
 
   playSequence(chordArrays, stepMs = 850, onStep = null) {
@@ -4628,6 +4723,21 @@ function initApp() {
     window.addEventListener(evt, () => sound.unlockFromGesture(), { passive: true });
   });
 
+  function updateMidiOutUI() {
+    const outBtn = $('midiOutBtn');
+    if (!outBtn) return;
+    if (!sound.midiOut) {
+      outBtn.classList.add('hidden');
+      return;
+    }
+    outBtn.classList.remove('hidden');
+    outBtn.textContent = sound.useMidiOut ? 'Out: Piano' : 'Out: Tablet';
+    outBtn.classList.toggle('border-[var(--primary)]', sound.useMidiOut);
+    outBtn.classList.toggle('text-[var(--primary)]', sound.useMidiOut);
+    outBtn.classList.toggle('border-[var(--card-border)]', !sound.useMidiOut);
+    outBtn.classList.toggle('text-[var(--muted-foreground)]', !sound.useMidiOut);
+  }
+
   async function connectMIDI(silent = false) {
     const btn = $('midiBtn');
     const status = $('pianoStatus');
@@ -4650,6 +4760,23 @@ function initApp() {
           if (!firstName && input.name) firstName = input.name.trim();
           input.onmidimessage = handleMIDI;
         }
+        let firstOut = null;
+        let matchedOut = null;
+        const firstLower = firstName.toLowerCase();
+        for (const output of access.outputs.values()) {
+          if (!firstOut) firstOut = output;
+          const outName = (output.name || '').trim().toLowerCase();
+          if (!matchedOut && firstLower && outName && (outName === firstLower || outName.includes(firstLower) || firstLower.includes(outName))) {
+            matchedOut = output;
+          } else if (!matchedOut && outName && !outName.includes('through')) {
+            matchedOut = output;
+          }
+        }
+        const chosenOut = matchedOut || firstOut;
+        const hadOut = !!sound.midiOut;
+        sound.setMidiOutput(chosenOut, chosenOut ? (hadOut ? sound.useMidiOut : true) : false);
+        updateMidiOutUI();
+
         state.midiCount = count;
         if (count > 0) {
           const shortName = firstName ? firstName.split(/\s+/)[0].slice(0, 10) : String(count);
@@ -4658,7 +4785,9 @@ function initApp() {
           state.latch = false;
           updateLatchUI();
           if (bar) bar.classList.remove('hidden');
-          status.textContent = `Connected: ${firstName || count + ' MIDI device'} (Hold switched off for live keys).`;
+          status.textContent = chosenOut
+            ? `Connected: ${firstName || 'MIDI Piano'} — Playback routed to your piano speakers (tap "Out: Piano" to switch to Tablet).`
+            : `Connected: ${firstName || count + ' MIDI device'} (Hold switched off for live keys).`;
         } else if (!silent) {
           btn.textContent = 'MIDI: 0';
           btn.classList.remove('text-[var(--success)]', 'border-[var(--success)]');
@@ -4717,6 +4846,8 @@ function initApp() {
   function handleMIDI(ev) {
     const [statusByte, d1, d2] = ev.data;
     const cmd = statusByte & 0xf0;
+    const pianoHandlesLocalSound = !!(sound.midiOut && sound.useMidiOut);
+
     if (cmd === 0x90 && d2 > 0) {
       if ($('handsFreeChk')?.checked && d1 < 48) {
         replayCurrentTargetHandsFree();
@@ -4727,11 +4858,11 @@ function initApp() {
       recorder.recordNoteOn(d1, d2);
       state.sustainedNotes.delete(d1);
       state.activeNotes.add(d1);
-      sound.noteOn(d1, vel);
+      if (!pianoHandlesLocalSound) sound.noteOn(d1, vel);
       scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
       recorder.recordNoteOff(d1);
-      sound.noteOff(d1);
+      if (!pianoHandlesLocalSound) sound.noteOff(d1);
       if (state.sustainPedal) {
         state.sustainedNotes.add(d1);
       } else {
@@ -4740,7 +4871,9 @@ function initApp() {
       }
     } else if (cmd === 0xb0 && d1 === 64) {
       const prevDown = state.sustainPedal;
-      const isDown = sound.setSustainCC(d2);
+      const isDown = pianoHandlesLocalSound
+        ? (prevDown ? d2 >= 26 : d2 >= 38)
+        : sound.setSustainCC(d2);
       state.sustainPedal = isDown;
       recorder.recordSustain(d2);
       updatePedalBadge(d2, isDown);
@@ -4822,13 +4955,15 @@ function initApp() {
       if (state.latch) return;
       state.activeNotes.add(midi);
       recorder.recordNoteOn(midi, 0.86);
-      sound.noteOn(midi, 0.86);
+      if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOn(midi, 0.86);
+      else sound.noteOn(midi, 0.86);
       onNotesChanged(true);
     });
     const releaseKey = () => {
       if (!state.latch && state.activeNotes.has(midi)) {
         recorder.recordNoteOff(midi);
-        sound.noteOff(midi);
+        if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOff(midi);
+        else sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);
           onNotesChanged(false);
@@ -6297,16 +6432,22 @@ function initApp() {
     sound.allNotesOff();
     updateRecUI();
 
+    const toYamaha = !!(sound.midiOut && sound.useMidiOut);
     take.events.forEach(ev => {
       const tid = setTimeout(() => {
         if (!state.recPlaying) return;
         if (ev.type === 'noteOn') {
           state.sustainedNotes.delete(ev.midi);
           state.activeNotes.add(ev.midi);
-          sound.noteOn(ev.midi, Math.max(0.25, (ev.vel || 96) / 127));
+          if (toYamaha) {
+            sound.sendMidiNoteOn(ev.midi, ev.vel || 96);
+          } else {
+            sound.noteOn(ev.midi, Math.max(0.25, (ev.vel || 96) / 127));
+          }
           onNotesChanged(false);
         } else if (ev.type === 'noteOff') {
-          sound.noteOff(ev.midi);
+          if (toYamaha) sound.sendMidiNoteOff(ev.midi);
+          else sound.noteOff(ev.midi);
           if (state.sustainPedal) {
             state.sustainedNotes.add(ev.midi);
           } else {
@@ -6315,7 +6456,12 @@ function initApp() {
           }
         } else if (ev.type === 'cc' && ev.controller === 64) {
           const prevDown = state.sustainPedal;
-          state.sustainPedal = sound.setSustainCC(ev.value);
+          if (toYamaha) {
+            sound.sendMidiSustainCC(ev.value);
+            state.sustainPedal = prevDown ? ev.value >= 26 : ev.value >= 38;
+          } else {
+            state.sustainPedal = sound.setSustainCC(ev.value);
+          }
           updatePedalBadge(ev.value, state.sustainPedal);
           if (prevDown && !state.sustainPedal && state.sustainedNotes.size) {
             state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
@@ -6769,6 +6915,13 @@ function initApp() {
     sound.playChord([60, 64, 67], 0.03, 1.0);
   });
   $('midiBtn').addEventListener('click', () => connectMIDI(false));
+  $('midiOutBtn').addEventListener('click', () => {
+    if (!sound.midiOut) return;
+    if (sound.useMidiOut) sound.panicMidiOut();
+    sound.useMidiOut = !sound.useMidiOut;
+    updateMidiOutUI();
+    sound.playChord([60, 64, 67], 0.03, 0.9);
+  });
 
   $('latchBtn').addEventListener('click', () => {
     state.latch = !state.latch;

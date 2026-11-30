@@ -357,4 +357,45 @@ test('Records MIDI notes & sustain, trims leading silence, formats copy text, an
   assert.deepEqual([...mid.slice(-3)], [0xff, 0x2f, 0x00], 'SMF track should end with End-of-Track meta event');
 });
 
+test('Routes Web MIDI Output noteOn, noteOff, sustain CC 64, playNote, and panicMidiOut cleanly', () => {
+  const se = new SoundEngine();
+  const sent = [];
+  const mockPort = { name: 'Yamaha Digital Piano', send: (bytes) => sent.push([...bytes]) };
+
+  se.setMidiOutput(mockPort, true);
+  assert.equal(se.midiOut, mockPort);
+  assert.equal(se.useMidiOut, true);
+
+  const gen1 = se.sendMidiNoteOn(60, 0.8);
+  assert.ok(gen1);
+  assert.equal(se.sendMidiSustainCC(64), true);
+  assert.equal(se.sendMidiNoteOff(60, gen1), true);
+  assert.equal(se.midiOutActiveNotes.size, 0);
+
+  // Stale generation note-off should not kill a newer strike on the same pitch
+  const genA = se.sendMidiNoteOn(67, 0.7);
+  const genB = se.sendMidiNoteOn(67, 0.9);
+  assert.equal(se.sendMidiNoteOff(67, genA), false);
+  assert.ok(se.midiOutActiveNotes.has(67));
+  assert.equal(se.sendMidiNoteOff(67, genB), true);
+  assert.equal(se.midiOutActiveNotes.has(67), false);
+
+  // playNote routes directly to midiOut without needing Web Audio context
+  se.playNote(64, 100, 0, 0.2);
+  assert.ok(se.midiOutActiveNotes.has(64));
+
+  // panicMidiOut sends Note Off for active notes + CC 64 = 0 + CC 123 = 0 and clears timers
+  se.panicMidiOut();
+  assert.equal(se.midiOutActiveNotes.size, 0);
+  assert.equal(se._midiOutTimers.length, 0);
+
+  assert.deepEqual(sent[0], [0x90, 60, 102]);
+  assert.deepEqual(sent[1], [0xb0, 64, 64]);
+  assert.deepEqual(sent[2], [0x80, 60, 0]);
+  assert.ok(sent.some(m => m[0] === 0x90 && m[1] === 64 && m[2] === 100), 'playNote should emit Note On for E4');
+  assert.ok(sent.some(m => m[0] === 0x80 && m[1] === 64 && m[2] === 0), 'panicMidiOut should silence active note 64');
+  assert.ok(sent.some(m => m[0] === 0xb0 && m[1] === 64 && m[2] === 0), 'panicMidiOut should release sustain CC 64');
+  assert.ok(sent.some(m => m[0] === 0xb0 && m[1] === 123 && m[2] === 0), 'panicMidiOut should send All Notes Off CC 123');
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);
