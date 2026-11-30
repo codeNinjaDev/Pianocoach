@@ -15,10 +15,23 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first so Android Chrome always loads fresh pushes on a single refresh,
-// while seamlessly falling back to cache when offline.
+// Cache-first for immutable Salamander Yamaha C5 audio samples so the Grand Piano loads
+// instantly & works offline; network-first for app shell so pushes appear on one refresh.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = event.request.url;
+  if (url.includes('/salamander/') && url.endsWith('.mp3')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => cached || fetch(event.request).then((res) => {
+        if (res && res.status === 200 && res.type !== 'opaque') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        }
+        return res;
+      }))
+    );
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then((res) => {

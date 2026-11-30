@@ -1972,8 +1972,11 @@ export function initApp() {
     $('topStreakPill').textContent = `${state.completedDays.size}/14 Days`;
     $('timbreSelect').value = sound.timbre;
     if ($('handelHarpsichordBtn')) {
+      const grandLbl = sound.grandStatus === 'loading'
+        ? 'Sound: Grand (Loading…)'
+        : (sound.grandStatus === 'ready' ? 'Sound: Yamaha C5 Grand' : 'Sound: Grand Piano');
       const labels = {
-        grand: 'Sound: Grand Piano',
+        grand: grandLbl,
         harpsichord: 'Sound: Harpsichord',
         rhodes: 'Sound: Warm Rhodes',
         piano: 'Sound: Soft Piano',
@@ -2049,8 +2052,9 @@ export function initApp() {
   });
   $('handelHarpsichordBtn').addEventListener('click', () => {
     sound.timbre = sound.timbre === 'harpsichord' ? 'grand' : 'harpsichord';
+    if (sound.timbre === 'grand') sound.loadGrandSamples();
     updateTopBadges();
-    sound.playChord([60, 64, 67, 72], 0.03, 1.1);
+    sound.playChord([60, 64, 67, 72], 0.03, 1.2);
   });
   $('handelFactBtn').addEventListener('click', () => {
     state.handelFactIdx = (state.handelFactIdx + 1) % HANDEL_FACTS.length;
@@ -2341,6 +2345,7 @@ export function initApp() {
   });
   $('timbreSelect').addEventListener('change', (e) => {
     sound.timbre = e.target.value;
+    if (sound.timbre === 'grand') sound.loadGrandSamples();
     updateTopBadges();
     sound.playChord([60, 64, 67], 0.03, 1.0);
   });
