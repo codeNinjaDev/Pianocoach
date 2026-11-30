@@ -4,17 +4,53 @@
 
 import { pcName, midiName } from './theory.js';
 
-const WF_DEFAULT_WHITES = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24, 26, 28];
-const WF_DEFAULT_BLACKS = [
-  { off: 1, afterWhite: 0 }, { off: 3, afterWhite: 1 },
-  { off: 6, afterWhite: 3 }, { off: 8, afterWhite: 4 }, { off: 10, afterWhite: 5 },
-  { off: 13, afterWhite: 7 }, { off: 15, afterWhite: 8 },
-  { off: 18, afterWhite: 10 }, { off: 20, afterWhite: 11 }, { off: 22, afterWhite: 12 },
-  { off: 25, afterWhite: 14 }, { off: 27, afterWhite: 15 },
-];
+const WF_WHITE_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
+
+export const KEYBOARD_RANGES = {
+  compact: { key: 'compact', label: '2.5 Oct', startMidi: 48, endMidi: 76, shiftable: true },
+  61: { key: '61', label: '61-Key', startMidi: 36, endMidi: 96, shiftable: false },
+  88: { key: '88', label: '88-Key', startMidi: 21, endMidi: 108, shiftable: false },
+};
 
 /**
- * Pure key-lane geometry matching buildPiano() pixel-for-pixel.
+ * Build whiteOffsets & blackDefs for any keyboard range (2.5-Oct, 61-Key, or full 88-Key A0–C8).
+ */
+export function buildKeyboardLayout(rangeKey = 'compact', octaveShift = 0) {
+  const cfg = KEYBOARD_RANGES[rangeKey] || KEYBOARD_RANGES.compact;
+  const shift = cfg.shiftable ? (octaveShift || 0) : 0;
+  const baseMidi = cfg.startMidi + shift;
+  const endMidi = cfg.endMidi + shift;
+  const whiteOffsets = [];
+  const blackDefs = [];
+  let lastWhiteIdx = -1;
+
+  for (let m = baseMidi; m <= endMidi; m++) {
+    const off = m - baseMidi;
+    if (WF_WHITE_PCS.has(m % 12)) {
+      whiteOffsets.push(off);
+      lastWhiteIdx = whiteOffsets.length - 1;
+    } else {
+      blackDefs.push({ off, afterWhite: Math.max(0, lastWhiteIdx) });
+    }
+  }
+  return {
+    key: cfg.key,
+    label: cfg.label,
+    shiftable: cfg.shiftable,
+    baseMidi,
+    endMidi,
+    whiteOffsets,
+    blackDefs,
+    totalKeys: whiteOffsets.length + blackDefs.length,
+  };
+}
+
+const WF_DEFAULT_LAYOUT = buildKeyboardLayout('compact', 0);
+const WF_DEFAULT_WHITES = WF_DEFAULT_LAYOUT.whiteOffsets;
+const WF_DEFAULT_BLACKS = WF_DEFAULT_LAYOUT.blackDefs;
+
+/**
+ * Pure key-lane geometry matching buildPiano() pixel-for-pixel across 2.5-Oct, 61-Key, and 88-Key.
  */
 export function getKeyLaneGeometry(
   midi,
@@ -29,13 +65,15 @@ export function getKeyLaneGeometry(
   if (off > maxOff) return { inRange: false, side: 'right', midi };
 
   const whiteW = width / whiteOffsets.length;
+  const padW = whiteW >= 22 ? 1.5 : 0.6;
+  const padB = whiteW >= 22 ? 1.0 : 0.4;
   const wIdx = whiteOffsets.indexOf(off);
   if (wIdx !== -1) {
     return {
       inRange: true,
       isBlack: false,
-      x: wIdx * whiteW + 1.5,
-      w: Math.max(4, whiteW - 3),
+      x: wIdx * whiteW + padW,
+      w: Math.max(2, whiteW - padW * 2),
       centerX: (wIdx + 0.5) * whiteW,
       midi,
     };
@@ -47,8 +85,8 @@ export function getKeyLaneGeometry(
     return {
       inRange: true,
       isBlack: true,
-      x: rawX + 1,
-      w: Math.max(4, bkW - 2),
+      x: rawX + padB,
+      w: Math.max(2, bkW - padB * 2),
       centerX: rawX + bkW / 2,
       midi,
     };
@@ -198,6 +236,13 @@ export class PianoWaterfall {
 
   setBaseMidi(baseMidi) {
     this.baseMidi = baseMidi;
+  }
+
+  setKeyboardLayout(layout) {
+    if (!layout) return;
+    this.baseMidi = layout.baseMidi;
+    this.whiteOffsets = layout.whiteOffsets;
+    this.blackDefs = layout.blackDefs;
   }
 
   setHints(commonSet, moveSet) {
@@ -379,7 +424,9 @@ export class PianoWaterfall {
       if (!this.hintCommon.has(m)) drawHintBeam(m, '245, 158, 11');
     }
 
-    const pxPerMs = this.pxPerSec / 1000;
+    // Scale scroll speed gently with canvas height so full-screen shows ~2.1s of lookahead
+    const effectivePxPerSec = Math.max(this.pxPerSec, Math.round(h * 0.46));
+    const pxPerMs = effectivePxPerSec / 1000;
     const outLeft = new Set();
     const outRight = new Set();
 
@@ -399,7 +446,7 @@ export class PianoWaterfall {
       const alpha = Math.max(0.62, Math.min(1, 0.58 + (vel / 127) * 0.42));
       ctx.save();
       ctx.globalAlpha = alpha;
-      drawRoundedRect(ctx, g.x, clampedTop, g.w, barH, 5);
+      drawRoundedRect(ctx, g.x, clampedTop, g.w, barH, g.w >= 12 ? 5 : 2.5);
       ctx.fillStyle = col.fill;
       ctx.fill();
 

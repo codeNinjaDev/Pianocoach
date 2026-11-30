@@ -52,6 +52,7 @@ import {
 } from './audio_midi.js';
 import {
   PianoWaterfall,
+  buildKeyboardLayout,
   pairMidiEventsToNotes,
   buildSequenceNoteBlocks,
   buildTimedEventNoteBlocks,
@@ -187,8 +188,10 @@ export function initApp() {
     aiKey: saved.aiKey || '',
     coachAnswer: '',
     midiCount: 0,
+    keyRange: 'compact', // 'compact' (2.5 Oct) | '61' (C2-C7) | '88' (A0-C8)
     waterfallOpen: false,
     waterfallTall: false,
+    waterfallFull: false,
   };
 
   // Preload Let It Be as the default song lesson so Song Builder is rich immediately
@@ -226,10 +229,17 @@ export function initApp() {
   });
 
   function updateWaterfallUI() {
+    const dock = $('pianoDock');
     const wrap = $('waterfallWrap');
     const btn = $('waterfallBtn');
     const canvas = $('waterfallCanvas');
     const sizeBtn = $('waterfallSizeBtn');
+    const fullBtn = $('waterfallFullBtn');
+    const isFull = state.waterfallOpen && state.waterfallFull;
+
+    if (dock) dock.classList.toggle('is-waterfall-full', isFull);
+    document.body.style.overflow = isFull ? 'hidden' : '';
+
     if (wrap) wrap.classList.toggle('hidden', !state.waterfallOpen);
     if (btn) {
       btn.textContent = state.waterfallOpen ? 'Waterfall ●' : 'Waterfall';
@@ -239,16 +249,35 @@ export function initApp() {
       btn.classList.toggle('text-[var(--foreground)]', !state.waterfallOpen);
     }
     if (canvas) {
-      canvas.classList.toggle('h-[260px]', state.waterfallTall);
-      canvas.classList.toggle('h-[168px]', !state.waterfallTall);
+      canvas.classList.toggle('h-[260px]', !isFull && state.waterfallTall);
+      canvas.classList.toggle('h-[168px]', !isFull && !state.waterfallTall);
     }
     if (sizeBtn) {
       sizeBtn.textContent = state.waterfallTall ? 'Med' : 'Tall';
     }
-    sound.sequenceLeadInMs = state.waterfallOpen ? 900 : 0;
-    waterfall.setBaseMidi(getBaseMidi());
+    if (fullBtn) {
+      fullBtn.textContent = isFull ? '⤢ Exit Full' : '⛶ Full';
+    }
+    sound.sequenceLeadInMs = isFull ? 1400 : (state.waterfallOpen ? 900 : 0);
+    waterfall.setKeyboardLayout(buildKeyboardLayout(state.keyRange, state.octaveShift));
     waterfall.setHints(state.hintCommon, state.hintMove);
     waterfall.setVisible(state.waterfallOpen);
+    if (state.waterfallOpen) {
+      requestAnimationFrame(() => waterfall.resize());
+    }
+  }
+
+  function setWaterfallFull(enabled) {
+    state.waterfallFull = !!enabled;
+    if (state.waterfallFull) state.waterfallOpen = true;
+    updateWaterfallUI();
+    try {
+      if (state.waterfallFull && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else if (!state.waterfallFull && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (_) {}
   }
 
   // ==========================================================================
@@ -445,40 +474,61 @@ export function initApp() {
   function buildPiano() {
     const el = $('pianoKeys');
     el.innerHTML = '';
-    const base = getBaseMidi();
-    waterfall.setBaseMidi(base);
-    const whiteW = 100 / BASE_WHITE_OFFSETS.length;
+    const layout = buildKeyboardLayout(state.keyRange, state.octaveShift);
+    const isCompact = layout.key === 'compact';
+    const is88 = layout.key === '88';
+    waterfall.setKeyboardLayout(layout);
 
-    BASE_WHITE_OFFSETS.forEach((off, idx) => {
+    el.classList.toggle('is-full-range', !isCompact);
+    const rangeBtn = $('keyRangeBtn');
+    if (rangeBtn) {
+      rangeBtn.textContent = `Keys: ${layout.label}`;
+      rangeBtn.classList.toggle('border-[var(--primary)]', !isCompact);
+      rangeBtn.classList.toggle('text-[var(--primary)]', !isCompact);
+      rangeBtn.classList.toggle('border-[var(--card-border)]', isCompact);
+      rangeBtn.classList.toggle('text-[var(--foreground)]', isCompact);
+    }
+    const octGroup = $('octGroup');
+    if (octGroup) octGroup.classList.toggle('hidden', !layout.shiftable);
+
+    const base = layout.baseMidi;
+    const whiteW = 100 / layout.whiteOffsets.length;
+
+    layout.whiteOffsets.forEach((off, idx) => {
       const midi = base + off;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.midi = midi;
-      btn.className = 'piano-white absolute top-0 bottom-0 flex flex-col justify-end items-center pb-2 rounded-b-md cursor-pointer focus:outline-none';
+      btn.className = `piano-white absolute top-0 bottom-0 flex flex-col justify-end items-center ${is88 ? 'pb-1 rounded-b-sm' : 'pb-2 rounded-b-md'} cursor-pointer focus:outline-none`;
       btn.style.left = `${idx * whiteW}%`;
       btn.style.width = `${whiteW}%`;
-      const kb = OFF_TO_KB[off] || '';
       const isC = midi % 12 === 0;
-      const kbHtml = state.showQwerty ? `<span class="text-xs font-mono opacity-55 leading-none mb-0.5">${kb}</span>` : '';
-      btn.innerHTML = `
-        ${kbHtml}
-        <span class="text-xs ${isC ? 'font-extrabold' : 'font-semibold opacity-80'} leading-none">${isC ? midiName(midi) : pcName(midi % 12)}</span>
-      `;
+      const isMidC = midi === 60;
+      if (isCompact) {
+        const kb = OFF_TO_KB[off] || '';
+        const kbHtml = state.showQwerty ? `<span class="text-xs font-mono opacity-55 leading-none mb-0.5">${kb}</span>` : '';
+        btn.innerHTML = `
+          ${kbHtml}
+          <span class="text-xs ${isC ? 'font-extrabold' : 'font-semibold opacity-80'} leading-none">${isC ? midiName(midi) : pcName(midi % 12)}</span>
+        `;
+      } else if (isC) {
+        btn.innerHTML = `<span class="${is88 ? 'text-[9px]' : 'text-[10px]'} ${isMidC ? 'font-black text-[var(--primary)]' : 'font-bold opacity-80'} leading-none">${midiName(midi)}</span>`;
+      }
       bindKeyButton(btn, midi);
       el.appendChild(btn);
     });
 
-    BASE_BLACK_DEFS.forEach(({ off, afterWhite }) => {
+    layout.blackDefs.forEach(({ off, afterWhite }) => {
       const midi = base + off;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.midi = midi;
       const bkW = whiteW * 0.64;
-      btn.className = 'piano-black absolute top-0 h-[60%] z-10 flex flex-col justify-end items-center pb-1.5 rounded-b-md cursor-pointer focus:outline-none';
+      btn.className = `piano-black absolute top-0 h-[60%] z-10 flex flex-col justify-end items-center ${is88 ? 'pb-0.5 rounded-b-sm' : 'pb-1.5 rounded-b-md'} cursor-pointer focus:outline-none`;
       btn.style.left = `${(afterWhite + 1) * whiteW - bkW / 2}%`;
       btn.style.width = `${bkW}%`;
-      const kb = OFF_TO_KB[off] || '';
-      btn.innerHTML = state.showQwerty
+      const kb = isCompact ? (OFF_TO_KB[off] || '') : '';
+      btn.innerHTML = isCompact && state.showQwerty
         ? `<span class="text-xs font-mono opacity-80 leading-none">${kb}</span>`
         : '';
       bindKeyButton(btn, midi);
@@ -1990,7 +2040,7 @@ export function initApp() {
     sound.allNotesOff();
     updateRecUI();
 
-    const leadIn = state.waterfallOpen ? 900 : 0;
+    const leadIn = (state.waterfallOpen && state.waterfallFull) ? 1400 : (state.waterfallOpen ? 900 : 0);
     if (state.waterfallOpen) {
       waterfall.scheduleFallingNotes(pairMidiEventsToNotes(take.events, take.durationMs), leadIn);
     }
@@ -2489,15 +2539,33 @@ export function initApp() {
 
   $('waterfallBtn').addEventListener('click', () => {
     state.waterfallOpen = !state.waterfallOpen;
-    updateWaterfallUI();
+    if (!state.waterfallOpen && state.waterfallFull) setWaterfallFull(false);
+    else updateWaterfallUI();
   });
   $('waterfallCloseBtn').addEventListener('click', () => {
     state.waterfallOpen = false;
-    updateWaterfallUI();
+    if (state.waterfallFull) setWaterfallFull(false);
+    else updateWaterfallUI();
   });
   $('waterfallSizeBtn').addEventListener('click', () => {
     state.waterfallTall = !state.waterfallTall;
     updateWaterfallUI();
+  });
+  $('waterfallFullBtn').addEventListener('click', () => {
+    setWaterfallFull(!state.waterfallFull);
+  });
+  $('keyRangeBtn').addEventListener('click', () => {
+    const order = ['compact', '61', '88'];
+    const nextIdx = (order.indexOf(state.keyRange) + 1) % order.length;
+    state.keyRange = order[nextIdx];
+    buildPiano();
+    if (state.waterfallOpen) requestAnimationFrame(() => waterfall.resize());
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && state.waterfallFull) {
+      state.waterfallFull = false;
+      updateWaterfallUI();
+    }
   });
 
   $('latchBtn').addEventListener('click', () => {
@@ -2555,6 +2623,11 @@ export function initApp() {
   window.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     const k = e.key.toLowerCase();
+    if (k === 'escape' && state.waterfallFull) {
+      e.preventDefault();
+      setWaterfallFull(false);
+      return;
+    }
     if (k === ' ' || k === 'escape') {
       e.preventDefault();
       state.activeNotes.clear();

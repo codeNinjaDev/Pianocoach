@@ -399,13 +399,42 @@ test('Routes Web MIDI Output noteOn, noteOff, sustain CC 64, playNote, and panic
 });
 
 import {
+  buildKeyboardLayout,
   getKeyLaneGeometry,
   pairMidiEventsToNotes,
   buildSequenceNoteBlocks,
   buildTimedEventNoteBlocks,
 } from '../src/waterfall.js';
 
-console.log('\n7. Piano Waterfall Geometry & Falling Note Blocks');
+console.log('\n7. Piano Waterfall Geometry, 88-Key Layout & Falling Note Blocks');
+test('Generates exact 2.5-Oct (29), 61-Key, and Full 88-Key (A0–C8) layouts aligned with waterfall lanes', () => {
+  const compact = buildKeyboardLayout('compact', 0);
+  assert.equal(compact.totalKeys, 29);
+  assert.equal(compact.whiteOffsets.length, 17);
+  assert.equal(compact.blackDefs.length, 12);
+
+  const k61 = buildKeyboardLayout('61', 0);
+  assert.equal(k61.totalKeys, 61);
+  assert.equal(k61.baseMidi, 36);
+  assert.equal(k61.endMidi, 96);
+
+  const k88 = buildKeyboardLayout('88', 0);
+  assert.equal(k88.totalKeys, 88);
+  assert.equal(k88.whiteOffsets.length, 52);
+  assert.equal(k88.blackDefs.length, 36);
+  assert.equal(k88.baseMidi, 21); // A0
+  assert.equal(k88.endMidi, 108); // C8
+
+  const a0 = getKeyLaneGeometry(21, k88.baseMidi, 1040, k88.whiteOffsets, k88.blackDefs);
+  const as0 = getKeyLaneGeometry(22, k88.baseMidi, 1040, k88.whiteOffsets, k88.blackDefs);
+  const c8 = getKeyLaneGeometry(108, k88.baseMidi, 1040, k88.whiteOffsets, k88.blackDefs);
+  assert.equal(a0.inRange, true);
+  assert.equal(as0.inRange, true);
+  assert.equal(as0.isBlack, true);
+  assert.equal(c8.inRange, true);
+  assert.ok(c8.centerX > 1000 && c8.centerX < 1040, 'C8 lane must sit at rightmost white key');
+});
+
 test('Aligns white/black key lanes pixel-for-pixel and flags out-of-range 88-key notes', () => {
   const c3 = getKeyLaneGeometry(48, 48, 850);
   const cs3 = getKeyLaneGeometry(49, 48, 850);

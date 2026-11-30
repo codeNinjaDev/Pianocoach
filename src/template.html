@@ -77,6 +77,75 @@
       user-select: none;
       -webkit-user-select: none;
     }
+    #pianoDock.is-waterfall-full {
+      --background: #14171f;
+      --card: #0b0d12;
+      --foreground: #f4f4f5;
+      --muted-foreground: #a1a1aa;
+      --border: #27272a;
+      --card-border: #2e323d;
+      --primary: #14b8a6;
+      --primary-foreground: #042f2e;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      width: 100vw;
+      height: 100dvh;
+      padding: 0;
+      border: none;
+      background: #0b0d12;
+      display: flex;
+      flex-direction: column;
+    }
+    #pianoDock.is-waterfall-full #pianoDockInner {
+      max-width: none;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    #pianoDock.is-waterfall-full #pianoDockHeader {
+      padding: 8px 12px;
+      background: #11141a;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+    }
+    #pianoDock.is-waterfall-full #pianoStage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border: none;
+      border-radius: 0;
+    }
+    #pianoDock.is-waterfall-full #waterfallWrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    #pianoDock.is-waterfall-full #waterfallCanvas {
+      flex: 1;
+      height: 100% !important;
+      min-height: 0;
+    }
+    #pianoDock.is-waterfall-full #pianoKeys {
+      height: 124px;
+      flex-shrink: 0;
+    }
+    @media (min-width: 640px) {
+      #pianoDock.is-waterfall-full #pianoKeys {
+        height: 144px;
+      }
+    }
+    #pianoDock.is-waterfall-full #waterfallSizeBtn,
+    #pianoDock.is-waterfall-full #pianoStatusBar {
+      display: none !important;
+    }
+    #pianoKeys.is-full-range {
+      border-top: 2px solid #991b1b;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
@@ -617,10 +686,10 @@
   </main>
 
   <!-- ALWAYS-DOCKED INTERACTIVE PIANO CONSOLE -->
-  <footer class="sticky bottom-0 z-20 bg-[var(--card)] border-t border-[var(--border)] px-3 sm:px-4 pt-2.5 pb-3 no-select">
-    <div class="max-w-5xl mx-auto space-y-2">
+  <footer id="pianoDock" class="sticky bottom-0 z-20 bg-[var(--card)] border-t border-[var(--border)] px-3 sm:px-4 pt-2.5 pb-3 no-select">
+    <div id="pianoDockInner" class="max-w-5xl mx-auto space-y-2">
       <!-- Live Readout, MIDI Recorder & Controls -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div id="pianoDockHeader" class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-baseline gap-2 min-w-0">
           <span id="liveChordName" class="text-lg font-bold tracking-tight text-[var(--foreground)] leading-none">Ready</span>
           <span id="liveJobBadge" class="hidden text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)]"></span>
@@ -647,8 +716,9 @@
           </span>
 
           <button id="waterfallBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Waterfall</button>
+          <button id="keyRangeBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Keys: 2.5 Oct</button>
           <button id="latchBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Hold: On</button>
-          <div class="inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
+          <div id="octGroup" class="inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
             <button id="octDownBtn" type="button" class="px-2 py-1.5 cursor-pointer">−</button>
             <span id="octLabel" class="px-1.5 font-mono text-[var(--muted-foreground)]">Oct 0</span>
             <button id="octUpBtn" type="button" class="px-2 py-1.5 cursor-pointer">+</button>
@@ -657,10 +727,10 @@
         </div>
       </div>
 
-      <!-- Optional Piano Waterfall + 2.5-Octave Piano Keys (Flush alignment) -->
-      <div class="w-full rounded-lg overflow-hidden border border-[var(--card-border)]">
+      <!-- Optional Piano Waterfall + Piano Keys (Flush alignment) -->
+      <div id="pianoStage" class="w-full rounded-lg overflow-hidden border border-[var(--card-border)]">
         <div id="waterfallWrap" class="hidden bg-[#11141a] border-b border-white/10">
-          <div class="flex items-center justify-between gap-2 px-2.5 py-1 bg-[#0b0d12] border-b border-white/10 text-xs">
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1 bg-[#0b0d12] border-b border-white/10 text-xs flex-shrink-0">
             <div class="flex items-center gap-2">
               <span id="waterfallModeBadge" class="font-mono font-semibold text-[#2dd4bf]">Live ↑</span>
               <span class="hidden sm:inline-flex items-center gap-2 text-zinc-400">
@@ -670,13 +740,14 @@
             </div>
             <div class="flex items-center gap-1.5">
               <button id="waterfallSizeBtn" type="button" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-200 font-medium cursor-pointer">Tall</button>
+              <button id="waterfallFullBtn" type="button" class="px-2 py-0.5 rounded border border-[#14b8a6]/60 bg-[#14b8a6]/15 text-[#2dd4bf] font-semibold cursor-pointer">⛶ Full</button>
               <button id="waterfallCloseBtn" type="button" aria-label="Close Waterfall" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-300 cursor-pointer">✕</button>
             </div>
           </div>
           <canvas id="waterfallCanvas" class="block w-full h-[168px]"></canvas>
         </div>
 
-        <!-- 2.5-Octave Piano Keys (Clean note names; QWERTY hidden by default) -->
+        <!-- Interactive Piano Keys (2.5-Oct, 61-Key, or Full 88-Key A0–C8) -->
         <div id="pianoKeys" class="relative w-full h-[116px] sm:h-[132px] overflow-hidden"></div>
       </div>
 

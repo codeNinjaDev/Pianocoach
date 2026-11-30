@@ -110,6 +110,75 @@
       user-select: none;
       -webkit-user-select: none;
     }
+    #pianoDock.is-waterfall-full {
+      --background: #14171f;
+      --card: #0b0d12;
+      --foreground: #f4f4f5;
+      --muted-foreground: #a1a1aa;
+      --border: #27272a;
+      --card-border: #2e323d;
+      --primary: #14b8a6;
+      --primary-foreground: #042f2e;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      width: 100vw;
+      height: 100dvh;
+      padding: 0;
+      border: none;
+      background: #0b0d12;
+      display: flex;
+      flex-direction: column;
+    }
+    #pianoDock.is-waterfall-full #pianoDockInner {
+      max-width: none;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    #pianoDock.is-waterfall-full #pianoDockHeader {
+      padding: 8px 12px;
+      background: #11141a;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+    }
+    #pianoDock.is-waterfall-full #pianoStage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border: none;
+      border-radius: 0;
+    }
+    #pianoDock.is-waterfall-full #waterfallWrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    #pianoDock.is-waterfall-full #waterfallCanvas {
+      flex: 1;
+      height: 100% !important;
+      min-height: 0;
+    }
+    #pianoDock.is-waterfall-full #pianoKeys {
+      height: 124px;
+      flex-shrink: 0;
+    }
+    @media (min-width: 640px) {
+      #pianoDock.is-waterfall-full #pianoKeys {
+        height: 144px;
+      }
+    }
+    #pianoDock.is-waterfall-full #waterfallSizeBtn,
+    #pianoDock.is-waterfall-full #pianoStatusBar {
+      display: none !important;
+    }
+    #pianoKeys.is-full-range {
+      border-top: 2px solid #991b1b;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
@@ -650,10 +719,10 @@
   </main>
 
   <!-- ALWAYS-DOCKED INTERACTIVE PIANO CONSOLE -->
-  <footer class="sticky bottom-0 z-20 bg-[var(--card)] border-t border-[var(--border)] px-3 sm:px-4 pt-2.5 pb-3 no-select">
-    <div class="max-w-5xl mx-auto space-y-2">
+  <footer id="pianoDock" class="sticky bottom-0 z-20 bg-[var(--card)] border-t border-[var(--border)] px-3 sm:px-4 pt-2.5 pb-3 no-select">
+    <div id="pianoDockInner" class="max-w-5xl mx-auto space-y-2">
       <!-- Live Readout, MIDI Recorder & Controls -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div id="pianoDockHeader" class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-baseline gap-2 min-w-0">
           <span id="liveChordName" class="text-lg font-bold tracking-tight text-[var(--foreground)] leading-none">Ready</span>
           <span id="liveJobBadge" class="hidden text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)]"></span>
@@ -680,8 +749,9 @@
           </span>
 
           <button id="waterfallBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Waterfall</button>
+          <button id="keyRangeBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Keys: 2.5 Oct</button>
           <button id="latchBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Hold: On</button>
-          <div class="inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
+          <div id="octGroup" class="inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
             <button id="octDownBtn" type="button" class="px-2 py-1.5 cursor-pointer">−</button>
             <span id="octLabel" class="px-1.5 font-mono text-[var(--muted-foreground)]">Oct 0</span>
             <button id="octUpBtn" type="button" class="px-2 py-1.5 cursor-pointer">+</button>
@@ -690,10 +760,10 @@
         </div>
       </div>
 
-      <!-- Optional Piano Waterfall + 2.5-Octave Piano Keys (Flush alignment) -->
-      <div class="w-full rounded-lg overflow-hidden border border-[var(--card-border)]">
+      <!-- Optional Piano Waterfall + Piano Keys (Flush alignment) -->
+      <div id="pianoStage" class="w-full rounded-lg overflow-hidden border border-[var(--card-border)]">
         <div id="waterfallWrap" class="hidden bg-[#11141a] border-b border-white/10">
-          <div class="flex items-center justify-between gap-2 px-2.5 py-1 bg-[#0b0d12] border-b border-white/10 text-xs">
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1 bg-[#0b0d12] border-b border-white/10 text-xs flex-shrink-0">
             <div class="flex items-center gap-2">
               <span id="waterfallModeBadge" class="font-mono font-semibold text-[#2dd4bf]">Live ↑</span>
               <span class="hidden sm:inline-flex items-center gap-2 text-zinc-400">
@@ -703,13 +773,14 @@
             </div>
             <div class="flex items-center gap-1.5">
               <button id="waterfallSizeBtn" type="button" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-200 font-medium cursor-pointer">Tall</button>
+              <button id="waterfallFullBtn" type="button" class="px-2 py-0.5 rounded border border-[#14b8a6]/60 bg-[#14b8a6]/15 text-[#2dd4bf] font-semibold cursor-pointer">⛶ Full</button>
               <button id="waterfallCloseBtn" type="button" aria-label="Close Waterfall" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-300 cursor-pointer">✕</button>
             </div>
           </div>
           <canvas id="waterfallCanvas" class="block w-full h-[168px]"></canvas>
         </div>
 
-        <!-- 2.5-Octave Piano Keys (Clean note names; QWERTY hidden by default) -->
+        <!-- Interactive Piano Keys (2.5-Oct, 61-Key, or Full 88-Key A0–C8) -->
         <div id="pianoKeys" class="relative w-full h-[116px] sm:h-[132px] overflow-hidden"></div>
       </div>
 
@@ -4593,17 +4664,53 @@ function formatMidiTakeForCopy(take, flat = false) {
 // Piano Waterfall Visualizer (Synthesia Falling Notes + Live Rising Stream)
 // ============================================================================
 
-const WF_DEFAULT_WHITES = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24, 26, 28];
-const WF_DEFAULT_BLACKS = [
-  { off: 1, afterWhite: 0 }, { off: 3, afterWhite: 1 },
-  { off: 6, afterWhite: 3 }, { off: 8, afterWhite: 4 }, { off: 10, afterWhite: 5 },
-  { off: 13, afterWhite: 7 }, { off: 15, afterWhite: 8 },
-  { off: 18, afterWhite: 10 }, { off: 20, afterWhite: 11 }, { off: 22, afterWhite: 12 },
-  { off: 25, afterWhite: 14 }, { off: 27, afterWhite: 15 },
-];
+const WF_WHITE_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
+
+const KEYBOARD_RANGES = {
+  compact: { key: 'compact', label: '2.5 Oct', startMidi: 48, endMidi: 76, shiftable: true },
+  61: { key: '61', label: '61-Key', startMidi: 36, endMidi: 96, shiftable: false },
+  88: { key: '88', label: '88-Key', startMidi: 21, endMidi: 108, shiftable: false },
+};
 
 /**
- * Pure key-lane geometry matching buildPiano() pixel-for-pixel.
+ * Build whiteOffsets & blackDefs for any keyboard range (2.5-Oct, 61-Key, or full 88-Key A0–C8).
+ */
+function buildKeyboardLayout(rangeKey = 'compact', octaveShift = 0) {
+  const cfg = KEYBOARD_RANGES[rangeKey] || KEYBOARD_RANGES.compact;
+  const shift = cfg.shiftable ? (octaveShift || 0) : 0;
+  const baseMidi = cfg.startMidi + shift;
+  const endMidi = cfg.endMidi + shift;
+  const whiteOffsets = [];
+  const blackDefs = [];
+  let lastWhiteIdx = -1;
+
+  for (let m = baseMidi; m <= endMidi; m++) {
+    const off = m - baseMidi;
+    if (WF_WHITE_PCS.has(m % 12)) {
+      whiteOffsets.push(off);
+      lastWhiteIdx = whiteOffsets.length - 1;
+    } else {
+      blackDefs.push({ off, afterWhite: Math.max(0, lastWhiteIdx) });
+    }
+  }
+  return {
+    key: cfg.key,
+    label: cfg.label,
+    shiftable: cfg.shiftable,
+    baseMidi,
+    endMidi,
+    whiteOffsets,
+    blackDefs,
+    totalKeys: whiteOffsets.length + blackDefs.length,
+  };
+}
+
+const WF_DEFAULT_LAYOUT = buildKeyboardLayout('compact', 0);
+const WF_DEFAULT_WHITES = WF_DEFAULT_LAYOUT.whiteOffsets;
+const WF_DEFAULT_BLACKS = WF_DEFAULT_LAYOUT.blackDefs;
+
+/**
+ * Pure key-lane geometry matching buildPiano() pixel-for-pixel across 2.5-Oct, 61-Key, and 88-Key.
  */
 function getKeyLaneGeometry(
   midi,
@@ -4618,13 +4725,15 @@ function getKeyLaneGeometry(
   if (off > maxOff) return { inRange: false, side: 'right', midi };
 
   const whiteW = width / whiteOffsets.length;
+  const padW = whiteW >= 22 ? 1.5 : 0.6;
+  const padB = whiteW >= 22 ? 1.0 : 0.4;
   const wIdx = whiteOffsets.indexOf(off);
   if (wIdx !== -1) {
     return {
       inRange: true,
       isBlack: false,
-      x: wIdx * whiteW + 1.5,
-      w: Math.max(4, whiteW - 3),
+      x: wIdx * whiteW + padW,
+      w: Math.max(2, whiteW - padW * 2),
       centerX: (wIdx + 0.5) * whiteW,
       midi,
     };
@@ -4636,8 +4745,8 @@ function getKeyLaneGeometry(
     return {
       inRange: true,
       isBlack: true,
-      x: rawX + 1,
-      w: Math.max(4, bkW - 2),
+      x: rawX + padB,
+      w: Math.max(2, bkW - padB * 2),
       centerX: rawX + bkW / 2,
       midi,
     };
@@ -4787,6 +4896,13 @@ class PianoWaterfall {
 
   setBaseMidi(baseMidi) {
     this.baseMidi = baseMidi;
+  }
+
+  setKeyboardLayout(layout) {
+    if (!layout) return;
+    this.baseMidi = layout.baseMidi;
+    this.whiteOffsets = layout.whiteOffsets;
+    this.blackDefs = layout.blackDefs;
   }
 
   setHints(commonSet, moveSet) {
@@ -4968,7 +5084,9 @@ class PianoWaterfall {
       if (!this.hintCommon.has(m)) drawHintBeam(m, '245, 158, 11');
     }
 
-    const pxPerMs = this.pxPerSec / 1000;
+    // Scale scroll speed gently with canvas height so full-screen shows ~2.1s of lookahead
+    const effectivePxPerSec = Math.max(this.pxPerSec, Math.round(h * 0.46));
+    const pxPerMs = effectivePxPerSec / 1000;
     const outLeft = new Set();
     const outRight = new Set();
 
@@ -4988,7 +5106,7 @@ class PianoWaterfall {
       const alpha = Math.max(0.62, Math.min(1, 0.58 + (vel / 127) * 0.42));
       ctx.save();
       ctx.globalAlpha = alpha;
-      drawRoundedRect(ctx, g.x, clampedTop, g.w, barH, 5);
+      drawRoundedRect(ctx, g.x, clampedTop, g.w, barH, g.w >= 12 ? 5 : 2.5);
       ctx.fillStyle = col.fill;
       ctx.fill();
 
@@ -5242,8 +5360,10 @@ function initApp() {
     aiKey: saved.aiKey || '',
     coachAnswer: '',
     midiCount: 0,
+    keyRange: 'compact', // 'compact' (2.5 Oct) | '61' (C2-C7) | '88' (A0-C8)
     waterfallOpen: false,
     waterfallTall: false,
+    waterfallFull: false,
   };
 
   // Preload Let It Be as the default song lesson so Song Builder is rich immediately
@@ -5281,10 +5401,17 @@ function initApp() {
   });
 
   function updateWaterfallUI() {
+    const dock = $('pianoDock');
     const wrap = $('waterfallWrap');
     const btn = $('waterfallBtn');
     const canvas = $('waterfallCanvas');
     const sizeBtn = $('waterfallSizeBtn');
+    const fullBtn = $('waterfallFullBtn');
+    const isFull = state.waterfallOpen && state.waterfallFull;
+
+    if (dock) dock.classList.toggle('is-waterfall-full', isFull);
+    document.body.style.overflow = isFull ? 'hidden' : '';
+
     if (wrap) wrap.classList.toggle('hidden', !state.waterfallOpen);
     if (btn) {
       btn.textContent = state.waterfallOpen ? 'Waterfall ●' : 'Waterfall';
@@ -5294,16 +5421,35 @@ function initApp() {
       btn.classList.toggle('text-[var(--foreground)]', !state.waterfallOpen);
     }
     if (canvas) {
-      canvas.classList.toggle('h-[260px]', state.waterfallTall);
-      canvas.classList.toggle('h-[168px]', !state.waterfallTall);
+      canvas.classList.toggle('h-[260px]', !isFull && state.waterfallTall);
+      canvas.classList.toggle('h-[168px]', !isFull && !state.waterfallTall);
     }
     if (sizeBtn) {
       sizeBtn.textContent = state.waterfallTall ? 'Med' : 'Tall';
     }
-    sound.sequenceLeadInMs = state.waterfallOpen ? 900 : 0;
-    waterfall.setBaseMidi(getBaseMidi());
+    if (fullBtn) {
+      fullBtn.textContent = isFull ? '⤢ Exit Full' : '⛶ Full';
+    }
+    sound.sequenceLeadInMs = isFull ? 1400 : (state.waterfallOpen ? 900 : 0);
+    waterfall.setKeyboardLayout(buildKeyboardLayout(state.keyRange, state.octaveShift));
     waterfall.setHints(state.hintCommon, state.hintMove);
     waterfall.setVisible(state.waterfallOpen);
+    if (state.waterfallOpen) {
+      requestAnimationFrame(() => waterfall.resize());
+    }
+  }
+
+  function setWaterfallFull(enabled) {
+    state.waterfallFull = !!enabled;
+    if (state.waterfallFull) state.waterfallOpen = true;
+    updateWaterfallUI();
+    try {
+      if (state.waterfallFull && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else if (!state.waterfallFull && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (_) {}
   }
 
   // ==========================================================================
@@ -5500,40 +5646,61 @@ function initApp() {
   function buildPiano() {
     const el = $('pianoKeys');
     el.innerHTML = '';
-    const base = getBaseMidi();
-    waterfall.setBaseMidi(base);
-    const whiteW = 100 / BASE_WHITE_OFFSETS.length;
+    const layout = buildKeyboardLayout(state.keyRange, state.octaveShift);
+    const isCompact = layout.key === 'compact';
+    const is88 = layout.key === '88';
+    waterfall.setKeyboardLayout(layout);
 
-    BASE_WHITE_OFFSETS.forEach((off, idx) => {
+    el.classList.toggle('is-full-range', !isCompact);
+    const rangeBtn = $('keyRangeBtn');
+    if (rangeBtn) {
+      rangeBtn.textContent = `Keys: ${layout.label}`;
+      rangeBtn.classList.toggle('border-[var(--primary)]', !isCompact);
+      rangeBtn.classList.toggle('text-[var(--primary)]', !isCompact);
+      rangeBtn.classList.toggle('border-[var(--card-border)]', isCompact);
+      rangeBtn.classList.toggle('text-[var(--foreground)]', isCompact);
+    }
+    const octGroup = $('octGroup');
+    if (octGroup) octGroup.classList.toggle('hidden', !layout.shiftable);
+
+    const base = layout.baseMidi;
+    const whiteW = 100 / layout.whiteOffsets.length;
+
+    layout.whiteOffsets.forEach((off, idx) => {
       const midi = base + off;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.midi = midi;
-      btn.className = 'piano-white absolute top-0 bottom-0 flex flex-col justify-end items-center pb-2 rounded-b-md cursor-pointer focus:outline-none';
+      btn.className = `piano-white absolute top-0 bottom-0 flex flex-col justify-end items-center ${is88 ? 'pb-1 rounded-b-sm' : 'pb-2 rounded-b-md'} cursor-pointer focus:outline-none`;
       btn.style.left = `${idx * whiteW}%`;
       btn.style.width = `${whiteW}%`;
-      const kb = OFF_TO_KB[off] || '';
       const isC = midi % 12 === 0;
-      const kbHtml = state.showQwerty ? `<span class="text-xs font-mono opacity-55 leading-none mb-0.5">${kb}</span>` : '';
-      btn.innerHTML = `
-        ${kbHtml}
-        <span class="text-xs ${isC ? 'font-extrabold' : 'font-semibold opacity-80'} leading-none">${isC ? midiName(midi) : pcName(midi % 12)}</span>
-      `;
+      const isMidC = midi === 60;
+      if (isCompact) {
+        const kb = OFF_TO_KB[off] || '';
+        const kbHtml = state.showQwerty ? `<span class="text-xs font-mono opacity-55 leading-none mb-0.5">${kb}</span>` : '';
+        btn.innerHTML = `
+          ${kbHtml}
+          <span class="text-xs ${isC ? 'font-extrabold' : 'font-semibold opacity-80'} leading-none">${isC ? midiName(midi) : pcName(midi % 12)}</span>
+        `;
+      } else if (isC) {
+        btn.innerHTML = `<span class="${is88 ? 'text-[9px]' : 'text-[10px]'} ${isMidC ? 'font-black text-[var(--primary)]' : 'font-bold opacity-80'} leading-none">${midiName(midi)}</span>`;
+      }
       bindKeyButton(btn, midi);
       el.appendChild(btn);
     });
 
-    BASE_BLACK_DEFS.forEach(({ off, afterWhite }) => {
+    layout.blackDefs.forEach(({ off, afterWhite }) => {
       const midi = base + off;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.midi = midi;
       const bkW = whiteW * 0.64;
-      btn.className = 'piano-black absolute top-0 h-[60%] z-10 flex flex-col justify-end items-center pb-1.5 rounded-b-md cursor-pointer focus:outline-none';
+      btn.className = `piano-black absolute top-0 h-[60%] z-10 flex flex-col justify-end items-center ${is88 ? 'pb-0.5 rounded-b-sm' : 'pb-1.5 rounded-b-md'} cursor-pointer focus:outline-none`;
       btn.style.left = `${(afterWhite + 1) * whiteW - bkW / 2}%`;
       btn.style.width = `${bkW}%`;
-      const kb = OFF_TO_KB[off] || '';
-      btn.innerHTML = state.showQwerty
+      const kb = isCompact ? (OFF_TO_KB[off] || '') : '';
+      btn.innerHTML = isCompact && state.showQwerty
         ? `<span class="text-xs font-mono opacity-80 leading-none">${kb}</span>`
         : '';
       bindKeyButton(btn, midi);
@@ -7045,7 +7212,7 @@ function initApp() {
     sound.allNotesOff();
     updateRecUI();
 
-    const leadIn = state.waterfallOpen ? 900 : 0;
+    const leadIn = (state.waterfallOpen && state.waterfallFull) ? 1400 : (state.waterfallOpen ? 900 : 0);
     if (state.waterfallOpen) {
       waterfall.scheduleFallingNotes(pairMidiEventsToNotes(take.events, take.durationMs), leadIn);
     }
@@ -7544,15 +7711,33 @@ function initApp() {
 
   $('waterfallBtn').addEventListener('click', () => {
     state.waterfallOpen = !state.waterfallOpen;
-    updateWaterfallUI();
+    if (!state.waterfallOpen && state.waterfallFull) setWaterfallFull(false);
+    else updateWaterfallUI();
   });
   $('waterfallCloseBtn').addEventListener('click', () => {
     state.waterfallOpen = false;
-    updateWaterfallUI();
+    if (state.waterfallFull) setWaterfallFull(false);
+    else updateWaterfallUI();
   });
   $('waterfallSizeBtn').addEventListener('click', () => {
     state.waterfallTall = !state.waterfallTall;
     updateWaterfallUI();
+  });
+  $('waterfallFullBtn').addEventListener('click', () => {
+    setWaterfallFull(!state.waterfallFull);
+  });
+  $('keyRangeBtn').addEventListener('click', () => {
+    const order = ['compact', '61', '88'];
+    const nextIdx = (order.indexOf(state.keyRange) + 1) % order.length;
+    state.keyRange = order[nextIdx];
+    buildPiano();
+    if (state.waterfallOpen) requestAnimationFrame(() => waterfall.resize());
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && state.waterfallFull) {
+      state.waterfallFull = false;
+      updateWaterfallUI();
+    }
   });
 
   $('latchBtn').addEventListener('click', () => {
@@ -7610,6 +7795,11 @@ function initApp() {
   window.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     const k = e.key.toLowerCase();
+    if (k === 'escape' && state.waterfallFull) {
+      e.preventDefault();
+      setWaterfallFull(false);
+      return;
+    }
     if (k === ' ' || k === 'escape') {
       e.preventDefault();
       state.activeNotes.clear();

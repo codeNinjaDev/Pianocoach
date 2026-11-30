@@ -150,12 +150,12 @@ def run_tests():
         assert page.locator("#recActions").is_hidden(), "MIDI Recorder actions should hide after Clear"
         print("  PASS  MIDI Recorder (record, play back, copy MIDI, clear)")
 
-        # 2c. Verify Piano Waterfall View (open, pixel-aligned with piano, resize Tall/Med, close)
+        # 2c. Verify Piano Waterfall View, Full-Screen Waterfall & 61/88-Key Full Keyboard View
         assert page.locator("#waterfallWrap").is_hidden(), "Waterfall should start closed by default"
         page.locator("#waterfallBtn").click()
         assert page.locator("#waterfallWrap").is_visible(), "Waterfall should open on click"
         page.locator('#pianoKeys button[data-midi="60"]').click()
-        page.wait_for_timeout(120)
+        page.wait_for_timeout(100)
         wf_box = page.locator("#waterfallCanvas").bounding_box()
         pk_box = page.locator("#pianoKeys").bounding_box()
         assert wf_box and pk_box, "Waterfall canvas and piano keys should have bounding boxes"
@@ -164,9 +164,32 @@ def run_tests():
         page.wait_for_timeout(80)
         wf_tall = page.locator("#waterfallCanvas").bounding_box()
         assert wf_tall["height"] > wf_box["height"] + 50, "Tall toggle should expand waterfall height"
+
+        # Switch keyboard range: 2.5 Oct -> 61-Key -> 88-Key (A0 to C8)
+        page.locator("#keyRangeBtn").click()
+        assert page.locator("#pianoKeys button").count() == 61, "Expected 61 keys in 61-Key mode"
+        page.locator("#keyRangeBtn").click()
+        assert page.locator("#pianoKeys button").count() == 88, "Expected 88 keys in full 88-Key mode"
+
+        # Enter Full-Screen Waterfall with 88-Key keyboard
+        page.locator("#waterfallFullBtn").click()
+        page.wait_for_timeout(150)
+        assert "is-waterfall-full" in (page.locator("#pianoDock").get_attribute("class") or "")
+        wf_full = page.locator("#waterfallCanvas").bounding_box()
+        pk_full = page.locator("#pianoKeys").bounding_box()
+        assert wf_full["height"] > 400, f"Full-screen waterfall should fill viewport, got height={wf_full['height']}"
+        assert abs(wf_full["width"] - pk_full["width"]) <= 2, "Full-screen waterfall width must match 88-key piano"
+        page.locator('#pianoKeys button[data-midi="21"]').click()
+        page.locator('#pianoKeys button[data-midi="108"]').click()
+        page.wait_for_timeout(80)
+        page.locator("#waterfallFullBtn").click()
+        page.wait_for_timeout(80)
+        assert "is-waterfall-full" not in (page.locator("#pianoDock").get_attribute("class") or "")
+        page.locator("#keyRangeBtn").click()  # Cycle back to 2.5 Oct for remaining tests
+        assert page.locator("#pianoKeys button").count() == 29
         page.locator("#waterfallCloseBtn").click()
         assert page.locator("#waterfallWrap").is_hidden(), "Waterfall should close on ✕ click"
-        print("  PASS  Piano Waterfall View (open, aligned canvas, Tall/Med resize, close)")
+        print("  PASS  Full-Screen Waterfall & 61/88-Key Full Keyboard View")
 
         # 3. Verify Real DSP Audio Analyzer (Demo Track -> Key + Chords -> Lesson)
         page.locator('.main-tab-btn[data-tab="audio"]').click()
