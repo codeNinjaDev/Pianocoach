@@ -59,12 +59,12 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
     }
 
     // Section headers: [Verse], [Chorus 1], Verse:, Bridge:
-    const secBracket = line.match(/^\[(Intro|Verse|Pre-Chorus|Chorus|Bridge|Outro|Solo|Interlude|Refrain|Hook|Coda|Turnaround|Part|Section)[^\]]*\]$/i);
+    const secBracket = line.match(/^\[(Intro|Verse|Pre-Chorus|Chorus|Bridge|Outro|Solo|Interlude|Instrumental|Refrain|Hook|Coda|Turnaround|Part|Section)[^\]]*\]$/i);
     if (secBracket) {
       currentSection = line.slice(1, -1).trim();
       continue;
     }
-    const secColon = line.match(/^(Intro|Verse|Pre-Chorus|Chorus|Bridge|Outro|Solo|Interlude|Refrain|Hook|Coda)\s*\d*\s*:$/i);
+    const secColon = line.match(/^(Intro|Verse|Pre-Chorus|Chorus|Bridge|Outro|Solo|Interlude|Instrumental|Refrain|Hook|Coda)\s*\d*\s*:$/i);
     if (secColon) {
       currentSection = line.replace(/:$/, '').trim();
       continue;
@@ -151,9 +151,19 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
 // ============================================================================
 // 4-Stage Interactive Song Lesson Generator
 // ============================================================================
-export function buildLessonFromSong({ title = 'Custom Song', artist = '', sections = [], bars = [], keyOverride = 'auto', bpm = 96, source = 'sheet' }) {
+function resolveExplicitKey(explicitKey) {
+  if (!explicitKey || typeof explicitKey !== 'string') return 'auto';
+  const s = explicitKey.trim();
+  const isMin = /\b(min|minor)\b/i.test(s) || /^[A-G][#b]?m$/.test(s);
+  const rootTok = s.replace(/\s*(major|maj|minor|min)\s*$/i, '').replace(/m$/, '');
+  const parsed = parseChordSymbol(rootTok);
+  return parsed ? `${parsed.root}:${isMin ? 'min' : 'maj'}` : 'auto';
+}
+
+export function buildLessonFromSong({ title = 'Custom Song', artist = '', explicitKey = null, sections = [], bars = [], keyOverride = 'auto', bpm = 96, source = 'sheet' }) {
   const flatBars = bars.length ? bars : sections.flatMap(s => s.bars || []);
-  const key = estimateKey(flatBars, keyOverride);
+  const effectiveKey = keyOverride && keyOverride !== 'auto' ? keyOverride : resolveExplicitKey(explicitKey);
+  const key = estimateKey(flatBars, effectiveKey);
   const flat = useFlats(key.root, key.mode);
   const keyLabel = `${pcName(key.root, flat)} ${key.mode === 'min' ? 'Minor' : 'Major'}`;
 
@@ -311,6 +321,13 @@ export const SONG_LIBRARY = [
     bpm: 76,
     tags: ['pop', 'beginner', '1-5-6-4'],
     sheet: `{title: Let It Be}\n{artist: The Beatles}\n[Verse]\n[C]When I find myself in [G]times of trouble\n[Am]Mother Mary [F]comes to me\n[C]Speaking words of [G]wisdom, let it [F]be [C]\n[Chorus]\n[Am]Let it be, [G]let it be, [F]let it be, [C]let it be\n[C]Whisper words of [G]wisdom, let it [F]be [C]`
+  },
+  {
+    title: 'Vienna',
+    artist: 'Billy Joel',
+    bpm: 64,
+    tags: ['piano', 'ballad', 'classic', 'borrowed', 'magnet', 'walkdown'],
+    sheet: `{title: Vienna}\n{artist: Billy Joel}\n{key: Bb}\n[Intro]\n| Bbaug | D7 | Eb | Ebm/Gb | F7 | Bb |\n[Verse 1]\n[Gm]Slow down you [Bb]crazy child\n[F]You're so ambitious for a [Ab]juvenile\n[Eb]But then if you're so smart tell me [Bb]why\n[C]Are you still so [D9sus4]afraid [D]\n[Gm]Where's the fire, what's the [Bb]hurry about\n[F]You better cool it off before you [Ab]burn it out\n[Eb]You got so much to do and only\n[Bb]So many [Am]hours in a [D9sus4]day [D]\n[Chorus]\n[Eb]But you know that when the [F]truth is told\n[Bb]That you can get [Dm/A]what you want\n[Gm]Or you can [Bb/F]just get old\n[Eb]You're gonna kick off before you [Am7]even get [D7]halfway [Gm7]through [C7]\n[Gb7]When will you realize\n[F]Vienna waits for [Bb]you\n[Verse 2]\n[Gm]Slow down you're [Bb]doing fine\n[F]You can't be everything you want to be\n[Ab]Before your time\n[Eb]Although it's so romantic on the [Bb]borderline to[C]night,\n[D9sus4]to[D]night\n[Gm]Too bad but it's the [Bb]life you lead\n[F]You're so ahead of yourself\n[Ab]That you forgot what you need\n[Eb]Though you can see when you're wrong\n[Bb]You know you can't always see when you're [Am]right, you're\n[D9sus4]ri-[D]ight\n[Chorus 2]\n[Eb]You got your passion, you [F]got your pride\n[Bb]But don't you know that [Dm/A]only [Gm]fools are satis[Bb/F]fied\n[Eb]Dream on, but don't i[Am7]magine they'll [D7]all come [Gm7]true [C7]\n[Gb7]When will you realize\n[F]Vienna waits for [Bb]you`
   },
   {
     title: 'Creep',

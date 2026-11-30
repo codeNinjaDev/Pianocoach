@@ -146,8 +146,8 @@ Walking down a lonely road
   assert.equal(parsed.sections.length, 2);
 });
 
-test('Builds complete 4-stage song lessons for all 16 library songs', () => {
-  assert.ok(SONG_LIBRARY.length >= 16);
+test('Builds complete 4-stage song lessons for all library songs (including Vienna)', () => {
+  assert.ok(SONG_LIBRARY.length >= 17);
   for (const s of SONG_LIBRARY) {
     const parsed = parseChordSheet(s.sheet, s.title);
     const lesson = buildLessonFromSong({ ...parsed, bpm: s.bpm });
@@ -156,10 +156,17 @@ test('Builds complete 4-stage song lessons for all 16 library songs', () => {
     assert.ok(lesson.drills.length >= 1, `${s.title} should have >=1 transition drill`);
     assert.ok(lesson.bars.length >= 4, `${s.title} should have >=4 bars`);
   }
+  const vienna = SONG_LIBRARY.find(s => s.title === 'Vienna');
+  assert.ok(vienna, 'Vienna should be in SONG_LIBRARY');
+  const vLesson = buildLessonFromSong({ ...parseChordSheet(vienna.sheet, vienna.title), bpm: vienna.bpm });
+  assert.equal(vLesson.keyLabel, 'Bb Major');
+  assert.ok(vLesson.palette.some(c => c.baseSymbol === 'D9sus4'), 'Vienna palette should include D9sus4');
+  assert.equal(detectChord([50, 60, 64, 67], true).baseSymbol, 'D9sus4');
 });
 
 test('Matches songs and parses YouTube & Spotify URLs cleanly', () => {
   assert.equal(matchSongInLibrary('Beatles Let It Be')?.title, 'Let It Be');
+  assert.equal(matchSongInLibrary('Billy Joel Vienna')?.title, 'Vienna');
   assert.equal(matchSongInLibrary('Radiohead creep')?.title, 'Creep');
   assert.equal(parseMediaUrl('https://www.youtube.com/watch?v=QDYfEBY9NM4').platform, 'youtube');
   assert.equal(parseMediaUrl('https://youtu.be/QDYfEBY9NM4').id, 'QDYfEBY9NM4');

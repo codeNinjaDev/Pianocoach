@@ -37,6 +37,8 @@ export const CHORD_TEMPLATES = [
   { q: 'madd9',  label: 'Minor Add9',    iv: [0, 2, 3, 7],     formula: '1 · b3 · 5 · 9',      prio: 9 },
   { q: 'mMaj7',  label: 'Min-Maj 7',     iv: [0, 3, 7, 11],    formula: '1 · b3 · 5 · 7',      prio: 9 },
   { q: '7sus4',  label: '7sus4',         iv: [0, 5, 7, 10],    formula: '1 · 4 · 5 · b7',      prio: 9 },
+  { q: '9sus4',  label: '9sus4',         iv: [0, 2, 5, 10],    formula: '1 · 2 · 4 · b7',      prio: 10 },
+  { q: '9sus4',  label: '9sus4 (full)',  iv: [0, 2, 5, 7, 10], formula: '1 · 2 · 4 · 5 · b7',  prio: 11 },
   { q: 'maj9',   label: 'Major 9',       iv: [0, 2, 4, 7, 11], formula: '1 · 3 · 5 · 7 · 9',   prio: 12 },
   { q: '9',      label: 'Dominant 9',    iv: [0, 2, 4, 7, 10], formula: '1 · 3 · 5 · b7 · 9',  prio: 12 },
   { q: 'm9',     label: 'Minor 9',       iv: [0, 2, 3, 7, 10], formula: '1 · b3 · 5 · b7 · 9', prio: 12 },
@@ -103,7 +105,7 @@ export function detectChord(midiNotes, flat = false) {
 export function parseChordSymbol(str) {
   if (!str || typeof str !== 'string') return null;
   const cleaned = str.trim().replace(/[()[\],|]/g, '');
-  const m = cleaned.match(/^([A-G])([#b]?)(maj9|maj7|maj|min9|min7|min6|min|mMaj7|madd9|add9|m7b5|dim7|dim|aug|7sus4|sus4|sus2|m9|m7|m6|m|M7|Δ7|Δ|°7|°|ø7|ø|9|7|6|5|\+|-7|-)?(?:\/([A-G][#b]?))?$/);
+  const m = cleaned.match(/^([A-G])([#b]?)(maj9|maj7|maj|min9|min7|min6|min|mMaj7|madd9|add9|m7b5|dim7|dim|aug|9sus4|7sus4|sus4|sus2|m9|m7|m6|m|M7|Δ7|Δ|°7|°|ø7|ø|9|7|6|5|\+|-7|-)?(?:\/([A-G][#b]?))?$/);
   if (!m) return null;
 
   const baseMap = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -137,8 +139,9 @@ export function parseChordSymbol(str) {
 
   const tpl = CHORD_TEMPLATES.find(t => t.q === q && !t.shell) || CHORD_TEMPLATES[0];
   const flat = acc === 'b';
+  const slashFlat = m[4] ? m[4].includes('b') : flat;
   const baseSymbol = pcName(root, flat) + tpl.q;
-  const slash = bass !== root ? `/${pcName(bass, flat)}` : '';
+  const slash = bass !== root ? `/${pcName(bass, slashFlat)}` : '';
   return {
     root,
     bass,
@@ -157,7 +160,7 @@ export const MAJ_DIATONIC = [
   { deg: 2,  qual: ['m', 'm7', 'm9', 'madd9', 'm6'], roman: 'ii' },
   { deg: 4,  qual: ['m', 'm7'], roman: 'iii' },
   { deg: 5,  qual: ['', 'maj7', '6', 'add9', 'maj9', 'sus2'], roman: 'IV' },
-  { deg: 7,  qual: ['', '7', '9', 'sus4', '7sus4', 'add9'], roman: 'V' },
+  { deg: 7,  qual: ['', '7', '9', 'sus4', '7sus4', '9sus4', 'add9'], roman: 'V' },
   { deg: 9,  qual: ['m', 'm7', 'm9', 'madd9'], roman: 'vi' },
   { deg: 11, qual: ['dim', 'm7b5'], roman: 'vii°' },
 ];
@@ -182,7 +185,7 @@ export function estimateKey(chords, manualKey = 'auto') {
 
   if (list.length === 1) {
     const c = list[0];
-    if (c.q === '7' || c.q === '9' || c.q === '7sus4') {
+    if (c.q === '7' || c.q === '9' || c.q === '7sus4' || c.q === '9sus4') {
       return { root: (c.root + 5) % 12, mode: 'maj' };
     }
     if (c.q.startsWith('m') && !c.q.startsWith('maj')) {
@@ -218,7 +221,7 @@ export function getRomanNumeral(chord, key) {
   const deg = (chord.root - key.root + 12) % 12;
   const isMinor = chord.q.startsWith('m') && !chord.q.startsWith('maj');
   const isDim = chord.q === 'dim' || chord.q === 'dim7' || chord.q === 'm7b5';
-  const isDom = chord.q === '7' || chord.q === '9' || chord.q === '7sus4';
+  const isDom = chord.q === '7' || chord.q === '9' || chord.q === '7sus4' || chord.q === '9sus4';
   const majMap = { 0:'I', 1:'bII', 2:'II', 3:'bIII', 4:'III', 5:'IV', 6:'#IV', 7:'V', 8:'bVI', 9:'VI', 10:'bVII', 11:'VII' };
   let base = majMap[deg];
   if (isMinor || isDim) base = base.toLowerCase();
@@ -237,12 +240,12 @@ export function getChordJob(chord, key) {
   }
   const deg = (chord.root - key.root + 12) % 12;
   const isMin = chord.q.startsWith('m') && !chord.q.startsWith('maj');
-  const isDom = chord.q === '7' || chord.q === '9' || chord.q === '7sus4';
+  const isDom = chord.q === '7' || chord.q === '9' || chord.q === '7sus4' || chord.q === '9sus4';
   const flat = useFlats(key.root, key.mode);
   const homeName = pcName(key.root, flat);
 
   if (key.mode === 'maj') {
-    if (deg === 0 && !isMin && !isDom) return { job: 'Home', badge: 'Home (1)', color: 'success', plain: `Home base in ${homeName} — settled, open, and grounded.` };
+    if (deg === 0 && !isMin && !isDom && chord.q !== 'aug') return { job: 'Home', badge: 'Home (1)', color: 'success', plain: `Home base in ${homeName} — settled, open, and grounded.` };
     if (deg === 9 && isMin) return { job: 'Emotional Home', badge: 'Emotional (6)', color: 'primary', plain: `Relative minor — shares 2 notes with ${homeName}, turning Home reflective.` };
     if (deg === 4 && isMin) return { job: 'Soft Home', badge: 'Soft (3)', color: 'primary', plain: `Gentle bridge chord — shares 2 notes with both Home and Emotional 6.` };
     if (deg === 5 && !isMin) return { job: 'Journey', badge: 'Journey (4)', color: 'accent', plain: `Steps away from Home — lifts the energy and opens up the story.` };
@@ -386,7 +389,7 @@ export function explainTransition(fromChord, toChord, key, plainOnly = false) {
   const fromDeg = (fromChord.root - key.root + 12) % 12;
   const toDeg = (toChord.root - key.root + 12) % 12;
   const rootStep = (toChord.root - fromChord.root + 12) % 12;
-  const fromIsDom = fromChord.q === '7' || fromChord.q === '9';
+  const fromIsDom = fromChord.q === '7' || fromChord.q === '9' || fromChord.q === '7sus4' || fromChord.q === '9sus4';
 
   let plain = toJob.plain;
   let tricky = false;
