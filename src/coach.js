@@ -7,6 +7,8 @@ import {
   midiName,
   useFlats,
   detectChord,
+  parseChordSymbol,
+  buildVoicing,
   bestVoiceLeading,
 } from './theory.js';
 
@@ -28,11 +30,11 @@ export function chooseArrangementStyle(song) {
 }
 
 function chooseBassMidi(pc, prevBass = null) {
-  // Keep bass rich and clear in Yamaha's sweet spot (E2 [40] to G3 [55])
-  const candidates = [36 + pc, 48 + pc].filter(n => n >= 36 && n <= 55);
-  if (!candidates.length) return 36 + (pc % 12);
+  // Keep upper LH bass rich and clear in Yamaha's sweet spot (E2 [40] to G3 [55])
+  const candidates = [36 + pc, 48 + pc].filter(n => n >= 38 && n <= 53);
+  if (!candidates.length) return 38 + (pc % 12);
   if (prevBass === null) {
-    return candidates.find(n => n >= 40 && n <= 52) || candidates[0];
+    return candidates.find(n => n >= 40 && n <= 50) || candidates[0];
   }
   return candidates.reduce((best, n) =>
     Math.abs(n - prevBass) < Math.abs(best - prevBass) ? n : best
@@ -40,20 +42,232 @@ function chooseBassMidi(pc, prevBass = null) {
 }
 
 function placeRhChord(rawNotes) {
-  // Keep RH voicing singing cleanly above the bass (G3 [55] to G5 [79])
+  // Keep RH voicing singing cleanly above the bass (A3 [57] to E5 [76])
   const sorted = [...(rawNotes || [60, 64, 67])].sort((a, b) => a - b);
   return sorted.map(n => {
     let m = n;
-    while (m < 55) m += 12;
-    while (m > 79) m -= 12;
+    while (m < 57) m += 12;
+    while (m > 76) m -= 12;
     return m;
   }).sort((a, b) => a - b);
 }
 
+// Stepwise passing bass note connecting current bass to next chord's bass
+function computePassingBass(currBass, nextBass) {
+  if (currBass === null || nextBass === null) return null;
+  const diff = nextBass - currBass;
+  if (diff === 2 || diff === -2) return currBass + Math.sign(diff);
+  if (diff === 3 || diff === 4) return currBass + 2;
+  if (diff === -3 || diff === -4) return currBass - 2;
+  return null;
+}
+
+/**
+ * Hand-crafted Signature Two-Hand Piano Performance for "Let It Be" (C Major, 72 BPM)
+ * Includes Paul McCartney gospel voicings, singing top melody, passing bass,
+ * and the iconic F -> C/E -> Dm7 -> C descending turnaround, locked bar-for-bar
+ * to the 16-slot song sheet.
+ */
+function arrangeLetItBeSignature(bars, startBar, baseBpm) {
+  const beatMs = 60000 / baseBpm;
+  const events = [];
+  const noteBlocks = [];
+  const barTimings = [];
+
+  const pushNote = (midi, startMs, durMs, vel) => {
+    const t0 = Math.max(0, Math.round(startMs));
+    const t1 = t0 + Math.max(70, Math.round(durMs));
+    const v = Math.max(28, Math.min(115, Math.round(vel)));
+    events.push({ t: t0, type: 'noteOn', midi, vel: v });
+    events.push({ t: t1, type: 'noteOff', midi, vel: 0 });
+    noteBlocks.push({ midi, startMs: t0, endMs: t1, vel: v });
+  };
+  const pushChord = (notes, startMs, durMs, baseVel, topBoost = 8, spreadMs = 3) => {
+    const sorted = [...notes].sort((a, b) => a - b);
+    sorted.forEach((m, i) => {
+      const isTop = i === sorted.length - 1;
+      const v = baseVel + (isTop ? topBoost : (i === 0 ? -3 : 0));
+      pushNote(m, startMs + i * spreadMs, durMs, v);
+    });
+  };
+  const pushPedal = (tMs, val) => {
+    events.push({ t: Math.max(0, Math.round(tMs)), type: 'cc', controller: 64, value: val });
+  };
+
+  // 16 slots matching Let It Be's Verse (0..7) + Chorus (8..15)
+  const SLOTS = [
+    // 0: C — "When I find myself in"
+    {
+      beats: 2, lh: [36, 48], rh: [60, 64, 67], rh2: [60, 64],
+      mel: [[0, 67, 0.46, 80], [0.5, 67, 0.46, 78], [1.0, 67, 0.46, 82], [1.5, 69, 0.46, 84]],
+    },
+    // 1: G — "times of trouble"
+    {
+      beats: 2, lh: [31, 43], rh: [59, 62, 67], rh2: [59, 62],
+      mel: [[0, 64, 0.46, 80], [0.5, 67, 0.46, 78], [1.0, 67, 0.46, 82], [1.5, 72, 0.34, 84], [1.75, 74, 0.28, 84]],
+    },
+    // 2: Am — "Mother Mary" (with G2 passing bass!)
+    {
+      beats: 2, lh: [33, 45], lhPass: [1.5, 43, 0.46, 62], rh: [60, 64, 69], rh2: [60, 64, 69],
+      mel: [[0, 76, 0.46, 86], [0.5, 76, 0.46, 84], [1.0, 76, 0.46, 86], [1.5, 74, 0.46, 82]],
+    },
+    // 3: F — "comes to me" (with warm F6/Fmaj7 gospel inner motion)
+    {
+      beats: 2, lh: [29, 41], rh: [60, 65, 69], rh2: [60, 62, 69],
+      mel: [[0, 74, 0.46, 84], [0.5, 72, 0.46, 80], [1.0, 72, 0.92, 82]],
+    },
+    // 4: C — "Speaking words of"
+    {
+      beats: 2, lh: [36, 48], rh: [64, 67, 72], rh2: [64, 67],
+      mel: [[0, 76, 0.46, 86], [0.5, 76, 0.46, 84], [1.0, 77, 0.46, 88], [1.5, 76, 0.46, 84]],
+    },
+    // 5: G — "wisdom, let it"
+    {
+      beats: 2, lh: [31, 43], rh: [62, 67, 71], rh2: [62, 67],
+      mel: [[0, 76, 0.46, 84], [0.5, 74, 0.46, 82], [1.0, 74, 0.46, 80], [1.5, 72, 0.46, 78]],
+    },
+    // 6: F — Iconic Let It Be descending turnaround: F -> C/E -> Dm7
+    {
+      beats: 2, turnaround: true,
+    },
+    // 7: C — Warm resolution + F/C gospel sway -> C
+    {
+      beats: 2, resolveSway: true,
+    },
+    // 8: Am (Chorus) — "Let it be,"
+    {
+      beats: 2, chorus: true, lh: [33, 45], rh: [60, 64, 69], rh2: [60, 64, 69],
+      mel: [[0, 76, 0.46, 90], [0.5, 76, 0.46, 86], [1.0, 74, 0.46, 86], [1.5, 72, 0.46, 84]],
+    },
+    // 9: G (Chorus) — "let it be,"
+    {
+      beats: 2, chorus: true, lh: [31, 43], rh: [62, 67, 71], rh2: [62, 67, 71],
+      mel: [[0, 76, 0.46, 88], [0.5, 79, 0.46, 92], [1.0, 81, 0.46, 94], [1.5, 79, 0.46, 88]],
+    },
+    // 10: F (Chorus) — "let it be,"
+    {
+      beats: 2, chorus: true, lh: [29, 41], rh: [60, 65, 69], rh2: [60, 65, 69],
+      mel: [[0, 79, 0.46, 90], [0.5, 76, 0.46, 86], [1.0, 74, 0.46, 84], [1.5, 72, 0.46, 82]],
+    },
+    // 11: C (Chorus) — "let it be"
+    {
+      beats: 2, chorus: true, lh: [36, 48], rh: [64, 67, 72], rh2: [60, 64, 67],
+      mel: [[0, 76, 0.46, 88], [0.5, 74, 0.46, 84], [1.0, 72, 0.92, 86]],
+    },
+    // 12: C — "Whisper words of"
+    {
+      beats: 2, chorus: true, lh: [36, 48], rh: [64, 67, 72], rh2: [64, 67],
+      mel: [[0, 76, 0.46, 88], [0.5, 76, 0.46, 86], [1.0, 77, 0.46, 90], [1.5, 76, 0.46, 86]],
+    },
+    // 13: G — "wisdom, let it"
+    {
+      beats: 2, chorus: true, lh: [31, 43], rh: [62, 67, 71], rh2: [62, 67],
+      mel: [[0, 76, 0.46, 86], [0.5, 74, 0.46, 84], [1.0, 74, 0.46, 82], [1.5, 72, 0.46, 80]],
+    },
+    // 14: F — Final iconic turnaround F -> C/E -> Dm7 (ritardando)
+    {
+      beats: 2, turnaround: true, rit: 1.09,
+    },
+    // 15: C — Final warm gospel roll & hold
+    {
+      beats: 3.5, finalCadence: true, rit: 1.16,
+    },
+  ];
+
+  let cursorMs = 0;
+  bars.forEach((_, localIdx) => {
+    const absIdx = startBar + localIdx;
+    const spec = SLOTS[absIdx % SLOTS.length];
+    const isFinal = localIdx === bars.length - 1;
+    const bMs = beatMs * (spec.rit || (isFinal ? 1.14 : 1.0));
+    const slotBeats = isFinal && spec.finalCadence ? spec.beats : (spec.beats || 2);
+    const barStart = cursorMs;
+    const barDur = bMs * slotBeats;
+
+    barTimings.push({ barIdx: absIdx, startMs: Math.round(barStart), endMs: Math.round(barStart + barDur) });
+    events.push({ t: Math.round(barStart), type: 'bar', barIdx: absIdx });
+
+    if (localIdx > 0) pushPedal(barStart - 22, 0);
+
+    if (spec.turnaround) {
+      // Iconic Let It Be descending gospel riff: F -> C/E -> Dm7 (no pedal blur!)
+      pushPedal(barStart + 25, 0);
+      // F (beat 0.0)
+      pushNote(41, barStart, bMs * 0.72, 74);
+      pushChord([65, 69, 72], barStart + 2, bMs * 0.72, 76, 10, 2);
+      // C/E (beat 0.75 — classic 16th-note gospel push!)
+      const t2 = barStart + bMs * 0.75;
+      pushNote(40, t2, bMs * 0.48, 70);
+      pushChord([64, 67, 72], t2 + 2, bMs * 0.48, 74, 8, 2);
+      // Dm7 (beat 1.25)
+      const t3 = barStart + bMs * 1.25;
+      pushNote(38, t3, bMs * 0.70, 74);
+      pushChord([62, 65, 69, 72], t3 + 2, bMs * 0.70, 76, 8, 2);
+    } else if (spec.resolveSway) {
+      // Warm C resolution -> gentle F/C church sway -> C
+      pushPedal(barStart + 30, 127);
+      pushNote(36, barStart, barDur * 0.92, 60);
+      pushNote(48, barStart + 3, barDur * 0.92, 70);
+      pushChord([60, 64, 67, 72], barStart + 4, bMs * 0.92, 74, 8, 4);
+      // Beat 1.0: soft F/C plagal sway
+      pushPedal(barStart + bMs * 0.96, 0);
+      pushPedal(barStart + bMs * 1.04, 127);
+      pushChord([60, 65, 69], barStart + bMs, bMs * 0.48, 60, 6, 3);
+      // Beat 1.5: settle back to C
+      pushChord([60, 64, 67], barStart + bMs * 1.5, bMs * 0.46, 64, 6, 3);
+    } else if (spec.finalCadence || isFinal) {
+      // Lush resolving C chord roll & hold
+      pushPedal(barStart + 30, 127);
+      pushNote(36, barStart, barDur * 0.90, 64);
+      pushNote(48, barStart + 8, barDur * 0.90, 72);
+      pushChord([60, 64, 67, 72, 76], barStart + 18, barDur * 0.88, 76, 10, 22);
+      pushPedal(barStart + barDur * 0.94, 0);
+    } else {
+      pushPedal(barStart + 30, 127);
+      const lift = spec.chorus ? 5 : 0;
+      // LH warm octave root
+      pushNote(spec.lh[0], barStart, barDur * 0.88, 54 + lift);
+      pushNote(spec.lh[1], barStart + 3, barDur * 0.84, 66 + lift);
+      if (spec.lhPass) {
+        const [pBeat, pMidi, pDur, pVel] = spec.lhPass;
+        pushNote(pMidi, barStart + pBeat * bMs, pDur * bMs, pVel + lift);
+      }
+      // RH beat 1 & beat 2 tight gospel comping underneath singing melody
+      pushChord(spec.rh, barStart + 2, bMs * 0.90, 62 + lift, 6, 3);
+      if (spec.rh2) {
+        pushChord(spec.rh2, barStart + bMs + 3, bMs * 0.86, 56 + lift, 5, 3);
+      }
+      // Singing vocal melody on top!
+      if (spec.mel) {
+        for (const [mBeat, mMidi, mDur, mVel] of spec.mel) {
+          pushNote(mMidi, barStart + mBeat * bMs, mDur * bMs, mVel + lift);
+        }
+      }
+    }
+
+    cursorMs += barDur;
+  });
+
+  const order = { bar: 0, cc: 1, noteOff: 2, noteOn: 3 };
+  events.sort((a, b) => a.t - b.t || (order[a.type] ?? 4) - (order[b.type] ?? 4));
+  noteBlocks.sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
+
+  return {
+    events,
+    noteBlocks,
+    barTimings,
+    durationMs: Math.round(cursorMs),
+    style: 'signature',
+    signature: true,
+    bpm: baseBpm,
+  };
+}
+
 /**
  * Arrange a song lesson into an expressive two-hand piano performance with
- * voice-led RH chords, walking/arpeggiated LH bass, dynamic shaping, clean
- * CC 64 re-pedaling, and phrase-ending ritardando.
+ * true harmonic rhythm (1-, 2-, 3-, 4-beat chords), tight piano attacks,
+ * octave + stepwise passing LH bass, phrase dynamics, clean CC 64 re-pedaling,
+ * and Signature Two-Hand Performances for flagship classics.
  */
 export function arrangeSongForPiano(song, opts = {}) {
   const allBars = song?.bars || [];
@@ -64,11 +278,19 @@ export function arrangeSongForPiano(song, opts = {}) {
   const startBar = Math.max(0, opts.startBar || 0);
   const count = opts.barCount ? Math.min(opts.barCount, allBars.length - startBar) : (allBars.length - startBar);
   const bars = allBars.slice(startBar, startBar + count);
-  const style = opts.style && opts.style !== 'auto' ? opts.style : chooseArrangementStyle(song);
+  const requestedStyle = opts.style && opts.style !== 'auto' ? opts.style : null;
+  const style = requestedStyle || chooseArrangementStyle(song);
   const speed = Math.max(0.5, Math.min(1.5, opts.speed || 1.0));
   const baseBpm = Math.max(52, Math.min(160, Math.round((song.bpm || 90) * speed)));
+
+  // Use hand-crafted Signature Piano Performance for flagship classics in Auto / Ballad mode
+  const titleLower = (song.title || '').toLowerCase();
+  if ((!requestedStyle || requestedStyle === 'ballad') && titleLower.includes('let it be') && allBars.length >= 8 && (song.key?.root ?? 0) === 0) {
+    return arrangeLetItBeSignature(bars, startBar, baseBpm);
+  }
+
   const beatMs = 60000 / baseBpm;
-  const beatsPerBar = style === 'arpeggio' && /hallelujah/i.test(song.title || '') ? 3 : 4;
+  const defaultBeats = song.beatsPerMeasure || (style === 'arpeggio' && /hallelujah/i.test(song.title || '') ? 3 : 4);
 
   const events = [];
   const noteBlocks = [];
@@ -76,8 +298,8 @@ export function arrangeSongForPiano(song, opts = {}) {
 
   const pushNote = (midi, startMs, durMs, vel) => {
     const t0 = Math.max(0, Math.round(startMs));
-    const t1 = t0 + Math.max(90, Math.round(durMs));
-    const v = Math.max(28, Math.min(118, Math.round(vel)));
+    const t1 = t0 + Math.max(75, Math.round(durMs));
+    const v = Math.max(28, Math.min(116, Math.round(vel)));
     events.push({ t: t0, type: 'noteOn', midi, vel: v });
     events.push({ t: t1, type: 'noteOff', midi, vel: 0 });
     noteBlocks.push({ midi, startMs: t0, endMs: t1, vel: v });
@@ -87,105 +309,179 @@ export function arrangeSongForPiano(song, opts = {}) {
     events.push({ t: Math.max(0, Math.round(tMs)), type: 'cc', controller: 64, value: val });
   };
 
+  // Precompute bass MIDI per bar so we can generate smooth stepwise passing bass notes
+  let tempPrev = null;
+  const barBasses = bars.map(bar => {
+    const bassPc = bar.bass !== undefined && bar.bass !== null ? bar.bass : (bar.root || 0);
+    const b = chooseBassMidi(bassPc, tempPrev);
+    tempPrev = b;
+    return b;
+  });
+
   let cursorMs = 0;
-  let prevBass = null;
+  const phraseArc = [-2, 2, 5, -3];
 
   bars.forEach((bar, localIdx) => {
     const isLast = localIdx === bars.length - 1;
     const isPenultimate = bars.length >= 3 && localIdx === bars.length - 2;
-    // Gentle musical ritardando on the final 2 bars
-    const localBeat = isLast ? beatMs * 1.18 : (isPenultimate ? beatMs * 1.07 : beatMs);
-    const barDur = localBeat * beatsPerBar;
+    const chordBeats = Number.isFinite(Number(bar.beats)) && Number(bar.beats) >= 0.5
+      ? Number(bar.beats)
+      : defaultBeats;
+
+    // Gentle musical ritardando on the final 2 chords
+    const localBeat = isLast ? beatMs * 1.15 : (isPenultimate ? beatMs * 1.06 : beatMs);
+    const effectiveBeats = isLast ? Math.max(chordBeats, 3) : chordBeats;
+    const barDur = localBeat * effectiveBeats;
     const barStart = cursorMs;
 
     barTimings.push({ barIdx: startBar + localIdx, startMs: Math.round(barStart), endMs: Math.round(barStart + barDur) });
     events.push({ t: Math.round(barStart), type: 'bar', barIdx: startBar + localIdx });
 
-    const bassPc = bar.bass !== undefined && bar.bass !== null ? bar.bass : (bar.root || 0);
-    const bass = chooseBassMidi(bassPc, prevBass);
-    prevBass = bass;
-    const fifth = bass + 7 <= 60 ? bass + 7 : bass - 5;
+    const bass = barBasses[localIdx];
+    const nextBass = localIdx + 1 < barBasses.length ? barBasses[localIdx + 1] : null;
+    const lowOct = bass - 12 >= 28 ? bass - 12 : null;
+    const fifth = bass + 7 <= 58 ? bass + 7 : bass - 5;
+    const passingBass = computePassingBass(bass, nextBass);
     const rh = placeRhChord(bar.voicing?.notes);
     const topNote = rh[rh.length - 1];
 
-    // Clean re-pedaling: brief lift right before chord lands, then press smoothly after attack
-    if (localIdx > 0) pushPedal(barStart - 30, 0);
-    pushPedal(barStart + 45, style === 'pop' ? 76 : 110);
+    const isChorus = /chorus|bridge|hook/i.test(bar.section || '');
+    const dynBoost = (isChorus ? 6 : 0) + phraseArc[localIdx % 4];
 
-    // Expressive chord-strum helper (top note sings slightly louder!)
-    const playRhVoicing = (t, dur, baseVel, strumMs = 14) => {
+    // Clean Yamaha-friendly re-pedaling (0 / 127); keep rapid 1-beat chords crisp & unblurred
+    if (localIdx > 0) pushPedal(barStart - 22, 0);
+    if (effectiveBeats <= 1.25) {
+      pushPedal(barStart + 20, 0);
+    } else {
+      pushPedal(barStart + 32, style === 'pop' ? 0 : 127);
+    }
+
+    // Crisp, tight piano chord attack (2-4ms human spread, NOT a cheesy guitar strum)
+    const playRhVoicing = (t, dur, baseVel, spreadMs = 3) => {
       rh.forEach((m, i) => {
         const isTop = m === topNote;
-        const v = baseVel + (isTop ? 12 : (i === 0 ? -4 : 0));
-        pushNote(m, t + i * strumMs, dur, v);
+        const v = baseVel + dynBoost + (isTop ? 10 : (i === 0 ? -3 : 0));
+        pushNote(m, t + i * spreadMs, dur, v);
       });
+    };
+
+    const playLhOctave = (t, dur, baseVel) => {
+      pushNote(bass, t, dur, baseVel + dynBoost);
+      if (lowOct !== null) pushNote(lowOct, t + 2, dur * 0.96, baseVel - 10 + dynBoost);
     };
 
     if (isLast) {
       // Warm resolved ending chord with lush roll & hold
-      pushNote(bass, barStart, barDur * 0.92, 82);
-      if (bass - 12 >= 28) pushNote(bass - 12, barStart + 8, barDur * 0.9, 68);
-      playRhVoicing(barStart + 20, barDur * 0.9, 80, 28);
+      playLhOctave(barStart, barDur * 0.92, 74);
+      playRhVoicing(barStart + 14, barDur * 0.90, 76, 22);
       pushPedal(barStart + barDur * 0.95, 0);
       cursorMs += barDur;
       return;
     }
 
+    // Rapid passing chord (<= 1.25 beats): single crisp musical hit!
+    if (effectiveBeats <= 1.25) {
+      pushNote(bass, barStart, barDur * 0.88, 72 + dynBoost);
+      playRhVoicing(barStart + 2, barDur * 0.86, 74, 2);
+      cursorMs += barDur;
+      return;
+    }
+
     if (style === 'arpeggio') {
-      // Flowing broken-chord accompaniment (LH root-5th-octave + RH ripple)
+      // Flowing piano-hand broken chord scaled to exact chordBeats (2, 3, or 4 beats)
       const eighth = localBeat / 2;
-      const steps = beatsPerBar * 2;
-      const lhPattern = [bass, fifth, bass + 12 <= 62 ? bass + 12 : fifth, fifth];
+      const steps = Math.max(2, Math.round(effectiveBeats * 2));
+      const pool = [bass, fifth, ...rh];
+      const pattern = steps <= 4
+        ? [bass, rh[0], rh[1] || rh[0], topNote]
+        : [bass, fifth, rh[0], rh[1] || rh[0], topNote, rh[1] || rh[0], rh[0], topNote];
       for (let s = 0; s < steps; s++) {
         const t = barStart + s * eighth;
-        const accent = s === 0 ? 84 : (s % 2 === 0 ? 72 : 62);
-        if (s < 3) {
-          pushNote(lhPattern[s % lhPattern.length], t, eighth * 2.2, accent);
-        } else if (s === 4 && beatsPerBar === 4) {
-          pushNote(bass, t, eighth * 2.2, 70);
-        }
-        const rhNote = rh[s % rh.length];
-        const isTop = rhNote === topNote;
-        pushNote(rhNote, t + (s === 0 ? 10 : 0), eighth * 1.9, accent + (isTop ? 11 : 2));
+        const m = pattern[s % pattern.length] || pool[s % pool.length];
+        const accent = s === 0 ? 78 : (s % 2 === 0 ? 68 : 58);
+        const isTop = m === topNote;
+        pushNote(m, t, eighth * (s === 0 ? 3.2 : 1.9), accent + dynBoost + (isTop ? 9 : 0));
+      }
+      if (lowOct !== null && effectiveBeats >= 3) {
+        pushNote(lowOct, barStart, barDur * 0.86, 54 + dynBoost);
       }
     } else if (style === 'pop') {
-      // Punchy pop/rock piano comp: beat 1, "and" of 2, beat 3.5/4 + crisp bass
-      pushNote(bass, barStart, localBeat * 1.4, 88);
-      playRhVoicing(barStart + 8, localBeat * 0.85, 84, 10);
-
-      pushNote(fifth, barStart + localBeat * 1.5, localBeat * 0.6, 72);
-      playRhVoicing(barStart + localBeat * 1.5, localBeat * 0.75, 76, 8);
-
-      pushNote(bass, barStart + localBeat * 2.5, localBeat * 0.9, 78);
-      playRhVoicing(barStart + localBeat * 3.0, localBeat * 0.85, 80, 10);
+      // Tight, punchy pop/rock piano comp scaled to 2, 3, or 4 beats
+      playLhOctave(barStart, localBeat * Math.min(1.4, effectiveBeats * 0.85), 80);
+      playRhVoicing(barStart + 2, localBeat * 0.72, 78, 2);
+      if (effectiveBeats >= 2.5) {
+        pushNote(bass, barStart + localBeat * 1.5, localBeat * 0.45, 64 + dynBoost);
+        playRhVoicing(barStart + localBeat * 1.5, localBeat * 0.65, 70, 2);
+      } else if (effectiveBeats >= 1.8) {
+        playRhVoicing(barStart + localBeat, localBeat * 0.65, 68, 2);
+        if (passingBass) pushNote(passingBass, barStart + localBeat * 1.5, localBeat * 0.45, 64 + dynBoost);
+      }
+      if (effectiveBeats >= 3.5) {
+        pushNote(passingBass || bass, barStart + localBeat * 2.5, localBeat * 0.75, 70 + dynBoost);
+        playRhVoicing(barStart + localBeat * 3.0, localBeat * 0.75, 74, 2);
+      }
     } else if (style === 'jazz') {
-      // Warm swung comping with LH bass + 7th/3rd shell & gentle off-beat push
-      const swing = localBeat * 0.64;
-      pushNote(bass, barStart, localBeat * 1.75, 80);
-      playRhVoicing(barStart + 10, localBeat * 1.15, 78, 18);
-
-      // Gentle swung comp hit on "and" of 2
-      playRhVoicing(barStart + localBeat + swing, localBeat * 0.95, 70, 14);
-      // Walking approach bass on beat 3
-      pushNote(fifth, barStart + localBeat * 2, localBeat * 1.6, 72);
-      // Soft top-note shimmer on beat 4
-      pushNote(topNote, barStart + localBeat * 3, localBeat * 0.85, 74);
+      // Swung jazz piano comping + walking bass scaled to exact chordBeats
+      const swing = localBeat * 0.62;
+      pushNote(bass, barStart, localBeat * 0.94, 74 + dynBoost);
+      playRhVoicing(barStart + 4, localBeat * 0.90, 72, 6);
+      if (effectiveBeats >= 2) {
+        const walk2 = passingBass || (bass + 2 <= 55 ? bass + 2 : bass - 2);
+        pushNote(walk2, barStart + localBeat, localBeat * 0.90, 68 + dynBoost);
+        playRhVoicing(barStart + localBeat + swing * 0.5, localBeat * 0.70, 64, 5);
+      }
+      if (effectiveBeats >= 3) {
+        pushNote(fifth, barStart + localBeat * 2, localBeat * 0.92, 70 + dynBoost);
+      }
+      if (effectiveBeats >= 4) {
+        const approach = nextBass !== null ? (nextBass > bass ? nextBass - 1 : nextBass + 1) : bass;
+        pushNote(approach, barStart + localBeat * 3, localBeat * 0.90, 68 + dynBoost);
+        playRhVoicing(barStart + localBeat * 2 + swing, localBeat * 0.85, 68, 5);
+      }
     } else {
-      // 'ballad': Classic Billy Joel / Beatles piano ballad pulse
-      pushNote(bass, barStart, localBeat * 1.85, 84);
-      if (bass + 12 <= 58) pushNote(bass + 12, barStart + 14, localBeat * 1.7, 68);
-      playRhVoicing(barStart + 10, localBeat * 0.92, 82, 16);
+      // 'ballad': Authentic Beatles / Billy Joel ballad groove
+      if (effectiveBeats <= 2.25) {
+        // 2-beat half-bar ballad (e.g. Let It Be, Vienna verse/chorus)
+        playLhOctave(barStart, barDur * 0.90, 68);
+        playRhVoicing(barStart + 2, localBeat * 0.88, 74, 3);
+        // Beat 2: gentle breathing RH pulse
+        playRhVoicing(barStart + localBeat + 2, localBeat * 0.84, 62, 3);
+        // Smooth stepwise passing bass note walking into the next chord
+        if (passingBass) {
+          pushNote(passingBass, barStart + localBeat * 1.5, localBeat * 0.46, 58 + dynBoost);
+        }
+      } else if (effectiveBeats <= 3.25) {
+        // 3/4 waltz ballad (e.g. Hallelujah, Perfect): warm 1 - 2 - 3 sway
+        playLhOctave(barStart, barDur * 0.90, 70);
+        playRhVoicing(barStart + 3, localBeat * 0.92, 74, 4);
+        playRhVoicing(barStart + localBeat + 2, localBeat * 0.82, 60, 3);
+        playRhVoicing(barStart + localBeat * 2 + 2, localBeat * 0.82, 63, 3);
+      } else {
+        // 4-beat full-bar ballad (e.g. Hey Jude): held low bass + soft off-beat thumb pulse + tight RH pulses!
+        if (lowOct !== null) {
+          pushNote(lowOct, barStart, barDur * 0.92, 56 + dynBoost);
+        } else {
+          pushNote(bass, barStart, localBeat * 1.4, 66 + dynBoost);
+        }
+        playRhVoicing(barStart + 2, localBeat * 0.84, 76, 3);
+        // "and" of 1: gentle McCartney LH thumb pulse
+        pushNote(bass, barStart + localBeat * 0.5, localBeat * 0.45, 48 + dynBoost);
 
-      // Beat 2: gentle RH chord pulse
-      playRhVoicing(barStart + localBeat, localBeat * 0.88, 66, 12);
+        // Beat 2: warm RH pulse + "and" of 2 soft thumb pulse
+        playRhVoicing(barStart + localBeat + 2, localBeat * 0.82, 64, 3);
+        pushNote(bass, barStart + localBeat * 1.5, localBeat * 0.45, 46 + dynBoost);
 
-      // Beat 3: warm LH 5th + RH pulse
-      pushNote(fifth, barStart + localBeat * 2, localBeat * 1.7, 74);
-      playRhVoicing(barStart + localBeat * 2 + 8, localBeat * 0.92, 74, 14);
+        // Beat 3: steady RH re-articulation + "and" of 3 thumb pulse
+        playRhVoicing(barStart + localBeat * 2 + 2, localBeat * 0.84, 70, 3);
+        pushNote(bass, barStart + localBeat * 2.5, localBeat * 0.45, 48 + dynBoost);
 
-      // Beat 4: delicate RH lift leading into next bar
-      if (beatsPerBar >= 4) {
-        playRhVoicing(barStart + localBeat * 3, localBeat * 0.82, 64, 12);
+        // Beat 4: delicate RH lift + optional stepwise passing bass into next bar
+        playRhVoicing(barStart + localBeat * 3 + 2, localBeat * 0.78, 62, 3);
+        if (passingBass) {
+          pushNote(passingBass, barStart + localBeat * 3.5, localBeat * 0.45, 56 + dynBoost);
+        } else {
+          pushNote(bass, barStart + localBeat * 3.5, localBeat * 0.42, 48 + dynBoost);
+        }
       }
     }
 
@@ -203,6 +499,7 @@ export function arrangeSongForPiano(song, opts = {}) {
     barTimings,
     durationMs: Math.round(cursorMs),
     style,
+    signature: false,
     bpm: baseBpm,
   };
 }
@@ -440,8 +737,9 @@ export function analyzeMidiTake(take, opts = {}) {
     const saved = Math.round(leap - altLeap);
 
     if (leap >= 4.5 && saved >= 2) {
-      const keepNames = vl.common.map(m => midiName(m)).join(', ');
-      const altNames = vl.notes.map(m => midiName(m)).join('–');
+      const preferFlat = useFlats(curr.chord.root, 'maj') || (/7|m|dim|sus/.test(curr.chord.q || '') && [0, 2, 5, 7, 10, 3, 8, 1].includes(curr.chord.root));
+      const keepNames = vl.common.map(m => midiName(m, preferFlat)).join(', ');
+      const altNames = vl.notes.map(m => midiName(m, preferFlat)).join('–');
       const linkedHesitation = (curr.timingDeltaMs || 0) >= 65;
       voicingIssues.push({
         clusterIdx: curr.clusterIdx,
@@ -741,4 +1039,118 @@ export function analyzeMidiTake(take, opts = {}) {
     deltaVsPrev,
     chordTrail: chordTrail || clusters.slice(0, 5).map(c => c.label).join(' → '),
   };
+}
+
+// ----------------------------------------------------------------------------
+// 3. INTERACTIVE MUSIC PILL TOKENIZER (Play & Highlight Notes/Chords/Times)
+// ----------------------------------------------------------------------------
+
+const NOTE_LETTER_TO_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+export function parseNoteNameToMidi(token) {
+  if (!token) return null;
+  const m = String(token).trim().match(/^([A-G])([#b♯♭]?)([0-8])$/);
+  if (!m) return null;
+  let pc = NOTE_LETTER_TO_PC[m[1]];
+  if (m[2] === '#' || m[2] === '♯') pc += 1;
+  else if (m[2] === 'b' || m[2] === '♭') pc -= 1;
+  const oct = parseInt(m[3], 10);
+  const midi = (oct + 1) * 12 + pc;
+  return midi >= 21 && midi <= 108 ? midi : null;
+}
+
+export function voicingForChordSymbol(symbol) {
+  const parsed = parseChordSymbol(symbol);
+  if (!parsed) return null;
+  const upper = buildVoicing(parsed.root, parsed.q, 0, 60);
+  if (parsed.bass !== null && parsed.bass !== undefined && parsed.bass !== parsed.root) {
+    // Place slash bass in C3–B3 (48–59) so it lights visibly on 2.5-Oct, 61-Key & 88-Key views
+    const bassMidi = 48 + parsed.bass;
+    const liftedUpper = upper.map(n => (n <= bassMidi ? n + 12 : n));
+    return [bassMidi, ...liftedUpper].sort((a, b) => a - b);
+  }
+  return upper;
+}
+
+/**
+ * Split coach / AI text into plain text segments and interactive music pills:
+ *  - voicing: "E3–G3–Bb3–C4" -> exact MIDI notes
+ *  - time:    "0:09" -> milliseconds to jump & replay on Waterfall/piano
+ *  - note:    "C4" -> exact single MIDI note
+ *  - chord:   "C9sus4", "F/C", "C/E", "C7", "Bb", "Am7" -> playable voicing
+ */
+export function tokenizeMusicText(rawText) {
+  const text = String(rawText || '');
+  if (!text) return [];
+
+  // Single-pass ordered matcher: Voicing chain > Timestamp > Chord (incl. C7/G7/C6/C9sus4/F/C) > Standalone pitched note (oct 1–5)
+  const CHORD_QUAL = '(?:maj9|maj7|maj|min9|min7|min6|min|mMaj7|madd9|add9|m7b5|dim7|dim|aug|9sus4|7sus4|sus4|sus2|m9|m7|m6|m|M7|Δ7|Δ|°7|°|ø7|ø|9|7|6)';
+  const TOKEN_RE = new RegExp(
+    [
+      // 1. Multi-note voicing chain: E3–G3–Bb3–C4, F3-A3-C4, C4·E4·G4
+      `(?<voicing>\\b[A-G][#b♯♭]?[0-8](?:\\s*[–—·+,\\-]\\s*[A-G][#b♯♭]?[0-8])+\\b)`,
+      // 2. Timestamp: 0:09, 1:42
+      `(?<time>\\b\\d{1,2}:\\d{2}\\b)`,
+      // 3. Slash chords (F/C, C/E, Dm/A) OR chords with quality/extension (C7, C9sus4, Gm7, Dm, Em, Cm) OR flat/sharp root (Bb, Eb, F#)
+      `(?<chord>\\b[A-G][#b]?${CHORD_QUAL}?\\/[A-G][#b]?\\b|\\b[A-G][#b]?${CHORD_QUAL}\\b|\\b[A-G][#b](?=\\s|[.,;:!?)]|$))`,
+      // 4. Single pitched note (octaves 1–5, e.g. C4, Bb3, F#4, E3 — never colliding with C7/C6/C9 chords!)
+      `(?<note>\\b[A-G][#b♯♭]?[1-5]\\b)`,
+      // 5. Plain single-letter chords ONLY when directly next to chord arrow (e.g. "F → C") or followed by "chord(s)"
+      `(?<ctxChord>(?<=(?:→|->)\\s*)\\b[A-G]\\b|\\b[A-G]\\b(?=\\s*(?:→|->|\\s+chords?\\b)))`,
+    ].join('|'),
+    'g'
+  );
+
+  const tokens = [];
+  let lastIdx = 0;
+
+  for (const m of text.matchAll(TOKEN_RE)) {
+    const start = m.index;
+    if (start > lastIdx) {
+      tokens.push({ type: 'text', text: text.slice(lastIdx, start) });
+    }
+    const g = m.groups || {};
+    const matched = m[0];
+
+    if (g.voicing) {
+      const parts = matched.split(/\s*[–—·+,\-]\s*/).filter(Boolean);
+      const midis = parts.map(parseNoteNameToMidi).filter(n => n !== null);
+      if (midis.length >= 2) {
+        tokens.push({ type: 'voicing', text: matched, notes: midis });
+      } else {
+        tokens.push({ type: 'text', text: matched });
+      }
+    } else if (g.time) {
+      const [mm, ss] = matched.split(':').map(Number);
+      if (Number.isFinite(mm) && Number.isFinite(ss) && ss < 60) {
+        tokens.push({ type: 'time', text: matched, ms: (mm * 60 + ss) * 1000 });
+      } else {
+        tokens.push({ type: 'text', text: matched });
+      }
+    } else if (g.note) {
+      const midi = parseNoteNameToMidi(matched);
+      if (midi !== null) {
+        tokens.push({ type: 'note', text: matched, notes: [midi] });
+      } else {
+        tokens.push({ type: 'text', text: matched });
+      }
+    } else if (g.chord || g.ctxChord) {
+      // Avoid matching English pronoun "Am" unless preceded/followed by chord context
+      const isAmWord = matched === 'Am' && !/(?:→|->|\/)/.test(text.slice(Math.max(0, start - 4), start + matched.length + 4));
+      const notes = !isAmWord ? voicingForChordSymbol(matched) : null;
+      if (notes && notes.length) {
+        tokens.push({ type: 'chord', text: matched, notes });
+      } else {
+        tokens.push({ type: 'text', text: matched });
+      }
+    } else {
+      tokens.push({ type: 'text', text: matched });
+    }
+    lastIdx = start + matched.length;
+  }
+
+  if (lastIdx < text.length) {
+    tokens.push({ type: 'text', text: text.slice(lastIdx) });
+  }
+  return tokens;
 }

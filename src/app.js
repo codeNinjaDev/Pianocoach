@@ -62,6 +62,7 @@ import {
 import {
   arrangeSongForPiano,
   analyzeMidiTake,
+  tokenizeMusicText,
 } from './coach.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
@@ -1054,8 +1055,12 @@ export function initApp() {
           ? 'bg-[var(--card)] text-[var(--success)] border-[var(--success)]'
           : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
       }`;
+      const bCount = bar.beats || song.beatsPerMeasure || 4;
+      const beatBadge = bCount !== (song.beatsPerMeasure || 4)
+        ? `<span class="ml-1 text-[10px] font-mono opacity-65">${bCount}b</span>`
+        : '';
       b.innerHTML = `
-        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${bar.symbol}</div>
+        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${bar.symbol}${beatBadge}</div>
         ${bar.lyric ? `<div class="text-xs opacity-75 truncate max-w-[140px]">${bar.lyric}</div>` : ''}
       `;
       b.addEventListener('click', () => {
@@ -1068,7 +1073,8 @@ export function initApp() {
 
     const cur = song.bars[state.songBarIdx];
     if (cur) {
-      $('songBarWhy').textContent = `Bar ${state.songBarIdx + 1} (${cur.symbol} · ${state.plainOnly ? cur.job.job : cur.roman}): ${cur.explanation.plain}  [${cur.voicing.hint}]`;
+      const curBeats = cur.beats || song.beatsPerMeasure || 4;
+      $('songBarWhy').textContent = `Chord ${state.songBarIdx + 1} (${cur.symbol} · ${curBeats} beat${curBeats === 1 ? '' : 's'} · ${state.plainOnly ? cur.job.job : cur.roman}): ${cur.explanation.plain}  [${cur.voicing.hint}]`;
       if (state.songShowHint) {
         setHints(cur.voicing.common, cur.voicing.moved);
       } else {
@@ -1415,13 +1421,14 @@ Return ONLY a clean ChordPro / bar-chart sheet in this exact format:
 {artist: Artist Name}
 {key: Key e.g. F or Bb or Am}
 {tempo: BPM integer}
+{time: 4/4 or 3/4}
 [Intro]
 | Chord | Chord |
 [Verse]
 | Chord | Chord | Chord | Chord |
 [Chorus]
 | Chord | Chord | Chord | Chord |
-(Include [Bridge] if the song has one; use accurate slash chords like Dm/A or Bb/F when iconic.)
+IMPORTANT for timing: each | ... | box is ONE real measure! Put 2 chords inside one box like | C G | Am F | when each lasts 2 beats, or 1 chord like | F | when it lasts a full measure. Use accurate slash chords (like Dm/A, Bb/F) when iconic.
 
 COACH_NOTE:
 Write 2 short plain-English sentences explaining what makes this chord progression feel memorable on piano.`,
@@ -1513,10 +1520,10 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
         returnMeta: true,
         prompt: `Transcribe the chord progression from this piano sheet / chord chart / PDF into clean ChordPro format so a piano student can play it bar-by-bar.
 Rules:
-1. Start with {title: ...}, {artist: ...} (if visible), {key: ...}, and {tempo: BPM} (estimate if not printed).
+1. Start with {title: ...}, {artist: ...} (if visible), {key: ...}, {tempo: BPM}, and {time: 4/4 or 3/4}.
 2. Group into clear section headers like [Intro], [Verse], [Chorus], [Bridge].
 3. Keep exact chord symbols including slash bass chords (like Dm/A, Bb/F, Ebm/Gb) and extensions (maj7, 7, sus4, dim, aug). Ignore finger numbers (1-5).
-4. If lyrics are clearly printed under chords, use inline [Chord]lyric format; otherwise use clean bar lines like | F | C | Bb | F |.
+4. Preserve real measure timing! Use | C G | Am F | when 2 chords share one bar, | F | when 1 chord lasts a full bar, or [Chord:2]lyric with beat counts when lyrics are printed.
 
 COACH_NOTE:
 Write 2 short plain-English sentences highlighting the coolest chord color or hand-smoothness tip on this page.`,
@@ -1809,7 +1816,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
           thinkingLevel: 'LOW',
           prompt: `Context: The student is in ${keyName} and recently played: ${trailStr}.\nQuestion: ${q}\nExplain clearly in 3-4 plain-English sentences referencing actual piano keys and half-step magnets.`
         });
-        out.textContent = answer;
+        setInteractiveMusicText(out, answer);
         return;
       } catch (err) {
         out.textContent = `AI API error (${err.message}). Falling back to built-in coach…`;
@@ -1820,13 +1827,13 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const ql = q.toLowerCase();
     const last = state.history[state.history.length - 1];
     if (ql.includes('jazz') || ql.includes('spicy') || ql.includes('upgrade')) {
-      out.textContent = `Quick jazz upgrade in ${keyName}: turn plain chords into 7ths (C → Cmaj7, Am → Am7, Dm → Dm7) and sneak a dominant 7th right before any target chord (like A7 before Dm7) so the added black key acts as a half-step magnet!`;
+      setInteractiveMusicText(out, `Quick jazz upgrade in ${keyName}: turn plain chords into 7ths (C → Cmaj7, Am → Am7, Dm → Dm7) and sneak a dominant 7th right before any target chord (like A7 before Dm7) so the added black key acts as a half-step magnet!`);
     } else if (ql.includes('sad') || ql.includes('nostalg') || ql.includes('minor') || ql.includes('fm')) {
-      out.textContent = `Instant bittersweet trick: play your Journey 4 chord as Major, then lower its middle note by 1 half-step to Minor (like F → Fm → C). That stolen black key (Ab) melts 1 key down into G for classic movie-score emotion.`;
+      setInteractiveMusicText(out, `Instant bittersweet trick: play your Journey 4 chord as Major, then lower its middle note by 1 half-step to Minor (like F → Fm → C). That stolen black key (Ab) melts 1 key down into G for classic movie-score emotion.`);
     } else if (last) {
       const job = getChordJob(last, key);
       const nexts = getNextChordSuggestions(last, key, last.notes || [], true);
-      out.textContent = `You just played ${last.baseSymbol} (${job.badge} in ${keyName}): ${job.plain} Great next move: try ${nexts[0].symbol} (${nexts[0].plainWhy}) or ${nexts[2].symbol} (${nexts[2].plainWhy}).`;
+      setInteractiveMusicText(out, `You just played ${last.baseSymbol} (${job.badge} in ${keyName}): ${job.plain} Great next move: try ${nexts[0].symbol} (${nexts[0].plainWhy}) or ${nexts[2].symbol} (${nexts[2].plainWhy}).`);
     } else {
       out.textContent = `Play 2–3 chords on the piano first so I can hear your progression! Remember the 3 rules: Home (1) rests, Journey (4/2) moves away, and Tension (5) uses half-step magnets to pull you back Home.`;
     }
@@ -2257,6 +2264,81 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.songPlayTimers.push(endTid);
   }
 
+  function previewMusicPill(token) {
+    if (!token) return;
+    if (token.type === 'time') {
+      const take = recorder.lastTake;
+      if (take && take.events && take.events.length) {
+        const start = Math.max(0, token.ms - 1500);
+        const end = Math.min(take.durationMs || (token.ms + 2500), token.ms + 2500);
+        playRecordedRange(start, end, 0.85, true);
+      }
+      return;
+    }
+    const notes = token.notes || [];
+    if (!notes.length) return;
+    stopArrangedSong();
+    stopMidiPlayback();
+    // Highlight keys on piano keyboard & waterfall landing beams
+    if (token.type === 'note' && notes.length === 1) {
+      setHints([notes[0]], []);
+      sound.playNote(notes[0], 0.88);
+      waterfall.pulseNote(notes[0], 700, 0.88);
+    } else {
+      setHints([], notes);
+      sound.playChord(notes, 0.014, 1.35);
+      notes.forEach(m => waterfall.pulseNote(m, 900, 0.84));
+    }
+    const bar = $('pianoStatusBar');
+    const status = $('pianoStatus');
+    if (bar && status) {
+      bar.classList.remove('hidden');
+      const preferFlat = /b|♭/.test(token.text) || /7|sus|m/.test(token.text);
+      const spelled = notes.map(m => midiName(m, preferFlat)).join(' · ');
+      status.textContent = `Showing ${token.text}: ${spelled} (highlighted on piano)`;
+    }
+  }
+
+  function appendInteractiveMusicText(container, rawText) {
+    if (!container) return;
+    const tokens = tokenizeMusicText(rawText);
+    for (const tok of tokens) {
+      if (tok.type === 'text') {
+        container.appendChild(document.createTextNode(tok.text));
+        continue;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.pillType = tok.type;
+      btn.dataset.pillText = tok.text;
+      if (tok.type === 'time') {
+        btn.className = 'inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-mono text-[11px] font-semibold cursor-pointer align-baseline active:opacity-75';
+        btn.textContent = `⏱ ${tok.text}`;
+        btn.title = `Replay around ${tok.text} on piano & Waterfall`;
+      } else if (tok.type === 'voicing') {
+        btn.className = 'inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-mono text-[11px] font-semibold cursor-pointer align-baseline active:opacity-75';
+        btn.textContent = `▶ ${tok.text}`;
+        btn.title = `Play & highlight ${tok.text} on piano`;
+      } else if (tok.type === 'chord') {
+        btn.className = 'inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] font-mono text-[11px] font-semibold cursor-pointer align-baseline active:opacity-75';
+        btn.textContent = `▶ ${tok.text}`;
+        btn.title = `Play & highlight ${tok.text} on piano`;
+      } else {
+        btn.className = 'inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md border border-[var(--accent)] bg-[var(--background)] text-[var(--accent)] font-mono text-[11px] font-semibold cursor-pointer align-baseline active:opacity-75';
+        btn.textContent = `♪ ${tok.text}`;
+        btn.title = `Play & highlight ${tok.text} on piano`;
+      }
+      btn.addEventListener('click', () => previewMusicPill(tok));
+      container.appendChild(btn);
+    }
+  }
+
+  function setInteractiveMusicText(el, rawText) {
+    if (!el) return;
+    el.innerHTML = '';
+    appendInteractiveMusicText(el, rawText);
+  }
+
   function renderCoachReview() {
     const card = $('coachReviewCard');
     if (!card) return;
@@ -2275,10 +2357,10 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       deltaEl.classList.add('hidden');
     }
 
-    $('coachWinText').textContent = rev.win;
+    setInteractiveMusicText($('coachWinText'), rev.win);
     const focus = rev.primaryFocus;
-    $('coachFocusTitle').textContent = focus ? `🎯 ${focus.title}` : '';
-    $('coachFocusDetail').textContent = focus ? focus.detail : '';
+    setInteractiveMusicText($('coachFocusTitle'), focus ? `🎯 ${focus.title}` : '');
+    setInteractiveMusicText($('coachFocusDetail'), focus ? focus.detail : '');
 
     const hasVoicingCompare = !!(focus && focus.yoursNotes && focus.smoothNotes);
     $('coachHearYoursBtn').classList.toggle('hidden', !hasVoicingCompare);
@@ -2308,10 +2390,25 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
 
     const secBox = $('coachSecondaryBox');
     if (state.coachDetailsOpen) {
-      const extras = (rev.secondaryTips || []).map(t => `• <strong>${t.title}:</strong> ${t.detail}`);
-      extras.push(`• <strong>Scorecard:</strong> Groove ${rev.scores.groove}% · Smooth Hands ${rev.scores.smooth}% · Balance ${rev.scores.balance}% · Pedal ${rev.scores.pedal}%`);
-      extras.push('• <strong>Physical check-in:</strong> Shoulders dropped & wrists loose? (MIDI hears timing & touch, not posture!)');
-      secBox.innerHTML = extras.map(line => `<div>${line}</div>`).join('');
+      secBox.innerHTML = '';
+      (rev.secondaryTips || []).forEach(t => {
+        const row = document.createElement('div');
+        row.className = 'leading-relaxed';
+        row.appendChild(document.createTextNode('• '));
+        const strong = document.createElement('strong');
+        strong.className = 'text-[var(--foreground)]';
+        appendInteractiveMusicText(strong, `${t.title}:`);
+        row.appendChild(strong);
+        row.appendChild(document.createTextNode(' '));
+        appendInteractiveMusicText(row, t.detail);
+        secBox.appendChild(row);
+      });
+      const scoreRow = document.createElement('div');
+      scoreRow.innerHTML = `• <strong>Scorecard:</strong> Groove ${rev.scores.groove}% · Smooth Hands ${rev.scores.smooth}% · Balance ${rev.scores.balance}% · Pedal ${rev.scores.pedal}%`;
+      secBox.appendChild(scoreRow);
+      const bodyRow = document.createElement('div');
+      bodyRow.innerHTML = '• <strong>Physical check-in:</strong> Shoulders dropped &amp; wrists loose? (MIDI hears timing &amp; touch, not posture!)';
+      secBox.appendChild(bodyRow);
       secBox.classList.remove('hidden');
     } else {
       secBox.classList.add('hidden');
@@ -2345,7 +2442,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
         thinkingLevel: 'LOW',
         prompt: fullPrompt,
       });
-      out.textContent = reply || 'Coach had nothing extra to add right now — keep playing!';
+      setInteractiveMusicText(out, reply || 'Coach had nothing extra to add right now — keep playing!');
     } catch (err) {
       out.textContent = `Could not reach AI Coach (${err.message || 'network error'}). Local Coach analysis above is always ready offline.`;
     }

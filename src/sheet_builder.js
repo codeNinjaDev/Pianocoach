@@ -49,6 +49,64 @@ export function extractChordSheetFromAiReply(rawReply) {
   return { sheetText: cleaned, coachNote: '' };
 }
 
+function parseChordTokenWithBeats(rawTok) {
+  if (!rawTok) return null;
+  const trimmed = rawTok.trim().replace(/[|[\](),;]/g, '');
+  if (!trimmed) return null;
+  let chordStr = trimmed;
+  let explicitBeats = null;
+  const beatMatch = trimmed.match(/^(.+):(\d+(?:\.\d+)?)$/);
+  if (beatMatch) {
+    chordStr = beatMatch[1].trim();
+    const b = parseFloat(beatMatch[2]);
+    if (Number.isFinite(b) && b >= 0.5 && b <= 12) explicitBeats = b;
+  }
+  if (!/^[A-G]/.test(chordStr)) return null;
+  const parsed = parseChordSymbol(chordStr);
+  if (!parsed) return null;
+  return { parsed, explicitBeats, raw: chordStr };
+}
+
+function distributeMeasureCellBeats(cellItems, beatsPerMeasure) {
+  const n = cellItems.length;
+  if (!n) return [];
+  // Support hold markers like `| F . . G |` via slot weights
+  const totalSlots = cellItems.reduce((s, it) => s + (it.slots || 1), 0);
+  const hasHolds = cellItems.some(it => (it.slots || 1) > 1);
+  return cellItems.map((it, idx) => {
+    if (it.explicitBeats !== null) return it.explicitBeats;
+    if (hasHolds) return Math.max(0.5, Number(((beatsPerMeasure * (it.slots || 1)) / totalSlots).toFixed(2)));
+    if (n === 1) return beatsPerMeasure;
+    if (n === 2) return beatsPerMeasure / 2;
+    if (n === 3 && beatsPerMeasure === 4) return idx === 0 ? 2 : 1;
+    if (n === 3 && beatsPerMeasure === 3) return 1;
+    return Math.max(0.5, Number((beatsPerMeasure / n).toFixed(2)));
+  });
+}
+
+function estimateChordProLineBeats(items, beatsPerMeasure) {
+  const n = items.length;
+  const totalLyricLen = items.reduce((s, it) => s + (it.lyric || '').length, 0);
+  return items.map((it, idx) => {
+    if (it.explicitBeats !== null) return it.explicitBeats;
+    if (n === 1) return beatsPerMeasure;
+    if (n === 2) {
+      const longBoth = (items[0].lyric || '').length > 26 && (items[1].lyric || '').length > 26;
+      return (!longBoth && totalLyricLen <= 54) ? beatsPerMeasure / 2 : beatsPerMeasure;
+    }
+    if (n === 3) {
+      const tightPair = (items[1].lyric || '').length <= 14;
+      if (tightPair && beatsPerMeasure === 4) return idx === 0 ? 2 : 1;
+      return beatsPerMeasure / 2;
+    }
+    if (n === 4) {
+      if (totalLyricLen <= 22) return 1;
+      return beatsPerMeasure / 2;
+    }
+    return (it.lyric || '').length <= 12 ? 1 : beatsPerMeasure / 2;
+  });
+}
+
 export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
   const unfenced = (rawText || '')
     .replace(/\r\n/g, '\n')
@@ -59,6 +117,7 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
   let artist = '';
   let explicitKey = null;
   let explicitBpm = null;
+  let beatsPerMeasure = 4;
   let currentSection = 'Main';
   const sectionsMap = [];
   const flatBars = [];
@@ -76,8 +135,8 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
     const line = lines[i].trim();
     if (!line) continue;
 
-    // ChordPro metadata directives: {title: ...}, {artist: ...}, {key: ...}, {tempo: ...}
-    const dirMatch = line.match(/^\{(title|t|artist|subtitle|st|key|tempo|bpm|comment|c)\s*:\s*([^}]+)\}$/i);
+    // ChordPro metadata directives: {title: ...}, {artist: ...}, {key: ...}, {tempo: ...}, {time: 3/4}
+    const dirMatch = line.match(/^\{(title|t|artist|subtitle|st|key|tempo|bpm|time|meter|comment|c)\s*:\s*([^}]+)\}$/i);
     if (dirMatch) {
       const k = dirMatch[1].toLowerCase();
       const v = dirMatch[2].trim();
@@ -87,6 +146,15 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
       else if (k === 'tempo' || k === 'bpm') {
         const n = parseInt(v, 10);
         if (Number.isFinite(n) && n >= 40 && n <= 220) explicitBpm = n;
+      } else if (k === 'time' || k === 'meter') {
+        const tm = v.match(/^(\d+)\s*\/\s*(\d+)$/);
+        if (tm) {
+          const num = parseInt(tm[1], 10);
+          const den = parseInt(tm[2], 10);
+          if (num === 3 && den === 4) beatsPerMeasure = 3;
+          else if (num === 6 && den === 8) beatsPerMeasure = 3;
+          else if (num >= 2 && num <= 6 && den === 4) beatsPerMeasure = num;
+        }
       }
       else if (k === 'comment' || k === 'c') currentSection = v;
       continue;
@@ -104,20 +172,27 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
       continue;
     }
 
-    // Check for inline ChordPro brackets: [C]When I find [G]myself
+    // Check for inline ChordPro brackets: [C]When I find [G]myself or [C:2]When I find [G:2]myself
     const bracketMatches = [...line.matchAll(/\[([^\]]+)\]/g)];
     if (bracketMatches.length) {
       const validBracketChords = bracketMatches
-        .map(m => ({ raw: m[1].trim(), parsed: parseChordSymbol(m[1].trim()), index: m.index, len: m[0].length }))
-        .filter(x => x.parsed !== null);
+        .map(m => {
+          const tok = parseChordTokenWithBeats(m[1].trim());
+          return tok ? { ...tok, index: m.index, len: m[0].length } : null;
+        })
+        .filter(Boolean);
 
       if (validBracketChords.length) {
-        const sec = ensureSection(currentSection);
-        validBracketChords.forEach((item, idx) => {
+        const items = validBracketChords.map((item, idx) => {
           const start = item.index + item.len;
           const end = idx + 1 < validBracketChords.length ? validBracketChords[idx + 1].index : line.length;
           const lyric = line.slice(start, end).replace(/\s+/g, ' ').trim();
-          const bar = { ...item.parsed, section: currentSection, lyric };
+          return { ...item, lyric };
+        });
+        const beatsList = estimateChordProLineBeats(items, beatsPerMeasure);
+        const sec = ensureSection(currentSection);
+        items.forEach((item, idx) => {
+          const bar = { ...item.parsed, section: currentSection, lyric: item.lyric, beats: beatsList[idx] };
           sec.bars.push(bar);
           flatBars.push(bar);
         });
@@ -125,8 +200,50 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
       }
     }
 
-    // Check for chord-only lines or bar-chart lines: "| C | G | Am | F |" or "C   G   Am   F"
-    const normalized = line.replace(/[|→•·]/g, ' ').replace(/\s+-\s+/g, ' ');
+    // Check for bar-line notation with explicit measures: "| C G | Am F |" or "| F . . G |"
+    if (line.includes('|')) {
+      const rawCells = line.split('|').map(c => c.trim()).filter(Boolean);
+      const parsedCells = [];
+      let totalTokens = 0;
+      let totalValid = 0;
+      for (const cell of rawCells) {
+        const toks = cell.replace(/[→•·]/g, ' ').split(/\s+/).filter(Boolean);
+        const cellItems = [];
+        for (const t of toks) {
+          if ((t === '.' || t === '-' || t === '/') && cellItems.length > 0) {
+            cellItems[cellItems.length - 1].slots = (cellItems[cellItems.length - 1].slots || 1) + 1;
+            continue;
+          }
+          totalTokens++;
+          const res = parseChordTokenWithBeats(t);
+          if (res) {
+            totalValid++;
+            cellItems.push({ ...res, slots: 1 });
+          }
+        }
+        if (cellItems.length) parsedCells.push(cellItems);
+      }
+      if (totalValid >= 1 && totalTokens > 0 && totalValid / totalTokens >= 0.65) {
+        const sec = ensureSection(currentSection);
+        for (const cellItems of parsedCells) {
+          const cellBeats = distributeMeasureCellBeats(cellItems, beatsPerMeasure);
+          cellItems.forEach((item, idx) => {
+            const bar = {
+              ...item.parsed,
+              section: currentSection,
+              lyric: '',
+              beats: cellBeats[idx],
+            };
+            sec.bars.push(bar);
+            flatBars.push(bar);
+          });
+        }
+        continue;
+      }
+    }
+
+    // Check for plain chord-only lines without `|`: "C   G   Am   F"
+    const normalized = line.replace(/[→•·]/g, ' ').replace(/\s+-\s+/g, ' ');
     const tokens = normalized.split(/\s+/).filter(Boolean);
     if (!tokens.length) continue;
 
@@ -134,8 +251,8 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
     if (tokens.every(t => /^[-=_*]+$/.test(t))) continue;
 
     // Count valid chords vs non-chord words
-    const parsedTokens = tokens.map(t => ({ t, parsed: isChordToken(t) ? parseChordSymbol(t) : null }));
-    const validChords = parsedTokens.filter(x => x.parsed !== null);
+    const parsedTokens = tokens.map(t => ({ t, res: parseChordTokenWithBeats(t) }));
+    const validChords = parsedTokens.filter(x => x.res !== null);
     const ratio = validChords.length / tokens.length;
 
     // Avoid mistaking short English sentences like "A man" or "Am I" for chord lines
@@ -144,7 +261,7 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
       validChords.length >= 1 &&
       ratio >= 0.65 &&
       !(allAmbiguousWords && tokens.length > 1 && validChords.length < tokens.length) &&
-      !(tokens.length === 1 && (tokens[0] === 'A' || tokens[0] === 'Am') && !line.includes('|'));
+      !(tokens.length === 1 && (tokens[0] === 'A' || tokens[0] === 'Am'));
 
     if (isLikelyChordLine) {
       // Peek at next line to see if it's a lyric line paired under this chord line
@@ -163,9 +280,10 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
       const sec = ensureSection(currentSection);
       validChords.forEach((item, idx) => {
         const bar = {
-          ...item.parsed,
+          ...item.res.parsed,
           section: currentSection,
-          lyric: idx === 0 ? lyricLine : ''
+          lyric: idx === 0 ? lyricLine : '',
+          beats: item.res.explicitBeats !== null ? item.res.explicitBeats : beatsPerMeasure,
         };
         sec.bars.push(bar);
         flatBars.push(bar);
@@ -178,6 +296,7 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
     artist,
     explicitKey,
     bpm: explicitBpm,
+    beatsPerMeasure,
     sections: sectionsMap.filter(s => s.bars.length > 0),
     bars: flatBars
   };
@@ -195,9 +314,13 @@ function resolveExplicitKey(explicitKey) {
   return parsed ? `${parsed.root}:${isMin ? 'min' : 'maj'}` : 'auto';
 }
 
-export function buildLessonFromSong({ title = 'Custom Song', artist = '', explicitKey = null, sections = [], bars = [], keyOverride = 'auto', bpm = 96, source = 'sheet' }) {
+export function buildLessonFromSong({ title = 'Custom Song', artist = '', explicitKey = null, sections = [], bars = [], keyOverride = 'auto', bpm = 96, beatsPerMeasure = 4, source = 'sheet' }) {
   const safeBpm = Number.isFinite(Number(bpm)) && Number(bpm) >= 40 && Number(bpm) <= 220 ? Math.round(Number(bpm)) : 96;
-  const flatBars = bars.length ? bars : sections.flatMap(s => s.bars || []);
+  const safeBeatsPerMeasure = Number.isFinite(Number(beatsPerMeasure)) && Number(beatsPerMeasure) >= 2 && Number(beatsPerMeasure) <= 6 ? Math.round(Number(beatsPerMeasure)) : 4;
+  const flatBars = (bars.length ? bars : sections.flatMap(s => s.bars || [])).map(b => ({
+    ...b,
+    beats: Number.isFinite(Number(b.beats)) && Number(b.beats) >= 0.5 ? Number(b.beats) : safeBeatsPerMeasure,
+  }));
   const effectiveKey = keyOverride && keyOverride !== 'auto' ? keyOverride : resolveExplicitKey(explicitKey);
   const key = estimateKey(flatBars, effectiveKey);
   const flat = useFlats(key.root, key.mode);
@@ -337,6 +460,7 @@ export function buildLessonFromSong({ title = 'Custom Song', artist = '', explic
     artist,
     source,
     bpm: safeBpm,
+    beatsPerMeasure: safeBeatsPerMeasure,
     key,
     keyLabel,
     palette,
@@ -348,22 +472,22 @@ export function buildLessonFromSong({ title = 'Custom Song', artist = '', explic
 }
 
 // ============================================================================
-// Built-in Iconic Song Library (Instant Lessons + YouTube/Spotify Matching)
+// Built-in Iconic Song Library (Instant Lessons + Harmonic Rhythm Beats)
 // ============================================================================
 export const SONG_LIBRARY = [
   {
     title: 'Let It Be',
     artist: 'The Beatles',
-    bpm: 76,
+    bpm: 72,
     tags: ['pop', 'beginner', '1-5-6-4'],
-    sheet: `{title: Let It Be}\n{artist: The Beatles}\n[Verse]\n[C]When I find myself in [G]times of trouble\n[Am]Mother Mary [F]comes to me\n[C]Speaking words of [G]wisdom, let it [F]be [C]\n[Chorus]\n[Am]Let it be, [G]let it be, [F]let it be, [C]let it be\n[C]Whisper words of [G]wisdom, let it [F]be [C]`
+    sheet: `{title: Let It Be}\n{artist: The Beatles}\n{tempo: 72}\n[Verse]\n[C:2]When I find myself in [G:2]times of trouble\n[Am:2]Mother Mary [F:2]comes to me\n[C:2]Speaking words of [G:2]wisdom, let it [F:2]be [C:2]\n[Chorus]\n[Am:2]Let it be, [G:2]let it be, [F:2]let it be, [C:2]let it be\n[C:2]Whisper words of [G:2]wisdom, let it [F:2]be [C:2]`
   },
   {
     title: 'Vienna',
     artist: 'Billy Joel',
     bpm: 64,
     tags: ['piano', 'ballad', 'classic', 'borrowed', 'magnet', 'walkdown'],
-    sheet: `{title: Vienna}\n{artist: Billy Joel}\n{key: Bb}\n[Intro]\n| Bbaug | D7 | Eb | Ebm/Gb | F7 | Bb |\n[Verse 1]\n[Gm]Slow down you [Bb]crazy child\n[F]You're so ambitious for a [Ab]juvenile\n[Eb]But then if you're so smart tell me [Bb]why\n[C]Are you still so [D9sus4]afraid [D]\n[Gm]Where's the fire, what's the [Bb]hurry about\n[F]You better cool it off before you [Ab]burn it out\n[Eb]You got so much to do and only\n[Bb]So many [Am]hours in a [D9sus4]day [D]\n[Chorus]\n[Eb]But you know that when the [F]truth is told\n[Bb]That you can get [Dm/A]what you want\n[Gm]Or you can [Bb/F]just get old\n[Eb]You're gonna kick off before you [Am7]even get [D7]halfway [Gm7]through [C7]\n[Gb7]When will you realize\n[F]Vienna waits for [Bb]you\n[Verse 2]\n[Gm]Slow down you're [Bb]doing fine\n[F]You can't be everything you want to be\n[Ab]Before your time\n[Eb]Although it's so romantic on the [Bb]borderline to[C]night,\n[D9sus4]to[D]night\n[Gm]Too bad but it's the [Bb]life you lead\n[F]You're so ahead of yourself\n[Ab]That you forgot what you need\n[Eb]Though you can see when you're wrong\n[Bb]You know you can't always see when you're [Am]right, you're\n[D9sus4]ri-[D]ight\n[Chorus 2]\n[Eb]You got your passion, you [F]got your pride\n[Bb]But don't you know that [Dm/A]only [Gm]fools are satis[Bb/F]fied\n[Eb]Dream on, but don't i[Am7]magine they'll [D7]all come [Gm7]true [C7]\n[Gb7]When will you realize\n[F]Vienna waits for [Bb]you`
+    sheet: `{title: Vienna}\n{artist: Billy Joel}\n{key: Bb}\n{tempo: 64}\n[Intro]\n| Bbaug D7 | Eb Ebm/Gb | F7 | Bb |\n[Verse 1]\n[Gm:2]Slow down you [Bb:2]crazy child\n[F:2]You're so ambitious for a [Ab:2]juvenile\n[Eb:2]But then if you're so smart tell me [Bb:2]why\n[C:2]Are you still so [D9sus4:1]afraid [D:1]\n[Gm:2]Where's the fire, what's the [Bb:2]hurry about\n[F:2]You better cool it off before you [Ab:2]burn it out\n[Eb:2]You got so much to do and only\n[Bb:1]So many [Am:1]hours in a [D9sus4:1]day [D:1]\n[Chorus]\n[Eb:2]But you know that when the [F:2]truth is told\n[Bb:2]That you can get [Dm/A:2]what you want\n[Gm:2]Or you can [Bb/F:2]just get old\n[Eb:2]You're gonna kick off before you [Am7:1]even get [D7:1]halfway [Gm7:1]through [C7:1]\n[Gb7:2]When will you realize\n[F:2]Vienna waits for [Bb:4]you\n[Verse 2]\n[Gm:2]Slow down you're [Bb:2]doing fine\n[F:2]You can't be everything you want to be\n[Ab:2]Before your time\n[Eb:2]Although it's so romantic on the [Bb:2]borderline to[C:2]night,\n[D9sus4:1]to[D:1]night\n[Gm:2]Too bad but it's the [Bb:2]life you lead\n[F:2]You're so ahead of yourself\n[Ab:2]That you forgot what you need\n[Eb:2]Though you can see when you're wrong\n[Bb:1]You know you can't always see when you're [Am:1]right, you're\n[D9sus4:1]ri-[D:1]ight\n[Chorus 2]\n[Eb:2]You got your passion, you [F:2]got your pride\n[Bb:2]But don't you know that [Dm/A:2]only [Gm:2]fools are satis[Bb/F:2]fied\n[Eb:2]Dream on, but don't i[Am7:1]magine they'll [D7:1]all come [Gm7:1]true [C7:1]\n[Gb7:2]When will you realize\n[F:2]Vienna waits for [Bb:4]you`
   },
   {
     title: 'Creep',
@@ -384,14 +508,14 @@ export const SONG_LIBRARY = [
     artist: 'John Legend',
     bpm: 63,
     tags: ['ballad', 'piano', 'minor'],
-    sheet: `{title: All of Me (Easy Key of Am)}\n{artist: John Legend}\n[Verse]\n| Am | F | C | G |\n[Pre-Chorus]\n| Dm | Am | G | G |\n[Chorus]\n| C | Am | Dm | G |`
+    sheet: `{title: All of Me (Easy Key of Am)}\n{artist: John Legend}\n[Verse]\n| Am F | C G |\n[Pre-Chorus]\n| Dm | Am | G | G |\n[Chorus]\n| C | Am | Dm | G |`
   },
   {
     title: 'Hallelujah',
     artist: 'Leonard Cohen',
     bpm: 56,
     tags: ['ballad', 'classic', 'magnet'],
-    sheet: `{title: Hallelujah}\n{artist: Leonard Cohen}\n[Verse]\n| C | Am | C | Am |\n| F | G | C | G |\n| C | F | G | Am | F | G | E7 | Am |\n[Chorus]\n| F | Am | F | C | G | C |`
+    sheet: `{title: Hallelujah}\n{artist: Leonard Cohen}\n{time: 3/4}\n[Verse]\n| C | Am | C | Am |\n| F | G | C | G |\n| C | F G | Am | F | G | E7 | Am |\n[Chorus]\n| F | Am | F | C G | C |`
   },
   {
     title: 'Stand By Me',
@@ -426,35 +550,35 @@ export const SONG_LIBRARY = [
     artist: 'Bill Withers',
     bpm: 76,
     tags: ['soul', 'beginner', 'piano'],
-    sheet: `{title: Lean on Me}\n{artist: Bill Withers}\n[Verse]\n| C | F | C | G7 |\n| C | F | C | G7 | C |`
+    sheet: `{title: Lean on Me}\n{artist: Bill Withers}\n[Verse]\n| C | F | C | G7 |\n| C | F | C G7 | C |`
   },
   {
     title: 'Imagine',
     artist: 'John Lennon',
     bpm: 76,
     tags: ['piano', 'ballad', 'classic'],
-    sheet: `{title: Imagine}\n{artist: John Lennon}\n[Verse]\n| C | Cmaj7 | F | F |\n| C | Cmaj7 | F | F |\n[Pre-Chorus]\n| Am | Dm | F | G7 |\n[Chorus]\n| F | G | C | E7 |`
+    sheet: `{title: Imagine}\n{artist: John Lennon}\n[Verse]\n| C Cmaj7 | F |\n| C Cmaj7 | F |\n[Pre-Chorus]\n| Am Dm | F G7 |\n[Chorus]\n| F G | C E7 |`
   },
   {
     title: 'Yesterday',
     artist: 'The Beatles',
     bpm: 96,
     tags: ['classic', 'magnet', 'ballad'],
-    sheet: `{title: Yesterday (Key of C)}\n{artist: The Beatles}\n[Verse]\n| C | Bm7b5 | E7 | Am | G | F | G7 | C |`
+    sheet: `{title: Yesterday (Key of C)}\n{artist: The Beatles}\n[Verse]\n| C | Bm7b5 E7 | Am G | F G7 | C |`
   },
   {
     title: 'Canon in D (in C)',
     artist: 'Pachelbel',
     bpm: 72,
     tags: ['classical', 'voice-leading'],
-    sheet: `{title: Canon in C}\n{artist: Pachelbel}\n[Main Cycle]\n| C | G | Am | Em |\n| F | C | F | G |`
+    sheet: `{title: Canon in C}\n{artist: Pachelbel}\n[Main Cycle]\n| C G | Am Em |\n| F C | F G |`
   },
   {
     title: 'Stay With Me',
     artist: 'Sam Smith',
     bpm: 84,
     tags: ['soul', 'beginner', 'pop'],
-    sheet: `{title: Stay With Me}\n{artist: Sam Smith}\n[Main Loop]\n| Am | F | C | C |\n| Am | F | C | G |`
+    sheet: `{title: Stay With Me}\n{artist: Sam Smith}\n[Main Loop]\n| Am F | C | Am F | C G |`
   },
   {
     title: 'Fix You',
@@ -468,7 +592,7 @@ export const SONG_LIBRARY = [
     artist: 'Ed Sheeran',
     bpm: 63,
     tags: ['ballad', 'pop', 'beginner'],
-    sheet: `{title: Perfect (Key of G)}\n{artist: Ed Sheeran}\n[Verse]\n| G | Em | C | D |\n[Chorus]\n| Em | C | G | D |`
+    sheet: `{title: Perfect (Key of G)}\n{artist: Ed Sheeran}\n{time: 3/4}\n[Verse]\n| G | Em | C | D |\n[Chorus]\n| Em | C | G | D |`
   }
 ];
 

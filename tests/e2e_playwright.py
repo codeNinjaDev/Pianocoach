@@ -246,6 +246,9 @@ def run_tests():
         page.locator("#coachAskInput").fill("How do I make this sound jazzier?")
         page.locator("#coachAskBtn").click()
         assert len(page.locator("#coachAskOutput").inner_text().strip()) > 30
+        assert page.locator('#coachAskOutput button[data-pill-type="chord"]').count() >= 2, "Expected interactive chord pills in coach output"
+        page.locator('#coachAskOutput button[data-pill-type="chord"]').first.click()
+        assert "highlighted on piano" in page.locator("#pianoStatus").inner_text()
         page.screenshot(path=f"{SCREENSHOT_DIR}/04_free_jam.png", full_page=False)
 
         # Open hidden Tools bar -> Test Quick Chord Finder Drawer

@@ -489,6 +489,7 @@ import {
   chooseArrangementStyle,
   arrangeSongForPiano,
   analyzeMidiTake,
+  tokenizeMusicText,
 } from '../src/coach.js';
 
 console.log('\n8. Expressive Two-Hand Song Arranger & Positive Live Coach');
@@ -507,7 +508,7 @@ test('Arranges songs into expressive two-hand piano performances with LH bass, R
 
   const arp = arrangeSongForPiano(lesson, { style: 'arpeggio', speed: 0.75, barCount: 4 });
   assert.equal(arp.style, 'arpeggio');
-  assert.ok(arp.noteBlocks.length >= 24);
+  assert.ok(arp.noteBlocks.length >= 16, `Expected >= 16 arpeggio notes across Vienna's 2-beat intro chords, got ${arp.noteBlocks.length}`);
 });
 
 test('Positive Live Coach gives 1 Win + 1 cause-linked Voice-Leading Focus, ghost bars, pedal blur detection & Kid Mode', () => {
@@ -660,6 +661,54 @@ test('Extracts fenced AI ChordPro sheets with {tempo} and COACH_NOTE into 4-stag
   const lesson = buildLessonFromSong({ ...parsed, source: 'gemini-search' });
   assert.equal(lesson.bpm, 74);
   assert.equal(lesson.keyLabel, 'F Major');
+});
+
+console.log('\n10. Harmonic Rhythm, Signature Let It Be Performance & Interactive Music Pills');
+test('Parses | measure splits, dot holds, {time: 3/4}, [Chord:beats], and lyric-phrase harmonic rhythm', () => {
+  const splitBars = parseChordSheet('| C G | Am F | F . . G | F Em7 Dm7 C |', 'Test');
+  assert.deepEqual(splitBars.bars.map(b => b.beats), [2, 2, 2, 2, 3, 1, 1, 1, 1, 1]);
+
+  const waltz = parseChordSheet('{time: 3/4}\n| C | Am | F G |', 'Waltz');
+  assert.equal(waltz.beatsPerMeasure, 3);
+  assert.deepEqual(waltz.bars.map(b => b.beats), [3, 3, 1.5, 1.5]);
+
+  const lyricEstimate = parseChordSheet('[C]When I find myself in [G]times of trouble', 'Estimate');
+  assert.deepEqual(lyricEstimate.bars.map(b => b.beats), [2, 2]);
+});
+
+test('Plays Let It Be with authentic 2-beat harmonic rhythm, singing melody, and F->C/E->Dm7 turnaround', () => {
+  const letItBe = SONG_LIBRARY.find(s => /let it be/i.test(s.title));
+  const parsed = parseChordSheet(letItBe.sheet, letItBe.title);
+  assert.equal(parsed.bars.length, 16);
+  assert.ok(parsed.bars.every(b => b.beats === 2), 'All Let It Be chord slots should be 2 beats');
+
+  const lesson = buildLessonFromSong({ ...parsed, bpm: letItBe.bpm });
+  const arr = arrangeSongForPiano(lesson, { style: 'auto', speed: 1.0 });
+  assert.equal(arr.signature, true, 'Let It Be should trigger Signature Two-Hand Performance');
+  assert.ok(arr.durationMs >= 24000 && arr.durationMs <= 34000, `Expected natural ~28s duration (not 52s half-speed crawl), got ${arr.durationMs}ms`);
+  assert.ok(arr.noteBlocks.some(b => b.midi >= 76), 'Signature performance should include singing melody above E5');
+  // Turnaround F (41) -> C/E (40) -> Dm7 (38) bass walkdown must be present
+  assert.ok(arr.noteBlocks.some(b => b.midi === 40) && arr.noteBlocks.some(b => b.midi === 38), 'Expected F -> C/E -> Dm7 descending bass riff');
+});
+
+test('Tokenizes Coach Details & Ask AI feedback into playable/highlightable voicing, chord, note & timestamp pills', () => {
+  const s1 = 'Smoother Inversion: F/C → C7 (0:09): Keep C4 anchored and shift to E3–G3–Bb3–C4 (saves 3 keys of motion).';
+  const t1 = tokenizeMusicText(s1).filter(t => t.type !== 'text');
+  assert.deepEqual(t1.map(t => `${t.type}:${t.text}`), [
+    'chord:F/C',
+    'chord:C7',
+    'time:0:09',
+    'note:C4',
+    'voicing:E3–G3–Bb3–C4',
+  ]);
+  assert.deepEqual(t1[4].notes, [52, 55, 58, 60]);
+  assert.equal(t1[2].ms, 9000);
+
+  const s2 = 'Clean Pedal Lift: C/E → F/C (0:09): A quick up-down legato lift. Try leaning into C9sus4 at 0:09.';
+  const t2 = tokenizeMusicText(s2).filter(t => t.type !== 'text');
+  assert.ok(t2.some(t => t.type === 'chord' && t.text === 'C/E'));
+  assert.ok(t2.some(t => t.type === 'chord' && t.text === 'C9sus4' && t.notes.length >= 4));
+  assert.ok(!t2.some(t => t.text === 'A'), 'Must never turn English article "A" into a chord pill');
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);
