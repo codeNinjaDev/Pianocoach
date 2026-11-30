@@ -17,6 +17,7 @@ const moduleOrder = [
   'waterfall.js',
   'coach.js',
   'skill_profile.js',
+  'repertoire.js',
   'app.js',
 ];
 

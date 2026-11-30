@@ -922,16 +922,18 @@ export class SoundEngine {
     osc.stop(now + 0.06);
   }
 
-  startMetronome(bpm = 90, onBeat = null, mode = 'all') {
+  startMetronome(bpm = 90, onBeat = null, mode = 'all', beatsPerBar = 4) {
     this.stopMetronome();
     this.ensureContext();
     this.metronomeBeat = 0;
+    const rawBpb = Number(beatsPerBar);
+    const bpb = Math.max(2, Math.min(12, Math.round(Number.isFinite(rawBpb) && rawBpb > 0 ? rawBpb : 4)));
     const interval = Math.max(250, Math.round(60000 / Math.max(40, Math.min(200, bpm))));
     const tick = () => {
-      const beat = this.metronomeBeat % 4;
+      const beat = this.metronomeBeat % bpb;
       const shouldClick =
         mode === 'all' ||
-        (mode === 'backbeat' && (beat === 1 || beat === 3)) ||
+        (mode === 'backbeat' && (beat === 1 || (bpb >= 4 && beat === 3))) ||
         (mode === 'bar1' && beat === 0);
       if (shouldClick) this.playClick(beat === 0 || (mode === 'backbeat' && beat === 1));
       if (onBeat) onBeat(beat);
@@ -942,12 +944,12 @@ export class SoundEngine {
     return true;
   }
 
-  toggleMetronome(bpm = 90, onBeat = null, mode = 'all') {
+  toggleMetronome(bpm = 90, onBeat = null, mode = 'all', beatsPerBar = 4) {
     if (this.metronomeTimer) {
       this.stopMetronome();
       return false;
     }
-    return this.startMetronome(bpm, onBeat, mode);
+    return this.startMetronome(bpm, onBeat, mode, beatsPerBar);
   }
 
   stopMetronome() {

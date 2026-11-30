@@ -1022,4 +1022,365 @@ test('Promotes unitMastery in_progress -> done monotonically, honors skipUnitMas
   assert.deepEqual(dirtyV2.completedDays, [1, 5], 'v2 migration must filter invalid/non-integer/out-of-range completedDays');
 });
 
+// ============================================================================
+// 12. Phase 2: Classical Repertoire, .mid Parser, Wait/Flow Engine & Waterfall
+// ============================================================================
+import {
+  REPERTOIRE_PIECES,
+  getRepertoirePiece,
+  parseStandardMidiFile,
+  createPieceSession,
+  resolveNextCueMode,
+} from '../src/repertoire.js';
+import { PianoWaterfall } from '../src/waterfall.js';
+
+console.log('\n12. Phase 2: Classical Repertoire, .mid Parser, Wait/Flow Engine & Cue Fading');
+
+test('Curated 4 public-domain classical pieces match curriculum repertoireIds with valid 16-bar two-hand scores', () => {
+  const expectedIds = ['reinagle_op1_no1', 'bach_minuet_g', 'burgmuller_la_candeur', 'burgmuller_arabesque'];
+  assert.equal(REPERTOIRE_PIECES.length, 4, 'Expected exactly 4 curated pieces');
+
+  const curriculumRepIds = COURSE_UNITS.filter(u => u.kind === 'repertoire').map(u => u.repertoireId);
+  for (const id of expectedIds) {
+    assert.ok(curriculumRepIds.includes(id), `Curriculum should link repertoireId "${id}"`);
+    const piece = getRepertoirePiece(id);
+    assert.ok(piece, `getRepertoirePiece("${id}") must resolve`);
+    assert.equal(piece.totalBars, 16, `${id} must be 16 bars`);
+    assert.equal(piece.sections.length, 4, `${id} must have 4 four-bar sections`);
+    assert.ok(piece.notes.length >= 40, `${id} should have rich two-hand note data`);
+
+    const hands = new Set(piece.notes.map(n => n.hand));
+    assert.ok(hands.has('lh') && hands.has('rh'), `${id} must include both lh and rh hands`);
+
+    let prevBeat = -1;
+    let prevMidi = -1;
+    for (const n of piece.notes) {
+      assert.ok(Number.isInteger(n.midi) && n.midi >= 21 && n.midi <= 108, `${id} MIDI out of bounds: ${n.midi}`);
+      assert.ok(n.vel >= 25 && n.vel <= 118, `${id} vel out of bounds: ${n.vel}`);
+      assert.ok(n.dur > 0, `${id} dur must be > 0`);
+      assert.ok(n.bar >= 1 && n.bar <= 16, `${id} bar out of bounds: ${n.bar}`);
+      assert.ok(n.beat > prevBeat || (n.beat === prevBeat && n.midi >= prevMidi), `${id} notes must be sorted by (beat, midi)`);
+      prevBeat = n.beat;
+      prevMidi = n.midi;
+    }
+  }
+
+  const bach = getRepertoirePiece('bach_minuet_g');
+  assert.equal(bach.beatsPerMeasure, 3, 'Bach Minuet in G must be 3/4');
+  const firstRh = bach.notes.filter(n => n.hand === 'rh' && n.bar === 1).map(n => n.midi);
+  assert.deepEqual(firstRh, [74, 67, 69, 71, 72], 'Bach Minuet in G Bar 1 RH must match D5-G4-A4-B4-C5');
+});
+
+test('Round-trips encodeStandardMidiFile -> parseStandardMidiFile losslessly (pitches, timing <=5ms, vel, CC 64) + parses Format 1 & rejects corrupt buffers', () => {
+  const bpm = 108;
+  const origEvents = [
+    { t: 0, type: 'cc', controller: 64, value: 120 },
+    { t: 0, type: 'noteOn', midi: 48, vel: 64 },
+    { t: 0, type: 'noteOn', midi: 64, vel: 92 },
+    { t: 500, type: 'noteOff', midi: 48 },
+    { t: 500, type: 'noteOff', midi: 64 },
+    { t: 556, type: 'noteOn', midi: 55, vel: 70 },
+    { t: 556, type: 'noteOn', midi: 67, vel: 96 },
+    { t: 1050, type: 'noteOff', midi: 55 },
+    { t: 1050, type: 'noteOff', midi: 67 },
+    { t: 1100, type: 'cc', controller: 64, value: 0 },
+  ];
+  const encoded = encodeStandardMidiFile(origEvents, bpm);
+  const parsed = parseStandardMidiFile(encoded, 'RoundTrip Test');
+  assert.equal(parsed.source, 'midi-import');
+  assert.equal(parsed.bpm, bpm);
+  assert.equal(parsed.notes.length, 4, `Expected 4 round-tripped notes, got ${parsed.notes.length}`);
+
+  const origNoteOns = origEvents.filter(e => e.type === 'noteOn');
+  for (let i = 0; i < origNoteOns.length; i++) {
+    const exp = origNoteOns[i];
+    const got = parsed.notes[i];
+    assert.equal(got.midi, exp.midi, `Pitch mismatch at note ${i}`);
+    assert.equal(got.vel, exp.vel, `Velocity mismatch at note ${i}`);
+    assert.ok(Math.abs(got.startMs - exp.t) <= 5, `Timing drift > 5ms at note ${i}: got ${got.startMs}ms vs ${exp.t}ms`);
+  }
+  assert.equal(parsed.pedalEvents.length, 2, 'Should preserve both CC 64 pedal events');
+  assert.equal(parsed.pedalEvents[0].value, 120);
+  assert.equal(parsed.pedalEvents[1].value, 0);
+
+  // Synthetic Format 1 multi-track MIDI with running status + 0x90 vel=0 Note Off + 3/4 time sig + Track Name
+  const makeChunk = (tag, body) => {
+    const len = body.length;
+    return [
+      tag.charCodeAt(0), tag.charCodeAt(1), tag.charCodeAt(2), tag.charCodeAt(3),
+      (len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff,
+      ...body,
+    ];
+  };
+  const header = makeChunk('MThd', [0x00, 0x01, 0x00, 0x03, 0x01, 0xe0]); // Format 1, 3 tracks, 480 TPQ
+  const titleBytes = [...'Minuet Test'].map(c => c.charCodeAt(0));
+  const trkMeta = makeChunk('MTrk', [
+    0x00, 0xff, 0x03, titleBytes.length, ...titleBytes, // Track Name
+    0x00, 0xff, 0x51, 0x03, 0x09, 0x27, 0xc0,           // 600,000 us = 100 BPM
+    0x00, 0xff, 0x58, 0x04, 0x03, 0x02, 0x18, 0x08,     // 3/4 time signature
+    0x00, 0xff, 0x2f, 0x00,
+  ]);
+  // Track 1 (RH, higher mean pitch, using running status & 0x90 vel=0 note-off!)
+  const trkRh = makeChunk('MTrk', [
+    0x00, 0x90, 74, 88,         // D5 on at tick 0
+    0x83, 0x60, 74, 0,          // running status 0x90 vel=0 off at tick 480
+    0x00, 76, 90,               // running status E5 on at tick 480
+    0x83, 0x60, 76, 0,          // off at tick 960
+    0x00, 0xff, 0x2f, 0x00,
+  ]);
+  // Track 2 (LH, lower mean pitch)
+  const trkLh = makeChunk('MTrk', [
+    0x00, 0x91, 48, 66,         // C3 on at tick 0
+    0x87, 0x40, 0x81, 48, 0,    // off at tick 960
+    0x00, 0xff, 0x2f, 0x00,
+  ]);
+  const f1Bytes = new Uint8Array([...header, ...trkMeta, ...trkRh, ...trkLh]);
+  const f1Parsed = parseStandardMidiFile(f1Bytes);
+  assert.equal(f1Parsed.title, 'Minuet Test');
+  assert.equal(f1Parsed.bpm, 100);
+  assert.equal(f1Parsed.beatsPerMeasure, 3);
+  assert.equal(f1Parsed.notes.length, 3);
+  assert.equal(f1Parsed.notes.find(n => n.midi === 74).hand, 'rh', 'Higher Format 1 track must assign rh');
+  assert.equal(f1Parsed.notes.find(n => n.midi === 48).hand, 'lh', 'Lower Format 1 track must assign lh');
+
+  // Corrupt / truncated buffers must fail gracefully (throw Error, no unhandled crash)
+  assert.throws(() => parseStandardMidiFile(new Uint8Array([1, 2, 3])), /too short|MThd/i);
+  assert.throws(() => parseStandardMidiFile(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0])), /MThd/i);
+  assert.throws(() => parseStandardMidiFile(f1Bytes.slice(0, 24)), /Truncated/i);
+});
+
+test('createPieceSession supports LH/RH/Both, Wait/Flow modes, speeds, 4-bar loops, Adaptive Cue Fading & Skill Profile feed', () => {
+  const bach = getRepertoirePiece('bach_minuet_g');
+
+  // Wait-Mode RH only at 75% speed, Bars 1-4 loop
+  const waitSess = createPieceSession(bach, {
+    hand: 'rh',
+    mode: 'wait',
+    speed: 0.75,
+    startBar: 1,
+    endBar: 4,
+    cueMode: 'full',
+  });
+  assert.ok(waitSess.slices.length > 10, 'Bars 1-4 RH should produce ordered Wait-Mode slices');
+  assert.ok(waitSess.accompanimentNotes.length >= 4, 'RH practice must isolate LH notes into accompanimentNotes');
+  assert.ok(waitSess.waterfallBlocks.some(b => b.hand === 'lh' && b.dimmed === true), 'LH waterfall blocks should be dimmed during RH practice');
+  assert.ok(waitSess.waterfallBlocks.some(b => b.hand === 'rh' && b.dimmed === false), 'RH waterfall blocks should stay bright');
+
+  // Verify speed scaling (75% -> 4/3 msPerBeat compared to 100%)
+  const fastSess = createPieceSession(bach, { hand: 'rh', mode: 'wait', speed: 1.0, startBar: 1, endBar: 4 });
+  assert.ok(waitSess.msPerBeat > fastSess.msPerBeat * 1.3, '75% speed must scale msPerBeat accurately');
+
+  // Wrong note does not advance slice; right note completes slice and exposes LH accompaniment
+  const s0 = waitSess.getCurrentSlice();
+  assert.deepEqual(s0.targetMidis, [74], 'Slice 0 of Bach Minuet RH must target D5 (74)');
+  const wrong = waitSess.handleNoteOn(60, 80);
+  assert.equal(wrong.wrongNote, true);
+  assert.equal(wrong.sliceCompleted, false);
+  assert.equal(waitSess.getCurrentSlice().idx, 0);
+
+  const right = waitSess.handleNoteOn(74, 86);
+  assert.equal(right.matched, true);
+  assert.equal(right.sliceCompleted, true);
+  assert.equal(waitSess.getCurrentSlice().idx, 1, 'Correct hit must advance to slice 1');
+  const accomp0 = waitSess.getAccompanimentForSlice(0);
+  assert.ok(accomp0.length >= 2 && accomp0.every(n => n.hand === 'lh'), 'Slice 0 accompaniment must schedule LH notes');
+
+  // Flow-Mode scoring -> Skill-Profile-compatible review
+  const flowSess = createPieceSession(bach, { hand: 'both', mode: 'flow', speed: 1.0, startBar: 1, endBar: 2 });
+  for (const pn of flowSess.practiceNotes) {
+    const r = flowSess.recordFlowNoteOn(pn.midi, pn.vel, pn.startMs + 18);
+    assert.equal(r.matched, true);
+  }
+  const flowOut = flowSess.finishFlowTake();
+  assert.equal(flowOut.stats.pitchAccuracy, 100);
+  assert.ok(flowOut.review.scores.groove >= 90);
+  assert.equal(flowOut.review.telemetry.usesBothHands, true);
+
+  let prof = createEmptySkillProfile('adult');
+  prof = recordTakeIntoProfile(prof, flowOut.review, { nowMs: 1700000000000, unitId: 'L2U6' });
+  assert.equal(prof.takesAnalyzed, 1, 'Flow-Mode review must feed directly into recordTakeIntoProfile');
+  assert.ok(prof.pillars.groove.score >= 90);
+  assert.ok(prof.pillars.balance.score !== null);
+
+  // Adaptive Cue Fading progression: Full (0..1) -> Ghost (2..3) -> Memory (4+)
+  assert.equal(resolveNextCueMode('full', 0), 'full');
+  assert.equal(resolveNextCueMode('full', 1), 'full');
+  assert.equal(resolveNextCueMode('full', 2), 'ghost');
+  assert.equal(resolveNextCueMode('ghost', 3), 'ghost');
+  assert.equal(resolveNextCueMode('ghost', 4), 'memory');
+});
+
+test('PianoWaterfall supports Wait-Mode cursor freeze/resume, wait targets & cueMode, and SoundEngine metronome supports 3/4 meter', () => {
+  const wf = new PianoWaterfall(null);
+  wf.scheduleFallingNotes([
+    { midi: 55, startMs: 0, endMs: 500, vel: 66, hand: 'lh', dimmed: true },
+    { midi: 74, startMs: 0, endMs: 500, vel: 88, hand: 'rh', dimmed: false },
+  ], 0, 1000);
+  assert.equal(wf.fallingNotes[0].hand, 'lh');
+  assert.equal(wf.fallingNotes[0].dimmed, true);
+
+  wf.setPlaybackCursorMs(250);
+  assert.equal(wf.frozenMs, 250);
+  wf.setWaitTargetMidis([74]);
+  assert.equal(wf.waitTargetMidis.has(74), true);
+  wf.setCueMode('ghost');
+  assert.equal(wf.cueMode, 'ghost');
+  wf.setCueMode('memory');
+  assert.equal(wf.cueMode, 'memory');
+  wf.resumeFromCursorMs(250, 2000);
+  assert.equal(wf.frozenMs, null);
+  assert.equal(wf.fallingStartPerf, 1750);
+
+  // Verify explicit hand coloring overrides midi < 60 fallback
+  const lhAboveC4 = wf._colorsForMidi(62, false, true, 'lh');
+  const rhAboveC4 = wf._colorsForMidi(62, false, true, 'rh');
+  assert.notEqual(lhAboveC4.fill, rhAboveC4.fill, 'Explicit hand must color LH above C4 differently from RH');
+
+  // Verify 3/4 metronome genuinely cycles beats 0, 1, 2, 0, 1, 2 via real tick closure
+  const se = new SoundEngine();
+  se.enabled = false;
+  const seenBeats = [];
+  let capturedTick = null;
+  const origSetInterval = globalThis.setInterval;
+  const origClearInterval = globalThis.clearInterval;
+  globalThis.setInterval = (fn) => { capturedTick = fn; return 42; };
+  globalThis.clearInterval = () => {};
+  try {
+    se.startMetronome(120, (b) => seenBeats.push(b), 'all', 3);
+    assert.equal(typeof capturedTick, 'function', 'startMetronome must schedule tick callback');
+    for (let i = 0; i < 5; i++) capturedTick();
+    se.stopMetronome();
+  } finally {
+    globalThis.setInterval = origSetInterval;
+    globalThis.clearInterval = origClearInterval;
+  }
+  assert.deepEqual(seenBeats, [0, 1, 2, 0, 1, 2], `Expected 3/4 beat cycle, got ${JSON.stringify(seenBeats)}`);
+
+  // Verify scheduleFallingNotes resets prior frozenMs and waitTargetMidis
+  wf.setPlaybackCursorMs(400);
+  wf.setWaitTargetMidis([60, 64]);
+  wf.scheduleFallingNotes([{ midi: 60, startMs: 0, endMs: 300, vel: 80 }], 0, 3000);
+  assert.equal(wf.frozenMs, null, 'scheduleFallingNotes must reset frozenMs');
+  assert.equal(wf.waitTargetMidis.size, 0, 'scheduleFallingNotes must clear waitTargetMidis');
+
+  // Verify non-numeric string beatsPerBar falls back safely to 4/4 without NaN
+  const safeBeats = [];
+  let safeTick = null;
+  globalThis.setInterval = (fn) => { safeTick = fn; return 43; };
+  globalThis.clearInterval = () => {};
+  try {
+    se.startMetronome(120, (b) => safeBeats.push(b), 'all', 'abc');
+    for (let i = 0; i < 4; i++) safeTick();
+    se.stopMetronome();
+  } finally {
+    globalThis.setInterval = origSetInterval;
+    globalThis.clearInterval = origClearInterval;
+  }
+  assert.deepEqual(safeBeats, [0, 1, 2, 3, 0], `Expected safe 4/4 fallback for "abc", got ${JSON.stringify(safeBeats)}`);
+});
+
+test('Phase 2 Hardening: rejects hostile uint32/VLQ .mid buffers, fixes Arabesque Slice 0, no-pedal Flow pillar, monotonic cue fading & parser/session edge cases', () => {
+  // 1. Corrupt 22-byte .mid with JUNK chunk length 0xFFFFFFF8 (-8 signed) & 0x80000000 (-2^31 signed) must throw cleanly (no hang)
+  const junkNeg8 = new Uint8Array([
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0,
+    0x4a, 0x55, 0x4e, 0x4b, 0xff, 0xff, 0xff, 0xf8,
+  ]);
+  const junkHighBit = new Uint8Array([
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0,
+    0x4a, 0x55, 0x4e, 0x4b, 0x80, 0x00, 0x00, 0x00,
+  ]);
+  assert.throws(() => parseStandardMidiFile(junkNeg8), /Truncated MIDI chunk/i);
+  assert.throws(() => parseStandardMidiFile(junkHighBit), /Truncated MIDI chunk/i);
+
+  // 2. Hostile 37-byte .mid with tpq=1 + valid 4-byte max VLQ delta (0xFF 0xFF 0xFF 0x7F) must throw cleanly without OOM
+  const hugeVlqMid = new Uint8Array([
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 1, // Format 0, 1 track, tpq = 1
+    0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 15,
+    0xff, 0xff, 0xff, 0x7f, 0x90, 60, 80,
+    0x01, 0x80, 60, 0,
+    0x00, 0xff, 0x2f, 0x00,
+  ]);
+  assert.equal(hugeVlqMid.length, 37);
+  assert.throws(() => parseStandardMidiFile(hugeVlqMid), /maximum supported/i);
+
+  // 3. Burgmüller Arabesque Bars 1-4 RH Wait-Mode Slice 0 must NOT dump 17 Bar 1-2 intro LH notes at delayMs=0
+  const arab = getRepertoirePiece('burgmuller_arabesque');
+  const arabRh = createPieceSession(arab, { hand: 'rh', mode: 'wait', startBar: 1, endBar: 4, speed: 1.0 });
+  const arabAccomp0 = arabRh.getAccompanimentForSlice(0);
+  assert.ok(arabAccomp0.length <= 4, `Arabesque RH Slice 0 must have <= 4 accomp notes, got ${arabAccomp0.length}`);
+  assert.ok(arabAccomp0.every(n => n.hand === 'lh'), 'Arabesque RH Slice 0 accomp must be LH notes');
+
+  // 4. No-pedal Flow-Mode take must leave profile.pillars.pedal.score === null
+  const bach = getRepertoirePiece('bach_minuet_g');
+  const noPedalFlow = createPieceSession(bach, { hand: 'both', mode: 'flow', startBar: 1, endBar: 2 });
+  for (const pn of noPedalFlow.practiceNotes) {
+    noPedalFlow.recordFlowNoteOn(pn.midi, pn.vel, pn.startMs + 10);
+  }
+  const noPedalOut = noPedalFlow.finishFlowTake();
+  assert.equal(noPedalOut.review.telemetry.usesSustainPedal, false);
+  assert.ok(noPedalOut.review.scores.pedal >= 95, `Expected no-pedal score >= 95, got ${noPedalOut.review.scores.pedal}`);
+  const cleanProf = recordTakeIntoProfile(createEmptySkillProfile('adult'), noPedalOut.review, { nowMs: 1700000000000 });
+  assert.equal(cleanProf.pillars.pedal.score, null, 'No-pedal Flow-Mode take must leave pillars.pedal.score === null');
+
+  // 5. Monotonic resolveNextCueMode never downgrades Ghost or Memory back to Full on a clean pass
+  assert.equal(resolveNextCueMode('ghost', 1), 'ghost', 'Ghost mode must not downgrade to Full on 1 clean pass');
+  assert.equal(resolveNextCueMode('memory', 1), 'memory', 'Memory mode must not downgrade to Full on 1 clean pass');
+  assert.equal(resolveNextCueMode('memory', 0), 'memory', 'Memory mode must not downgrade on 0 passes');
+  assert.equal(resolveNextCueMode('ghost', 4), 'memory', 'Ghost mode must still advance to Memory at 4 passes');
+
+  // 6a. endBar: 0 clamps cleanly to 1 instead of expanding to totalBars
+  const bar0Sess = createPieceSession(bach, { startBar: 1, endBar: 0 });
+  assert.equal(bar0Sess.endBar, 1, `Expected endBar: 0 to clamp to 1, got ${bar0Sess.endBar}`);
+
+  // 6b. Compact keyboardRange octave-folded chord re-strike must NOT increment wrongHits
+  const foldPiece = {
+    id: 'fold_test',
+    title: 'Fold Test',
+    bpm: 100,
+    beatsPerMeasure: 4,
+    totalBars: 1,
+    notes: [
+      { midi: 43, beat: 0, dur: 1, vel: 68, hand: 'lh', bar: 1 },
+      { midi: 67, beat: 0, dur: 1, vel: 88, hand: 'rh', bar: 1 },
+    ],
+  };
+  const foldSess = createPieceSession(foldPiece, {
+    hand: 'both',
+    mode: 'wait',
+    keyboardRange: { minMidi: 48, maxMidi: 72 },
+  });
+  const hitFold = foldSess.handleNoteOn(55, 80); // 55 (G3) folds to out-of-range 43 (G2)
+  assert.equal(hitFold.matched, true);
+  assert.equal(hitFold.matchedTarget, 43);
+  const restrikeFold = foldSess.handleNoteOn(55, 80); // re-strike folded G3 before playing G4
+  assert.equal(restrikeFold.wrongNote, false, 'Re-striking octave-folded already-hit note must not count as wrong');
+  assert.equal(foldSess.getProgress().wrongHits, 0, 'wrongHits must stay 0 on folded re-strike');
+
+  // 6c. MIDI velocity = 1 in recordFlowNoteOn must NOT inflate to 127
+  const velFlow = createPieceSession(foldPiece, { hand: 'both', mode: 'flow' });
+  velFlow.recordFlowNoteOn(43, 1, 0);   // very soft LH vel = 1 (should NOT become 127!)
+  velFlow.recordFlowNoteOn(67, 90, 0);  // normal RH vel = 90
+  const velOut = velFlow.finishFlowTake();
+  assert.ok(velOut.review.scores.balance >= 85, `Expected vel=1 LH under vel=90 RH balance >= 85, got ${velOut.review.scores.balance}`);
+
+  // 6d. 0xF8 realtime byte ignored cleanly without breaking running status + 6/8 time signature denominator scaling
+  const trkRtBody = [
+    0x00, 0xff, 0x58, 0x04, 0x06, 0x03, 0x18, 0x08, // 6/8 -> 3 quarter-note beats/bar
+    0x00, 0xf8,                                     // realtime clock before note
+    0x00, 0x90, 60, 80,                             // C4 noteOn (sets running status 0x90)
+    0x00, 0xf8,                                     // realtime clock mid-running-status
+    0x83, 0x60, 60, 0,                              // running status 0x90 C4 noteOff at tick 480
+    0x00, 0xff, 0x2f, 0x00,
+  ];
+  const rtMid = new Uint8Array([
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0,
+    0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, trkRtBody.length,
+    ...trkRtBody,
+  ]);
+  const rtParsed = parseStandardMidiFile(rtMid, 'RT 6-8');
+  assert.equal(rtParsed.beatsPerMeasure, 3, `Expected 6/8 to scale to 3 quarter-note beats/bar, got ${rtParsed.beatsPerMeasure}`);
+  assert.equal(rtParsed.notes.length, 1, 'Expected 0xF8 realtime bytes to be ignored cleanly preserving running status');
+  assert.equal(rtParsed.notes[0].midi, 60);
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);

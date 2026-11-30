@@ -60,16 +60,22 @@
     }
     .main-tab-btn[data-active="true"],
     .song-stage-btn[data-active="true"],
-    .handel-sub-btn[data-active="true"] {
+    .handel-sub-btn[data-active="true"],
+    .rep-hand-btn[data-active="true"],
+    .rep-mode-btn[data-active="true"],
+    .rep-speed-btn[data-active="true"] {
       background: var(--background);
       color: var(--foreground);
-      border-color: var(--border);
+      border-color: var(--primary);
       font-weight: 700;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
     }
     .main-tab-btn[data-active="false"],
     .song-stage-btn[data-active="false"],
-    .handel-sub-btn[data-active="false"] {
+    .handel-sub-btn[data-active="false"],
+    .rep-hand-btn[data-active="false"],
+    .rep-mode-btn[data-active="false"],
+    .rep-speed-btn[data-active="false"] {
       color: var(--muted-foreground);
       border-color: transparent;
     }
@@ -526,8 +532,62 @@
         </div>
       </div>
 
+      <!-- Phase 2: Repertoire Piece Player Panel (auto-shown on Repertoire units & .mid imports) -->
+      <div id="repertoirePanel" class="hidden p-3.5 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3 overflow-hidden">
+        <!-- Row 1: Piece Header, Cue Fade Badge & .mid Upload -->
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0 max-w-full space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5 max-w-full">
+              <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[11px] font-mono font-bold text-[var(--primary)] shrink-0">🎼 Classical / MIDI Piece</span>
+              <h4 id="repPieceTitle" class="text-base sm:text-lg font-extrabold tracking-tight text-[var(--foreground)] break-words max-w-full"></h4>
+            </div>
+            <div id="repPieceMeta" class="text-xs font-mono text-[var(--muted-foreground)] break-words"></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="repCueFadeBadge" type="button" title="Adaptive Cue Fading: Full -> Ghost -> Memory (auto-advances after clean passes, or tap to cycle)" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full (0/2)</button>
+            <label class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">
+              Upload .mid
+              <input id="repUploadMidInput" type="file" accept=".mid,.midi" class="hidden" />
+            </label>
+            <button id="repPrepToggleBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] font-medium cursor-pointer">Prep Steps ▾</button>
+          </div>
+        </div>
+
+        <p id="repAudiateCue" class="text-xs text-[var(--primary)] leading-relaxed"></p>
+        <div id="repErrorMsg" class="hidden px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--error)] text-xs text-[var(--error)] font-medium"></div>
+
+        <!-- Row 2: Touch-First Practice Controls (Hand, Mode, Speed, Transport) -->
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Hand">
+            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="lh" data-active="false">LH</button>
+            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="rh" data-active="false">RH</button>
+            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="both" data-active="true">Both</button>
+          </div>
+
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Mode">
+            <button type="button" class="rep-mode-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-mode="wait" data-active="true">Wait</button>
+            <button type="button" class="rep-mode-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-mode="flow" data-active="false">Flow</button>
+          </div>
+
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Speed">
+            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="0.6" data-active="false">60%</button>
+            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="0.75" data-active="false">75%</button>
+            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="1" data-active="true">100%</button>
+          </div>
+
+          <button id="repDemoBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">▶ Audiate / Demo</button>
+          <button id="repStartBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">▶ Practice</button>
+        </div>
+
+        <!-- Row 3: 4-Bar Section Loop Chips (Gebrian Spot Practice) -->
+        <div id="repLoopChips" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+
+        <!-- Row 4: Live Wait/Flow Status Strip -->
+        <div id="repLivePrompt" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm font-medium text-[var(--foreground)] leading-snug"></div>
+      </div>
+
       <!-- Music-Stand Stage Card for Active Unit -->
-      <div class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
+      <div id="coachInteractiveCard" class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
         <div id="lessonBanner" class="hidden px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--success)] text-[var(--success)] text-xs font-semibold"></div>
 
         <div class="space-y-2">
@@ -535,6 +595,7 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
               <button id="cueFadeBadge" type="button" title="Adaptive Cue Fading: tap to cycle Full -> Ghost -> Memory guides" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">Guides: Full</button>
+              <button id="coachOpenPieceBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">🎼 Open Piece Player</button>
             </div>
             <button id="toggleCoachWhyBtn" type="button" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] cursor-pointer">Idea &amp; Ear Compare ▾</button>
           </div>

@@ -241,6 +241,126 @@ def run_tests():
         page.locator("#cueFadeBadge").click()  # restore Full
         print("  PASS  Skill Profile, Handel/#librarySelect isolation, 60s Placement, Interleaved Session, Audiate, Cue Fade & Gut-Check dedupe")
 
+        # 1g. Phase 2: Repertoire Piece Player (Bach Minuet in G, Wait-Mode, Cue Fading, .mid Upload)
+        page.locator("#toggleRoadmapBtn").click()
+        page.locator('#level2Grid button[data-unit-id="L2U6"]').click()
+        assert page.locator("#repertoirePanel").is_visible(), "Repertoire Panel should auto-open on L2U6 (Bach Minuet in G)"
+        assert "Minuet in G Major" in page.locator("#repPieceTitle").inner_text()
+        assert "3/4" in page.locator("#repPieceMeta").inner_text()
+        assert page.locator("#repLoopChips button").count() == 5, "Should show Full Piece + 4 four-bar loop chips"
+
+        # Toggle RH, Wait, 75%, Bars 1-4 loop -> Start Wait-Mode Practice
+        page.locator('.rep-hand-btn[data-hand="rh"]').click()
+        page.locator('.rep-mode-btn[data-mode="wait"]').click()
+        page.locator('.rep-speed-btn[data-speed="0.75"]').click()
+        page.locator('#repLoopChips button[data-rep-section="0"]').click()
+        page.locator("#repStartBtn").click()
+        assert page.locator("#waterfallWrap").is_visible(), "Wait-Mode Practice should auto-open Waterfall"
+        prompt0 = page.locator("#repLivePrompt").inner_text()
+        assert "Slice 1/" in prompt0 and "D5" in prompt0, f"Expected Slice 1 targeting D5, got: {prompt0}"
+
+        # Click exact target key D5 (74) -> advances to Slice 2 (G4 = 67) -> click G4 -> advances to Slice 3 (A4 = 69)
+        page.locator('#pianoKeys button[data-midi="74"]').click()
+        prompt1 = page.locator("#repLivePrompt").inner_text()
+        assert "Slice 2/" in prompt1 and "G4" in prompt1, f"Expected Slice 2 targeting G4 after D5 hit, got: {prompt1}"
+        page.locator('#pianoKeys button[data-midi="67"]').click()
+        prompt2 = page.locator("#repLivePrompt").inner_text()
+        assert "Slice 3/" in prompt2 and "A4" in prompt2, f"Expected Slice 3 targeting A4 after G4 hit, got: {prompt2}"
+
+        # Verify Adaptive Cue Fading badge cycling (Full -> Ghost -> Memory -> Full) & CSS classes on #pianoKeys
+        page.locator("#repCueFadeBadge").click()
+        assert "Ghost" in page.locator("#repCueFadeBadge").inner_text()
+        assert "cue-ghost" in (page.locator("#pianoKeys").get_attribute("class") or "")
+        page.locator("#repCueFadeBadge").click()
+        assert "Memory" in page.locator("#repCueFadeBadge").inner_text()
+        assert "cue-memory" in (page.locator("#pianoKeys").get_attribute("class") or "")
+        page.locator("#repCueFadeBadge").click()
+        assert "Full" in page.locator("#repCueFadeBadge").inner_text()
+        page.locator("#repStartBtn").click()  # stop practice
+
+        # Verify .mid upload (#repUploadMidInput) with a valid generated SMF Format 0 buffer
+        mid_bytes = bytes([
+            0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01, 0x01, 0xe0,
+            0x4d, 0x54, 0x72, 0x6b, 0x00, 0x00, 0x00, 0x1d,
+            0x00, 0xff, 0x51, 0x03, 0x07, 0xa1, 0x20,
+            0x00, 0x90, 0x3c, 0x58,
+            0x83, 0x60, 0x80, 0x3c, 0x00,
+            0x00, 0x90, 0x40, 0x5c,
+            0x83, 0x60, 0x80, 0x40, 0x00,
+            0x00, 0xff, 0x2f, 0x00,
+        ])
+        page.locator("#repUploadMidInput").set_input_files({"name": "custom_etude.mid", "mimeType": "audio/midi", "buffer": mid_bytes})
+        page.wait_for_function("document.querySelector('#repPieceTitle')?.innerText?.includes('custom_etude')", timeout=4000)
+        assert "Imported MIDI" in page.locator("#repPieceMeta").inner_text()
+        page.screenshot(path=f"{SCREENSHOT_DIR}/01b_repertoire_player.png", full_page=False)
+
+        # Verify imported .mid Flow-Mode run updates Adult Skill Profile WITHOUT polluting active unit L2U6 unitMastery
+        before_flow = page.evaluate("""() => {
+            const raw = JSON.parse(localStorage.getItem('keysense_coach_v1') || '{}');
+            const adult = raw.skillProfiles?.adult || {};
+            return {
+                takes: adult.takesAnalyzed || 0,
+                l2u6Mastery: adult.unitMastery?.L2U6 || null,
+            };
+        }""")
+        page.locator('.rep-hand-btn[data-hand="both"]').click()
+        page.locator('.rep-mode-btn[data-mode="flow"]').click()
+        page.locator("#repStartBtn").click()
+        page.locator('#pianoKeys button[data-midi="60"]').click()
+        page.wait_for_timeout(120)
+        page.locator('#pianoKeys button[data-midi="64"]').click()
+        page.wait_for_timeout(80)
+        page.locator("#repStartBtn").click()  # finishes Flow-Mode run (2 notes played)
+        after_flow = page.evaluate("""() => {
+            const raw = JSON.parse(localStorage.getItem('keysense_coach_v1') || '{}');
+            const adult = raw.skillProfiles?.adult || {};
+            return {
+                takes: adult.takesAnalyzed || 0,
+                l2u6Mastery: adult.unitMastery?.L2U6 || null,
+            };
+        }""")
+        assert after_flow["takes"] == before_flow["takes"] + 1, f"Expected Flow-Mode to increment Adult takesAnalyzed: {before_flow} -> {after_flow}"
+        assert after_flow["l2u6Mastery"] == before_flow["l2u6Mastery"], f"Imported .mid Flow-Mode must NOT pollute L2U6 unitMastery: {after_flow['l2u6Mastery']}"
+
+        # Verify Wait-Mode clean pass persists repPassCounts across page.reload()
+        page.locator('.rep-mode-btn[data-mode="wait"]').click()
+        page.locator("#repStartBtn").click()
+        page.locator('#pianoKeys button[data-midi="60"]').click()
+        page.locator('#pianoKeys button[data-midi="64"]').click()
+        saved_passes_before = page.evaluate("JSON.parse(localStorage.getItem('keysense_coach_v1') || '{}').repPassCounts || {}")
+        adult_pass_keys = [k for k, v in saved_passes_before.items() if k.startswith("adult:") and v >= 1]
+        assert len(adult_pass_keys) >= 1, f"Expected adult repPassCounts entry >= 1, got: {saved_passes_before}"
+
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#pianoKeys button")
+        saved_passes_after = page.evaluate("JSON.parse(localStorage.getItem('keysense_coach_v1') || '{}').repPassCounts || {}")
+        for k in adult_pass_keys:
+            assert saved_passes_after.get(k) == saved_passes_before.get(k), f"repPassCounts[{k}] did not persist across reload"
+
+        # Verify Kid Reset Progress isolates Adult repPassCounts while resetting Kid cue mode to Full and clearing imported .mid
+        page.locator('.main-tab-btn[data-tab="coach"]').click()
+        page.locator("#toggleToolsBarBtn").click()
+        page.locator("#profileToggleBtn").click()  # switch to Kid
+        assert "Kid" in page.locator("#profileToggleBtn").inner_text()
+        page.locator("#repUploadMidInput").set_input_files({"name": "kid_etude.mid", "mimeType": "audio/midi", "buffer": mid_bytes})
+        page.wait_for_function("document.querySelector('#repPieceTitle')?.innerText?.includes('kid_etude')", timeout=4000)
+        page.locator("#repCueFadeBadge").click()  # Full -> Ghost
+        assert "Ghost" in page.locator("#repCueFadeBadge").inner_text()
+        page.locator("#settingsBtn").click()
+        page.locator("#resetProgressBtn").click()
+        assert "Full" in page.locator("#cueFadeBadge").inner_text(), "Reset Progress must reset cue mode back to Full"
+        assert page.locator("#repertoirePanel").is_hidden(), "Reset Progress must clear imported .mid piece and return to L1U1"
+        passes_after_kid_reset = page.evaluate("JSON.parse(localStorage.getItem('keysense_coach_v1') || '{}').repPassCounts || {}")
+        for k in adult_pass_keys:
+            assert passes_after_kid_reset.get(k) == saved_passes_before.get(k), f"Kid Reset Progress must preserve Adult repPassCounts[{k}]"
+        assert not any(k.startswith("kid:") for k in passes_after_kid_reset.keys()), "Kid Reset Progress must clear kid:* repPassCounts"
+        page.locator("#profileToggleBtn").click()  # switch back to Adult
+        assert "Adult" in page.locator("#profileToggleBtn").inner_text()
+        page.locator("#toggleToolsBarBtn").click()  # close Tools bar so downstream tests start clean
+        if page.locator("#waterfallWrap").is_visible():
+            page.locator("#waterfallCloseBtn").click()
+        print("  PASS  Phase 2 Repertoire Piece Player (Bach Minuet Wait-Mode, Cue Fading, .mid upload, reload persistence, Reset Progress isolation)")
+
         # 2. Verify Song Builder (Custom Chord Sheet -> 4-Stage Lesson)
         page.locator('.main-tab-btn[data-tab="sheet"]').click()
         page.locator("#toggleEditorBtn").click()
@@ -477,12 +597,21 @@ def run_tests():
         assert overflow_coach <= 2, f"Mobile horizontal overflow on Course (open drawers): {overflow_coach}px"
         mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/05_iphone16e_mobile.png", full_page=False)
 
+        # Open Repertoire Unit (L2U6 Bach Minuet in G) on 390x844 and assert <=2px overflow
+        mobile_page.locator("#placementCancelBtn").click()
+        mobile_page.locator("#toggleSkillProfileBtn").click()
+        mobile_page.locator('#level2Grid button[data-unit-id="L2U6"]').click()
+        assert mobile_page.locator("#repertoirePanel").is_visible()
+        mobile_page.wait_for_timeout(100)
+        overflow_rep = mobile_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert overflow_rep <= 2, f"Mobile horizontal overflow on Repertoire Panel: {overflow_rep}px"
+
         mobile_page.locator('.main-tab-btn[data-tab="sheet"]').click()
         mobile_page.wait_for_timeout(100)
         overflow_sheet = mobile_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         assert overflow_sheet <= 2, f"Mobile horizontal overflow on Songs: {overflow_sheet}px"
 
-        print(f"  PASS  iPhone 16e mobile viewport (390x844) zero overflow (handel={overflow_handel}px, course={overflow_coach}px, songs={overflow_sheet}px)")
+        print(f"  PASS  iPhone 16e mobile viewport (390x844) zero overflow (handel={overflow_handel}px, course={overflow_coach}px, repertoire={overflow_rep}px, songs={overflow_sheet}px)")
 
         browser.close()
 

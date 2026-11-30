@@ -74,6 +74,13 @@ import {
   buildOfflineTodaySession,
   migrateSavedProfileStore,
 } from './skill_profile.js';
+import {
+  REPERTOIRE_PIECES,
+  getRepertoirePiece,
+  parseStandardMidiFile,
+  createPieceSession,
+  resolveNextCueMode,
+} from './repertoire.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
 
@@ -125,7 +132,8 @@ export function initApp() {
   const sound = new SoundEngine();
   sound.timbre = 'harpsichord';
   const recorder = new MidiRecorder();
-  const saved = migrateSavedProfileStore(loadSavedData(), COURSE_UNITS);
+  const rawSaved = loadSavedData();
+  const saved = migrateSavedProfileStore(rawSaved, COURSE_UNITS);
 
   const state = {
     tab: 'handel', // 'handel' | 'coach' | 'sheet' | 'audio' | 'jam'
@@ -184,6 +192,33 @@ export function initApp() {
     lessonStepIdx: 0,
     coachWhyOpen: false,
     lessonBanner: '',
+
+    // Repertoire Piece Player state (Phase 2)
+    repImportedPiece: null,
+    repShowPrepSteps: false,
+    repHand: 'both', // 'lh' | 'rh' | 'both'
+    repMode: 'wait', // 'wait' | 'flow'
+    repSpeed: 1.0, // 0.6 | 0.75 | 1.0
+    repSectionIdx: -1, // -1 = Full Piece, 0..N = 4-bar section
+    pieceActive: false,
+    repDemoPlaying: false,
+    repSession: null,
+    repTimers: [],
+    repStartPerf: 0,
+    repFlowUserNotes: 0,
+    repLiveStatus: '',
+    repError: '',
+    repPassCounts: (() => {
+      const out = {};
+      if (rawSaved?.repPassCounts && typeof rawSaved.repPassCounts === 'object') {
+        for (const [k, v] of Object.entries(rawSaved.repPassCounts)) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+          const n = Number(v);
+          out[k] = Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+        }
+      }
+      return out;
+    })(),
 
     // Song Builder state
     savedSongs: saved.savedSongs || [],
@@ -300,6 +335,7 @@ export function initApp() {
       skillProfiles: state.skillProfiles,
       savedDrills: state.savedDrills.slice(0, 12),
       cueFadingMode: state.cueFadingMode,
+      repPassCounts: state.repPassCounts,
     });
   }
 
@@ -307,10 +343,17 @@ export function initApp() {
 
   function applyCueFadingVisuals() {
     const keysEl = $('pianoKeys');
-    if (!keysEl) return;
-    const mode = state.tab === 'coach' ? state.cueFadingMode : 'full';
-    keysEl.classList.toggle('cue-ghost', mode === 'ghost');
-    keysEl.classList.toggle('cue-memory', mode === 'memory');
+    const mode = (state.tab === 'coach' && !state.repDemoPlaying) ? state.cueFadingMode : 'full';
+    if (keysEl) {
+      keysEl.classList.toggle('cue-ghost', mode === 'ghost');
+      keysEl.classList.toggle('cue-memory', mode === 'memory');
+    }
+    if (typeof waterfall !== 'undefined' && waterfall) {
+      waterfall.setCueMode(mode);
+    }
+    if (state.repSession) {
+      state.repSession.setCueMode(mode);
+    }
   }
 
   // ==========================================================================
@@ -377,6 +420,7 @@ export function initApp() {
     sound.sequenceLeadInMs = isFull ? 1400 : (state.waterfallOpen ? 900 : 0);
     waterfall.setKeyboardLayout(buildKeyboardLayout(state.keyRange, state.octaveShift));
     waterfall.setHints(state.hintCommon, state.hintMove);
+    waterfall.setCueMode(state.tab === 'coach' && !state.repDemoPlaying ? state.cueFadingMode : 'full');
     waterfall.setVisible(state.waterfallOpen);
     if (state.waterfallOpen) {
       requestAnimationFrame(() => waterfall.resize());
@@ -545,7 +589,7 @@ export function initApp() {
     const pianoHandlesLocalSound = !!(sound.midiOut && sound.useMidiOut);
 
     if (cmd === 0x90 && d2 > 0) {
-      if ($('handsFreeChk')?.checked && d1 < 48) {
+      if ($('handsFreeChk')?.checked && d1 < 48 && !state.pieceActive && !state.repDemoPlaying) {
         replayCurrentTargetHandsFree();
         return;
       }
@@ -558,6 +602,9 @@ export function initApp() {
       state.activeVelocities.set(d1, d2);
       state.lastNoteSource = 'midi';
       if (!pianoHandlesLocalSound) sound.noteOn(d1, vel);
+      if (state.pieceActive && state.tab === 'coach') {
+        handlePieceUserNoteOn(d1, d2);
+      }
       scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
       recorder.recordNoteOff(d1);
@@ -580,6 +627,9 @@ export function initApp() {
       if (!prevDown && isDown) state.lastPedalDownMs = Date.now();
       recorder.recordSustain(d2);
       waterfall.setSustain(d2 / 127);
+      if (state.pieceActive && state.repSession && state.repMode === 'flow') {
+        state.repSession.recordFlowPedal(d2);
+      }
       updatePedalBadge(d2, isDown);
       if (prevDown && !isDown && state.sustainedNotes.size) {
         state.sustainedNotes.forEach(n => {
@@ -672,6 +722,17 @@ export function initApp() {
     el.addEventListener('click', () => {
       if (!state.latch) return;
       state.lastNoteSource = 'touch';
+      if (state.pieceActive && state.tab === 'coach') {
+        state.activeNotes.clear();
+        state.activeNotes.add(midi);
+        state.activeVelocities.set(midi, 88);
+        recorder.recordNoteOn(midi, 0.86);
+        waterfall.pulseNote(midi, 380, 0.86);
+        sound.playNote(midi, 0.86);
+        handlePieceUserNoteOn(midi, 88);
+        onNotesChanged(false);
+        return;
+      }
       if (state.activeNotes.has(midi)) {
         state.activeNotes.delete(midi);
         state.activeVelocities.delete(midi);
@@ -695,6 +756,9 @@ export function initApp() {
       waterfall.noteOn(midi, 0.86);
       if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOn(midi, 0.86);
       else sound.noteOn(midi, 0.86);
+      if (state.pieceActive && state.tab === 'coach') {
+        handlePieceUserNoteOn(midi, 88);
+      }
       onNotesChanged(true);
     });
     const releaseKey = () => {
@@ -803,7 +867,7 @@ export function initApp() {
 
     // Check active interactive exercises
     if (state.tab === 'handel') checkHandelStepMatch();
-    if (state.tab === 'coach') checkLessonStepMatch();
+    if (state.tab === 'coach' && !isRepertoirePanelVisible()) checkLessonStepMatch();
     if (state.tab === 'sheet') checkSongPracticeMatch();
     if (state.tab === 'jam') renderJamSuggestions(chord, activeKey);
   }
@@ -956,6 +1020,12 @@ export function initApp() {
         <div class="text-[var(--muted-foreground)] leading-snug">${block.detail}</div>
       `;
       btn.addEventListener('click', () => {
+        stopPiecePlayback(true);
+        state.repImportedPiece = null;
+        state.repShowPrepSteps = false;
+        state.repSectionIdx = -1;
+        state.repLiveStatus = '';
+        state.repError = '';
         if (block.id === 'apply' && block.songTitle && !block.repertoireId) {
           const libSong = SONG_LIBRARY.find(s => s.title === block.songTitle);
           if (libSong) {
@@ -1002,6 +1072,7 @@ export function initApp() {
   }
 
   function startPlacementCheck() {
+    stopPiecePlayback();
     stopMidiPlayback();
     stopArrangedSong();
     if (recorder.recording) {
@@ -1032,6 +1103,7 @@ export function initApp() {
   }
 
   function finishPlacementCheck() {
+    stopPiecePlayback();
     clearInterval(state.placementTimer);
     state.placementTimer = null;
     state.placementRecording = false;
@@ -1141,6 +1213,12 @@ export function initApp() {
           <div class="text-xs font-semibold mt-0.5">${kindBadge}${lesson.title}</div>
         `;
         btn.addEventListener('click', () => {
+          stopPiecePlayback(true);
+          state.repImportedPiece = null;
+          state.repShowPrepSteps = false;
+          state.repSectionIdx = -1;
+          state.repLiveStatus = '';
+          state.repError = '';
           state.currentDay = lesson.day;
           state.lessonStepIdx = 0;
           resetLessonStepTiming();
@@ -1251,16 +1329,512 @@ export function initApp() {
       bannerEl.classList.add('hidden');
     }
 
-    // Highlight shared (green) vs moving (amber) notes compared to previous step!
-    const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
-    const common = step.suggestedNotes.filter(n => prevSet.has(n));
-    const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
-    setHints(common, moved);
+    // Repertoire Piece Player vs Interactive Prep Steps visibility
+    const showRep = renderRepertoirePanel();
+    if (!showRep) {
+      // Highlight shared (green) vs moving (amber) notes compared to previous step!
+      const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
+      const common = step.suggestedNotes.filter(n => prevSet.has(n));
+      const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
+      setHints(common, moved);
+    } else if (!state.pieceActive) {
+      setHints([], []);
+    }
     applyCueFadingVisuals();
     renderSkillProfileDrawer();
     renderTodaySessionCard();
     renderPlacementPanel();
     updateTopBadges();
+  }
+
+  // ==========================================================================
+  // PHASE 2: REPERTOIRE PIECE PLAYER (Wait-Mode, Flow-Mode, Auto-Accompaniment)
+  // ==========================================================================
+  function getActiveRepertoirePiece() {
+    if (state.repImportedPiece) return state.repImportedPiece;
+    const unit = COURSE_UNITS[state.currentDay - 1];
+    if (unit && unit.kind === 'repertoire' && unit.repertoireId) {
+      return getRepertoirePiece(unit.repertoireId);
+    }
+    return null;
+  }
+
+  function isRepertoirePanelVisible() {
+    return state.tab === 'coach' && !!getActiveRepertoirePiece() && !state.repShowPrepSteps;
+  }
+
+  function getRepPassKey(piece, profileIdOverride = null) {
+    if (!piece) return '';
+    const pid = profileIdOverride || state.activeProfile;
+    return `${pid}:${piece.id}:${state.repSectionIdx}:${state.repHand}`;
+  }
+
+  function getActiveRepSectionBounds(piece) {
+    if (!piece) return { startBar: 1, endBar: 16, label: 'Full Piece' };
+    if (state.repSectionIdx >= 0 && piece.sections && piece.sections[state.repSectionIdx]) {
+      const sec = piece.sections[state.repSectionIdx];
+      return { startBar: sec.startBar, endBar: sec.endBar, label: sec.label };
+    }
+    return { startBar: 1, endBar: piece.totalBars || 16, label: 'Full Piece' };
+  }
+
+  function getCurrentKeyboardRange() {
+    const layout = buildKeyboardLayout(state.keyRange, state.octaveShift);
+    const maxOff = layout.whiteOffsets[layout.whiteOffsets.length - 1] || 28;
+    return { minMidi: layout.baseMidi, maxMidi: layout.baseMidi + maxOff };
+  }
+
+  function stopPiecePlayback(silent = false) {
+    state.repTimers.forEach(t => clearTimeout(t));
+    state.repTimers = [];
+    const wasRunning = state.pieceActive || state.repDemoPlaying;
+    state.pieceActive = false;
+    state.repDemoPlaying = false;
+    state.repSession = null;
+    state.repFlowUserNotes = 0;
+    if (wasRunning) {
+      sound.stopMetronome();
+      sound.cancelSequences();
+      sound.allNotesOff();
+      waterfall.setPlaybackCursorMs(null);
+      waterfall.setWaitTargetMidis([]);
+      waterfall.clearFalling();
+      setHints([], []);
+      applyCueFadingVisuals();
+    }
+    if (!silent) {
+      const startBtn = $('repStartBtn');
+      const demoBtn = $('repDemoBtn');
+      if (startBtn) startBtn.textContent = '▶ Practice';
+      if (demoBtn) demoBtn.textContent = '▶ Audiate / Demo';
+    }
+  }
+
+  function renderRepertoirePanel() {
+    const piece = getActiveRepertoirePiece();
+    const repPanel = $('repertoirePanel');
+    const interCard = $('coachInteractiveCard');
+    const openPieceBtn = $('coachOpenPieceBtn');
+    const showRep = !!piece && !state.repShowPrepSteps;
+
+    if (repPanel) repPanel.classList.toggle('hidden', !showRep);
+    if (interCard) interCard.classList.toggle('hidden', showRep);
+    if (openPieceBtn) openPieceBtn.classList.toggle('hidden', !piece || showRep);
+
+    if (!piece || !showRep) return false;
+
+    const sec = getActiveRepSectionBounds(piece);
+    const meterLabel = `${piece.beatsPerMeasure || 4}/4`;
+    const effectiveBpm = Math.round((piece.bpm || 100) * state.repSpeed);
+    $('repPieceTitle').textContent = piece.title;
+    $('repPieceMeta').textContent = `${piece.composer} · ${piece.key?.label || 'Classical'} · ${meterLabel} · ${effectiveBpm} BPM · ${piece.totalBars} bars`;
+    $('repAudiateCue').textContent = piece.audiateCue ? `🎧 ${piece.audiateCue}` : '';
+
+    const errEl = $('repErrorMsg');
+    if (errEl) {
+      if (state.repError) {
+        errEl.textContent = state.repError;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.classList.add('hidden');
+      }
+    }
+
+    // Cue Fade badge with clean-pass counter
+    const passCount = Number(state.repPassCounts[getRepPassKey(piece)] || 0);
+    const cueBadge = $('repCueFadeBadge');
+    if (cueBadge) {
+      const targetStr = state.cueFadingMode === 'full'
+        ? `${Math.min(passCount, 2)}/2`
+        : (state.cueFadingMode === 'ghost' ? `${Math.min(Math.max(0, passCount - 2), 2)}/2` : '★');
+      const labelMap = { full: 'Full', ghost: 'Ghost', memory: 'Memory' };
+      cueBadge.textContent = `Guides: ${labelMap[state.cueFadingMode] || 'Full'} (${targetStr})`;
+      cueBadge.classList.toggle('border-[var(--warning)]', state.cueFadingMode === 'memory');
+      cueBadge.classList.toggle('text-[var(--warning)]', state.cueFadingMode === 'memory');
+      cueBadge.classList.toggle('border-[var(--card-border)]', state.cueFadingMode !== 'memory');
+      cueBadge.classList.toggle('text-[var(--primary)]', state.cueFadingMode !== 'memory');
+    }
+
+    // Sync segmented controls
+    document.querySelectorAll('.rep-hand-btn').forEach(b => {
+      b.dataset.active = b.dataset.hand === state.repHand ? 'true' : 'false';
+    });
+    document.querySelectorAll('.rep-mode-btn').forEach(b => {
+      b.dataset.active = b.dataset.mode === state.repMode ? 'true' : 'false';
+    });
+    document.querySelectorAll('.rep-speed-btn').forEach(b => {
+      b.dataset.active = Math.abs(Number(b.dataset.speed) - state.repSpeed) < 0.01 ? 'true' : 'false';
+    });
+
+    $('repDemoBtn').textContent = state.repDemoPlaying ? '■ Stop Demo' : '▶ Audiate / Demo';
+    $('repStartBtn').textContent = state.pieceActive ? '■ Stop' : '▶ Practice';
+
+    // Render 4-bar Section Loop chips
+    const chipsWrap = $('repLoopChips');
+    if (chipsWrap) {
+      chipsWrap.innerHTML = '';
+      const allOptions = [{ idx: -1, label: 'Full Piece' }].concat(
+        (piece.sections || []).map((s, idx) => ({ idx, label: s.label }))
+      );
+      allOptions.forEach(opt => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.dataset.repSection = String(opt.idx);
+        const isSel = state.repSectionIdx === opt.idx;
+        chip.className = `px-2.5 py-1 rounded-lg border font-mono cursor-pointer ${
+          isSel
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
+            : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--card-border)] font-medium'
+        }`;
+        chip.textContent = opt.label;
+        chip.addEventListener('click', () => {
+          stopPiecePlayback();
+          state.repSectionIdx = opt.idx;
+          state.repLiveStatus = '';
+          renderRepertoirePanel();
+        });
+        chipsWrap.appendChild(chip);
+      });
+    }
+
+    // Live status strip
+    const promptEl = $('repLivePrompt');
+    if (promptEl && !state.pieceActive && !state.repDemoPlaying) {
+      const handDesc = state.repHand === 'rh'
+        ? 'RH melody (LH auto-accompanies on piano)'
+        : (state.repHand === 'lh' ? 'LH bass (RH auto-accompanies on piano)' : 'Both Hands');
+      const modeDesc = state.repMode === 'wait'
+        ? 'Wait-Mode pauses at each slice until you play the target key(s).'
+        : 'Flow-Mode scrolls steadily with metronome and updates your 5-Pillar Skill Profile.';
+      promptEl.textContent = state.repLiveStatus || `${sec.label} · ${handDesc} · ${modeDesc}`;
+    }
+
+    return true;
+  }
+
+  function playSliceAccompaniment(session, sliceIdx) {
+    if (!session || session.hand === 'both') return;
+    const accomp = session.getAccompanimentForSlice(sliceIdx);
+    if (!accomp || !accomp.length) return;
+    // CRITICAL ISOLATION: auto-accompaniment uses sound.playNote ONLY — never mutates state.activeNotes or recorder!
+    accomp.forEach(n => {
+      const durSec = Math.max(0.18, (n.durMs || 350) / 1000);
+      const vel01 = Math.max(0.18, Math.min(1, (n.vel || 66) / 127));
+      if (!n.delayMs || n.delayMs <= 8) {
+        sound.playNote(n.midi, vel01, 0, durSec);
+      } else {
+        const tid = setTimeout(() => {
+          if (!state.pieceActive) return;
+          sound.playNote(n.midi, vel01, 0, durSec);
+        }, n.delayMs);
+        state.repTimers.push(tid);
+      }
+    });
+  }
+
+  function syncWaitModeVisuals() {
+    const session = state.repSession;
+    if (!session) return;
+    const slice = session.getCurrentSlice();
+    applyCueFadingVisuals();
+    if (!slice) {
+      waterfall.setWaitTargetMidis([]);
+      setHints([], []);
+      return;
+    }
+    waterfall.setPlaybackCursorMs(slice.startMs);
+    waterfall.setWaitTargetMidis(slice.targetMidis);
+    setHints(slice.lhMidis, slice.rhMidis);
+
+    const handLabel = session.hand === 'rh' ? 'RH' : (session.hand === 'lh' ? 'LH' : 'Both');
+    const accompHint = session.hand === 'rh'
+      ? ' · LH: auto-accompany'
+      : (session.hand === 'lh' ? ' · RH: auto-accompany' : '');
+    const promptEl = $('repLivePrompt');
+    if (promptEl) {
+      promptEl.textContent = `Bar ${slice.bar} · Slice ${slice.idx + 1}/${session.slices.length} · ${handLabel}: ${session.formatSliceNotes(slice)}${accompHint}`;
+    }
+  }
+
+  function startPieceDemo() {
+    const piece = getActiveRepertoirePiece();
+    if (!piece) return;
+    if (state.repDemoPlaying) {
+      stopPiecePlayback();
+      renderRepertoirePanel();
+      return;
+    }
+    if (state.placementRecording) cancelPlacementCheck();
+    if (recorder.recording) {
+      clearInterval(state.recTickTimer);
+      state.recTickTimer = null;
+      recorder.stop();
+      updateRecUI();
+    }
+    stopPiecePlayback(true);
+    stopArrangedSong();
+    stopMidiPlayback();
+    sound.cancelSequences();
+
+    const sec = getActiveRepSectionBounds(piece);
+    const demoSession = createPieceSession(piece, {
+      hand: 'both',
+      mode: 'flow',
+      speed: state.repSpeed,
+      startBar: sec.startBar,
+      endBar: sec.endBar,
+      cueMode: 'full',
+    });
+
+    if (!state.waterfallOpen) {
+      state.waterfallOpen = true;
+      updateWaterfallUI();
+    }
+    const leadIn = 600;
+    state.repDemoPlaying = true;
+    waterfall.setCueMode('full');
+    waterfall.setPlaybackCursorMs(null);
+    waterfall.scheduleFallingNotes(demoSession.demoBlocks, leadIn);
+
+    // Schedule expressive two-hand audiation playback WITHOUT mutating state.activeNotes
+    demoSession.sectionNotes.forEach(n => {
+      const tid = setTimeout(() => {
+        if (!state.repDemoPlaying) return;
+        sound.playNote(n.midi, Math.max(0.18, Math.min(1, n.vel / 127)), 0, Math.max(0.18, n.durMs / 1000));
+      }, leadIn + n.startMs);
+      state.repTimers.push(tid);
+    });
+
+    const endTid = setTimeout(() => {
+      if (!state.repDemoPlaying) return;
+      stopPiecePlayback();
+      state.repLiveStatus = `🎧 Finished audiating ${piece.title} (${sec.label}) — tap ▶ Practice when ready!`;
+      renderRepertoirePanel();
+    }, leadIn + demoSession.sectionDurationMs + 350);
+    state.repTimers.push(endTid);
+
+    $('repDemoBtn').textContent = '■ Stop Demo';
+    $('repStartBtn').textContent = '▶ Practice';
+    const promptEl = $('repLivePrompt');
+    if (promptEl) {
+      promptEl.textContent = `🎧 Audiating ${piece.title} (${sec.label}, ${Math.round(state.repSpeed * 100)}%) — hear the phrase shape before playing...`;
+    }
+  }
+
+  function startPiecePractice() {
+    const piece = getActiveRepertoirePiece();
+    if (!piece) return;
+    if (state.pieceActive) {
+      if (state.repMode === 'flow' && state.repSession && state.repFlowUserNotes >= 2) {
+        finishPieceFlowRun();
+      } else {
+        stopPiecePlayback();
+        state.repLiveStatus = 'Practice stopped — adjust Hand, Mode, Speed, or 4-bar loop and tap ▶ Practice anytime.';
+        renderRepertoirePanel();
+      }
+      return;
+    }
+
+    if (state.placementRecording) cancelPlacementCheck();
+    if (recorder.recording) {
+      clearInterval(state.recTickTimer);
+      state.recTickTimer = null;
+      recorder.stop();
+      updateRecUI();
+    }
+    stopPiecePlayback(true);
+    stopArrangedSong();
+    stopMidiPlayback();
+    sound.cancelSequences();
+
+    const sec = getActiveRepSectionBounds(piece);
+    const session = createPieceSession(piece, {
+      hand: state.repHand,
+      mode: state.repMode,
+      speed: state.repSpeed,
+      startBar: sec.startBar,
+      endBar: sec.endBar,
+      cueMode: state.cueFadingMode,
+      keyboardRange: getCurrentKeyboardRange(),
+    });
+    session._profileId = getEffectiveProfileId();
+
+    if (!session.practiceNotes.length) {
+      state.repLiveStatus = `No ${state.repHand.toUpperCase()} notes in ${sec.label} — switch Hand to Both or choose another section.`;
+      renderRepertoirePanel();
+      return;
+    }
+
+    if (!state.waterfallOpen) {
+      state.waterfallOpen = true;
+      updateWaterfallUI();
+    }
+
+    state.repSession = session;
+    state.pieceActive = true;
+    state.repFlowUserNotes = 0;
+    state.repLiveStatus = '';
+    $('repStartBtn').textContent = '■ Stop';
+    $('repDemoBtn').textContent = '▶ Audiate / Demo';
+
+    if (state.repMode === 'wait') {
+      waterfall.scheduleFallingNotes(session.waterfallBlocks, 0);
+      syncWaitModeVisuals();
+    } else {
+      const leadIn = 1200;
+      applyCueFadingVisuals();
+      waterfall.setPlaybackCursorMs(null);
+      waterfall.scheduleFallingNotes(session.waterfallBlocks, leadIn);
+      state.repStartPerf = performance.now() + leadIn;
+      sound.startMetronome(session.effectiveBpm, null, 'all', session.beatsPerMeasure);
+
+      // Isolated auto-accompaniment in Flow-Mode
+      if (session.accompanimentNotes.length) {
+        session.accompanimentNotes.forEach(n => {
+          const tid = setTimeout(() => {
+            if (!state.pieceActive) return;
+            sound.playNote(n.midi, Math.max(0.18, Math.min(1, n.vel / 127)), 0, Math.max(0.18, n.durMs / 1000));
+          }, leadIn + n.startMs);
+          state.repTimers.push(tid);
+        });
+      }
+
+      const endTid = setTimeout(() => {
+        if (state.pieceActive && state.repMode === 'flow') {
+          finishPieceFlowRun();
+        }
+      }, leadIn + session.sectionDurationMs + 450);
+      state.repTimers.push(endTid);
+
+      const promptEl = $('repLivePrompt');
+      if (promptEl) {
+        const handLabel = state.repHand === 'rh' ? 'RH (LH auto-accompanies)' : (state.repHand === 'lh' ? 'LH (RH auto-accompanies)' : 'Both Hands');
+        promptEl.textContent = `▶ Flow-Mode (${sec.label} · ${Math.round(state.repSpeed * 100)}% · ${session.beatsPerMeasure}/4 click) — Play ${handLabel} in time!`;
+      }
+    }
+  }
+
+  function handlePieceUserNoteOn(midi, vel = 88) {
+    if (!state.pieceActive || !state.repSession) return;
+    const session = state.repSession;
+
+    if (state.repMode === 'wait') {
+      const res = session.handleNoteOn(midi, vel);
+      if (res.sliceCompleted) {
+        playSliceAccompaniment(session, res.slice.idx);
+        if (res.sessionCompleted) {
+          onPiecePassCompleted(res.progress.accuracy >= 90, res.progress, null, session._profileId || getEffectiveProfileId());
+        } else {
+          syncWaitModeVisuals();
+        }
+      } else if (res.wrongNote) {
+        const promptEl = $('repLivePrompt');
+        if (promptEl && res.slice) {
+          promptEl.textContent = `Bar ${res.slice.bar} · Slice ${res.slice.idx + 1}/${session.slices.length} · Almost — try ${session.formatSliceNotes(res.slice)}`;
+        }
+      } else if (res.matched && res.remainingMidis && res.remainingMidis.length) {
+        const promptEl = $('repLivePrompt');
+        if (promptEl && res.slice) {
+          promptEl.textContent = `Bar ${res.slice.bar} · Slice ${res.slice.idx + 1}/${session.slices.length} · Nice! Add ${res.remainingMidis.map(m => midiName(m)).join(' + ')}`;
+        }
+      }
+    } else {
+      state.repFlowUserNotes += 1;
+      const elapsedMs = Math.max(0, performance.now() - state.repStartPerf);
+      const res = session.recordFlowNoteOn(midi, vel, elapsedMs);
+      const promptEl = $('repLivePrompt');
+      if (promptEl) {
+        const statusWord = res.matched
+          ? `✓ Locked in (${res.absErrMs}ms)`
+          : 'Keep flowing with the beat';
+        promptEl.textContent = `▶ Flow-Mode · ${state.repFlowUserNotes} notes played · ${statusWord}`;
+      }
+    }
+  }
+
+  function finishPieceFlowRun() {
+    const session = state.repSession;
+    if (!session) return;
+    const userNotes = state.repFlowUserNotes;
+    const pid = session._profileId || getEffectiveProfileId();
+    const result = session.finishFlowTake();
+    stopPiecePlayback(true);
+
+    if (userNotes >= 2) {
+      const unit = COURSE_UNITS[state.currentDay - 1];
+      const matchesUnit = !!(unit && unit.kind === 'repertoire' && unit.repertoireId === session.pieceId);
+      const syntheticTake = { _profileId: pid, _profileRecorded: false, noteCount: userNotes };
+      recordTakeOnceIntoActiveProfile(syntheticTake, result.review, {
+        profileId: pid,
+        source: 'repertoire',
+        pieceId: session.pieceId,
+        skipUnitMastery: !matchesUnit,
+        unitId: matchesUnit ? unit.id : null,
+      });
+      onPiecePassCompleted(result.stats.cleanPass, result.stats, result.review, pid);
+    } else {
+      state.repLiveStatus = 'Flow pass ended — play at least 2 notes along with the Waterfall to log Groove & Smoothness into your Skill Profile.';
+      renderRepertoirePanel();
+    }
+  }
+
+  function onPiecePassCompleted(isClean, stats, flowReview, sessionProfileId = null) {
+    const piece = getActiveRepertoirePiece();
+    const pid = sessionProfileId || getEffectiveProfileId();
+    const passKey = getRepPassKey(piece, pid);
+    stopPiecePlayback(true);
+
+    let fadeUpgradeNote = '';
+    if (isClean && passKey) {
+      const nextCount = Number(state.repPassCounts[passKey] || 0) + 1;
+      state.repPassCounts[passKey] = nextCount;
+      const nextCue = resolveNextCueMode(state.cueFadingMode, nextCount);
+      if (nextCue !== state.cueFadingMode) {
+        state.cueFadingMode = nextCue;
+        fadeUpgradeNote = nextCue === 'ghost'
+          ? ' ✨ Adaptive Cue Fading: Guides dimmed to Ghost!'
+          : (nextCue === 'memory' ? ' 🧠 Adaptive Cue Fading: Guides set to Memory for a Retention Pass!' : '');
+      }
+      const unit = COURSE_UNITS[state.currentDay - 1];
+      if (unit && unit.kind === 'repertoire' && unit.repertoireId === piece?.id) {
+        const prof = getActiveSkillProfile(pid);
+        if (pid === 'adult') state.completedDays.add(unit.day);
+        const existingMastery = prof.unitMastery[unit.id];
+        const prevAttempts = existingMastery?.attempts || 0;
+        prof.unitMastery[unit.id] = {
+          status: 'done',
+          bestScore: Math.max(existingMastery?.bestScore || 0, flowReview?.scores?.groove || stats?.accuracy || 92),
+          attempts: flowReview ? Math.max(1, prevAttempts) : (prevAttempts + 1),
+          lastSeenMs: Date.now(),
+          nextReviewMs: Date.now() + 5 * 24 * 3600 * 1000,
+        };
+      }
+      persist();
+    }
+
+    const acc = stats?.pitchAccuracy !== undefined ? stats.pitchAccuracy : (stats?.accuracy ?? 100);
+    const grooveTxt = flowReview?.scores?.groove !== undefined ? ` · Groove ${flowReview.scores.groove}% (Skill Profile updated!)` : '';
+    state.repLiveStatus = `🎉 Pass complete (${acc}% accuracy${grooveTxt})!${fadeUpgradeNote}`;
+    applyCueFadingVisuals();
+    renderCoachTab();
+  }
+
+  async function handleMidiFileUpload(file) {
+    if (!file) return;
+    state.repError = '';
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = parseStandardMidiFile(buf, file.name || 'Imported MIDI');
+      stopPiecePlayback(true);
+      state.repImportedPiece = parsed;
+      state.repShowPrepSteps = false;
+      state.repSectionIdx = -1;
+      state.repLiveStatus = `✓ Loaded "${parsed.title}" (${parsed.notes.length} notes, ${parsed.totalBars} bars, ${parsed.bpm} BPM). Tap ▶ Practice!`;
+      renderCoachTab();
+    } catch (err) {
+      state.repError = `Could not parse MIDI file: ${err?.message || 'Invalid .mid format'}`;
+      renderRepertoirePanel();
+    }
   }
 
   function checkLiveTechniqueValidators(step) {
@@ -2693,6 +3267,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     if (tabName !== 'coach' && state.placementRecording) {
       cancelPlacementCheck();
     }
+    stopPiecePlayback();
     state.tab = tabName;
     sound.stopMetronome();
     sound.cancelSequences();
@@ -2775,6 +3350,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
     const song = state.activeSong;
     if (!song || !song.bars.length) return;
+    stopPiecePlayback();
     stopMidiPlayback();
     sound.cancelSequences();
 
@@ -2858,6 +3434,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
     const notes = token.notes || [];
     if (!notes.length) return;
+    stopPiecePlayback();
     stopArrangedSong();
     stopMidiPlayback();
     // Highlight keys on piano keyboard & waterfall landing beams
@@ -3119,6 +3696,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       finishPlacementCheck();
       return;
     }
+    stopPiecePlayback();
     stopMidiPlayback();
     stopArrangedSong();
     if (recorder.recording) {
@@ -3148,9 +3726,16 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
         $('coachAiOutput')?.classList.add('hidden');
         recordTakeOnceIntoActiveProfile(take, review);
         renderCoachReview();
+      } else {
+        state.coachReview = null;
+        state.coachOpen = false;
+        state.activeGutFeel = null;
+        state.gutFeedback = '';
+        renderCoachReview();
       }
       return;
     }
+    state.coachReview = null;
     state.coachOpen = false;
     state.activeGutFeel = null;
     state.gutFeedback = '';
@@ -3164,6 +3749,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const take = recorder.lastTake;
     if (!take || !take.events.length) return;
     if (recorder.recording) toggleMidiRecording();
+    stopPiecePlayback();
     stopArrangedSong();
     stopMidiPlayback();
 
@@ -3378,6 +3964,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     $('toggleToolsBarBtn').textContent = state.toolsBarOpen ? 'Tools ▴' : 'Tools ▾';
   });
   $('profileToggleBtn').addEventListener('click', () => {
+    stopPiecePlayback();
     state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
     persist();
     updateTopBadges();
@@ -3422,7 +4009,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       const res = evaluateGutCheckMatch(feel, rev);
       state.activeGutFeel = feel;
       state.gutFeedback = res.message;
-      const alreadyChecked = take ? !!take._gutChecked : !!rev._gutChecked;
+      const alreadyChecked = !!(take?._gutChecked || rev._gutChecked);
       if (!alreadyChecked) {
         if (take) take._gutChecked = true;
         rev._gutChecked = true;
@@ -3453,11 +4040,13 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('coachHearYoursBtn').addEventListener('click', () => {
     const f = state.coachReview?.primaryFocus;
     if (!f || !f.yoursNotes) return;
+    stopPiecePlayback();
     sound.playSequence(f.yoursNotes, 820, (notes) => setHints([], notes));
   });
   $('coachHearSmoothBtn').addEventListener('click', () => {
     const f = state.coachReview?.primaryFocus;
     if (!f || !f.smoothNotes) return;
+    stopPiecePlayback();
     sound.playSequence(f.smoothNotes, 820, (notes, idx) => {
       if (idx === 1 && f.smoothNotes[0]) {
         const common = notes.filter(n => f.smoothNotes[0].includes(n));
@@ -3623,6 +4212,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       state.activeVelocities.clear();
       renderCoachTab();
     } else {
+      stopPiecePlayback();
       if (state.activeProfile === 'adult') state.completedDays.add(l.day);
       const profile = getActiveSkillProfile(state.activeProfile);
       profile.unitMastery[l.id] = {
@@ -3634,6 +4224,11 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       };
       state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
       state.lessonStepIdx = 0;
+      state.repShowPrepSteps = false;
+      state.repImportedPiece = null;
+      state.repSectionIdx = -1;
+      state.repLiveStatus = '';
+      state.repError = '';
       resetLessonStepTiming();
       state.lessonBanner = '';
       state.activeNotes.clear();
@@ -3647,8 +4242,67 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const idx = (order.indexOf(state.cueFadingMode) + 1) % order.length;
     state.cueFadingMode = order[idx];
     persist();
+    applyCueFadingVisuals();
     renderCoachTab();
   });
+
+  // Phase 2: Repertoire Piece Player Controls
+  $('repCueFadeBadge').addEventListener('click', () => {
+    const order = ['full', 'ghost', 'memory'];
+    const idx = (order.indexOf(state.cueFadingMode) + 1) % order.length;
+    state.cueFadingMode = order[idx];
+    persist();
+    applyCueFadingVisuals();
+    renderRepertoirePanel();
+    if (state.pieceActive && state.repMode === 'wait') syncWaitModeVisuals();
+  });
+  document.querySelectorAll('.rep-hand-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const h = btn.dataset.hand;
+      if (!['lh', 'rh', 'both'].includes(h)) return;
+      stopPiecePlayback();
+      state.repHand = h;
+      state.repLiveStatus = '';
+      renderRepertoirePanel();
+    });
+  });
+  document.querySelectorAll('.rep-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.mode;
+      if (!['wait', 'flow'].includes(m)) return;
+      stopPiecePlayback();
+      state.repMode = m;
+      state.repLiveStatus = '';
+      renderRepertoirePanel();
+    });
+  });
+  document.querySelectorAll('.rep-speed-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const spd = Number(btn.dataset.speed);
+      if (!Number.isFinite(spd) || spd <= 0) return;
+      stopPiecePlayback();
+      state.repSpeed = spd;
+      state.repLiveStatus = '';
+      renderRepertoirePanel();
+    });
+  });
+  $('repDemoBtn').addEventListener('click', startPieceDemo);
+  $('repStartBtn').addEventListener('click', startPiecePractice);
+  $('repUploadMidInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleMidiFileUpload(file);
+    e.target.value = '';
+  });
+  $('repPrepToggleBtn').addEventListener('click', () => {
+    stopPiecePlayback();
+    state.repShowPrepSteps = true;
+    renderCoachTab();
+  });
+  $('coachOpenPieceBtn').addEventListener('click', () => {
+    state.repShowPrepSteps = false;
+    renderCoachTab();
+  });
+
   $('transferDoneBtn').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
     if (!l) return;
@@ -3684,6 +4338,10 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('placementCancelBtn').addEventListener('click', cancelPlacementCheck);
   $('placementJumpBtn').addEventListener('click', () => {
     if (!state.placementResult || typeof state.placementResult.unitIndex !== 'number') return;
+    stopPiecePlayback(true);
+    state.repImportedPiece = null;
+    state.repShowPrepSteps = false;
+    state.repSectionIdx = -1;
     state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
     state.lessonStepIdx = 0;
     resetLessonStepTiming();
@@ -4052,6 +4710,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     buildPiano();
   });
   $('clearBtn').addEventListener('click', () => {
+    stopPiecePlayback();
     stopArrangedSong();
     stopMidiPlayback();
     state.activeNotes.clear();
@@ -4066,6 +4725,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     onNotesChanged(false);
   });
   $('playTrailBtn').addEventListener('click', () => {
+    stopPiecePlayback();
     sound.playSequence(state.history.map(h => h.notes), 820, (notes) => {
       state.activeNotes = new Set(notes);
       updatePianoVisuals();
@@ -4080,9 +4740,19 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     toggleSettings(false);
   });
   $('resetProgressBtn').addEventListener('click', () => {
+    stopPiecePlayback();
     if (state.activeProfile === 'adult') {
       state.completedDays.clear();
     }
+    Object.keys(state.repPassCounts || {}).forEach(k => {
+      if (k.startsWith(`${state.activeProfile}:`)) delete state.repPassCounts[k];
+    });
+    state.cueFadingMode = 'full';
+    state.repImportedPiece = null;
+    state.repShowPrepSteps = false;
+    state.repSectionIdx = -1;
+    state.repLiveStatus = '';
+    state.repError = '';
     state.currentDay = 1;
     state.lessonStepIdx = 0;
     resetLessonStepTiming();
@@ -4091,6 +4761,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.latestReviewByProfile[state.activeProfile] = null;
     state.placementResult = null;
     persist();
+    applyCueFadingVisuals();
     renderCoachTab();
     toggleSettings(false);
   });
@@ -4107,6 +4778,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
     if (k === ' ' || k === 'escape') {
       e.preventDefault();
+      stopPiecePlayback();
       state.activeNotes.clear();
       state.activeVelocities.clear();
       state.sustainedNotes.clear();
@@ -4123,6 +4795,17 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       heldKb.add(k);
       state.lastNoteSource = 'touch';
       const midi = getBaseMidi() + KB_MAP[k];
+      if (state.pieceActive && state.tab === 'coach') {
+        state.activeNotes.clear();
+        state.activeNotes.add(midi);
+        state.activeVelocities.set(midi, 88);
+        recorder.recordNoteOn(midi, 0.85);
+        waterfall.pulseNote(midi, 380, 0.85);
+        sound.playNote(midi, 0.85);
+        handlePieceUserNoteOn(midi, 88);
+        onNotesChanged(false);
+        return;
+      }
       if (state.latch) {
         if (state.activeNotes.has(midi)) {
           state.activeNotes.delete(midi);

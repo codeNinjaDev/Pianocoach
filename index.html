@@ -93,16 +93,22 @@
     }
     .main-tab-btn[data-active="true"],
     .song-stage-btn[data-active="true"],
-    .handel-sub-btn[data-active="true"] {
+    .handel-sub-btn[data-active="true"],
+    .rep-hand-btn[data-active="true"],
+    .rep-mode-btn[data-active="true"],
+    .rep-speed-btn[data-active="true"] {
       background: var(--background);
       color: var(--foreground);
-      border-color: var(--border);
+      border-color: var(--primary);
       font-weight: 700;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
     }
     .main-tab-btn[data-active="false"],
     .song-stage-btn[data-active="false"],
-    .handel-sub-btn[data-active="false"] {
+    .handel-sub-btn[data-active="false"],
+    .rep-hand-btn[data-active="false"],
+    .rep-mode-btn[data-active="false"],
+    .rep-speed-btn[data-active="false"] {
       color: var(--muted-foreground);
       border-color: transparent;
     }
@@ -559,8 +565,62 @@
         </div>
       </div>
 
+      <!-- Phase 2: Repertoire Piece Player Panel (auto-shown on Repertoire units & .mid imports) -->
+      <div id="repertoirePanel" class="hidden p-3.5 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3 overflow-hidden">
+        <!-- Row 1: Piece Header, Cue Fade Badge & .mid Upload -->
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0 max-w-full space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5 max-w-full">
+              <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[11px] font-mono font-bold text-[var(--primary)] shrink-0">🎼 Classical / MIDI Piece</span>
+              <h4 id="repPieceTitle" class="text-base sm:text-lg font-extrabold tracking-tight text-[var(--foreground)] break-words max-w-full"></h4>
+            </div>
+            <div id="repPieceMeta" class="text-xs font-mono text-[var(--muted-foreground)] break-words"></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="repCueFadeBadge" type="button" title="Adaptive Cue Fading: Full -> Ghost -> Memory (auto-advances after clean passes, or tap to cycle)" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full (0/2)</button>
+            <label class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">
+              Upload .mid
+              <input id="repUploadMidInput" type="file" accept=".mid,.midi" class="hidden" />
+            </label>
+            <button id="repPrepToggleBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] font-medium cursor-pointer">Prep Steps ▾</button>
+          </div>
+        </div>
+
+        <p id="repAudiateCue" class="text-xs text-[var(--primary)] leading-relaxed"></p>
+        <div id="repErrorMsg" class="hidden px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--error)] text-xs text-[var(--error)] font-medium"></div>
+
+        <!-- Row 2: Touch-First Practice Controls (Hand, Mode, Speed, Transport) -->
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Hand">
+            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="lh" data-active="false">LH</button>
+            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="rh" data-active="false">RH</button>
+            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="both" data-active="true">Both</button>
+          </div>
+
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Mode">
+            <button type="button" class="rep-mode-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-mode="wait" data-active="true">Wait</button>
+            <button type="button" class="rep-mode-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-mode="flow" data-active="false">Flow</button>
+          </div>
+
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Speed">
+            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="0.6" data-active="false">60%</button>
+            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="0.75" data-active="false">75%</button>
+            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="1" data-active="true">100%</button>
+          </div>
+
+          <button id="repDemoBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">▶ Audiate / Demo</button>
+          <button id="repStartBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">▶ Practice</button>
+        </div>
+
+        <!-- Row 3: 4-Bar Section Loop Chips (Gebrian Spot Practice) -->
+        <div id="repLoopChips" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+
+        <!-- Row 4: Live Wait/Flow Status Strip -->
+        <div id="repLivePrompt" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm font-medium text-[var(--foreground)] leading-snug"></div>
+      </div>
+
       <!-- Music-Stand Stage Card for Active Unit -->
-      <div class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
+      <div id="coachInteractiveCard" class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
         <div id="lessonBanner" class="hidden px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--success)] text-[var(--success)] text-xs font-semibold"></div>
 
         <div class="space-y-2">
@@ -568,6 +628,7 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
               <button id="cueFadeBadge" type="button" title="Adaptive Cue Fading: tap to cycle Full -> Ghost -> Memory guides" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">Guides: Full</button>
+              <button id="coachOpenPieceBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">🎼 Open Piece Player</button>
             </div>
             <button id="toggleCoachWhyBtn" type="button" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] cursor-pointer">Idea &amp; Ear Compare ▾</button>
           </div>
@@ -5635,16 +5696,18 @@ class SoundEngine {
     osc.stop(now + 0.06);
   }
 
-  startMetronome(bpm = 90, onBeat = null, mode = 'all') {
+  startMetronome(bpm = 90, onBeat = null, mode = 'all', beatsPerBar = 4) {
     this.stopMetronome();
     this.ensureContext();
     this.metronomeBeat = 0;
+    const rawBpb = Number(beatsPerBar);
+    const bpb = Math.max(2, Math.min(12, Math.round(Number.isFinite(rawBpb) && rawBpb > 0 ? rawBpb : 4)));
     const interval = Math.max(250, Math.round(60000 / Math.max(40, Math.min(200, bpm))));
     const tick = () => {
-      const beat = this.metronomeBeat % 4;
+      const beat = this.metronomeBeat % bpb;
       const shouldClick =
         mode === 'all' ||
-        (mode === 'backbeat' && (beat === 1 || beat === 3)) ||
+        (mode === 'backbeat' && (beat === 1 || (bpb >= 4 && beat === 3))) ||
         (mode === 'bar1' && beat === 0);
       if (shouldClick) this.playClick(beat === 0 || (mode === 'backbeat' && beat === 1));
       if (onBeat) onBeat(beat);
@@ -5655,12 +5718,12 @@ class SoundEngine {
     return true;
   }
 
-  toggleMetronome(bpm = 90, onBeat = null, mode = 'all') {
+  toggleMetronome(bpm = 90, onBeat = null, mode = 'all', beatsPerBar = 4) {
     if (this.metronomeTimer) {
       this.stopMetronome();
       return false;
     }
-    return this.startMetronome(bpm, onBeat, mode);
+    return this.startMetronome(bpm, onBeat, mode, beatsPerBar);
   }
 
   stopMetronome() {
@@ -6279,6 +6342,9 @@ class PianoWaterfall {
     this.hintCommon = new Set();
     this.hintMove = new Set();
     this.sustainAmount = 0;       // 0..1 continuous analog sustain level
+    this.frozenMs = null;         // Non-null pins falling waterfall at exact ms (Wait-Mode)
+    this.waitTargetMidis = new Set();
+    this.cueMode = 'full';        // 'full' | 'ghost' | 'memory'
 
     this._rafId = null;
     this._lastMode = 'live';
@@ -6321,6 +6387,27 @@ class PianoWaterfall {
 
   setSustain(amount01) {
     this.sustainAmount = Math.max(0, Math.min(1, Number(amount01) || 0));
+  }
+
+  setPlaybackCursorMs(ms) {
+    if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) {
+      this.frozenMs = null;
+    } else {
+      this.frozenMs = Math.max(0, Number(ms));
+    }
+  }
+
+  resumeFromCursorMs(ms, now = performance.now()) {
+    this.frozenMs = null;
+    this.fallingStartPerf = now - Math.max(0, Number(ms) || 0);
+  }
+
+  setWaitTargetMidis(midiArr) {
+    this.waitTargetMidis = new Set((midiArr || []).map(Number).filter(Number.isFinite));
+  }
+
+  setCueMode(mode) {
+    this.cueMode = ['full', 'ghost', 'memory'].includes(mode) ? mode : 'full';
   }
 
   noteOn(midi, vel = 0.85, now = performance.now()) {
@@ -6372,9 +6459,13 @@ class PianoWaterfall {
       startMs: Math.max(0, b.startMs || 0),
       endMs: Math.max((b.startMs || 0) + 90, b.endMs || ((b.startMs || 0) + 320)),
       vel: b.vel !== undefined ? b.vel : 100,
+      hand: b.hand === 'lh' || b.hand === 'rh' ? b.hand : null,
+      dimmed: !!b.dimmed,
     }));
     this.coachMarkers = Array.isArray(coachMarkers) ? coachMarkers : [];
     this._lastActiveMarkerIdx = -1;
+    this.frozenMs = null;
+    this.waitTargetMidis.clear();
     this.fallingStartPerf = now + Math.max(0, leadInMs);
     this.fallingMaxEndMs = this.fallingNotes.reduce((m, n) => Math.max(m, n.endMs), 0);
     this._emitMode(this.fallingNotes.length ? 'falling' : 'live');
@@ -6385,6 +6476,8 @@ class PianoWaterfall {
     this.coachMarkers = [];
     this.fallingStartPerf = 0;
     this.fallingMaxEndMs = 0;
+    this.frozenMs = null;
+    this.waitTargetMidis.clear();
     this._lastActiveMarkerIdx = -1;
     if (this.onActiveMarker) this.onActiveMarker(null);
     this._emitMode('live');
@@ -6432,8 +6525,8 @@ class PianoWaterfall {
     }
   }
 
-  _colorsForMidi(midi, isBlack, isFalling) {
-    const isLH = midi < 60; // Below Middle C (C4) -> Sky Blue; C4+ -> Teal/Emerald
+  _colorsForMidi(midi, isBlack, isFalling, hand = null) {
+    const isLH = hand ? hand === 'lh' : midi < 60; // Prefer explicit hand; fallback C4 split
     if (isLH) {
       return isBlack
         ? { fill: isFalling ? '#0284c7' : '#0369a1', glow: '#38bdf8', border: '#7dd3fc', text: '#f0f9ff' }
@@ -6480,22 +6573,26 @@ class PianoWaterfall {
     }
 
     // 3. Target chord / lesson landing guide columns (Keep = Green, Move = Amber)
+    const hintAlphaScale = this.cueMode === 'memory' ? 0 : (this.cueMode === 'ghost' ? 0.32 : 1.0);
     const drawHintBeam = (midi, rgb) => {
+      if (hintAlphaScale <= 0) return;
       const g = getKeyLaneGeometry(midi, this.baseMidi, w, this.whiteOffsets, this.blackDefs);
       if (!g.inRange) return;
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, `rgba(${rgb}, 0.03)`);
-      grad.addColorStop(0.75, `rgba(${rgb}, 0.14)`);
-      grad.addColorStop(1, `rgba(${rgb}, 0.34)`);
+      grad.addColorStop(0, `rgba(${rgb}, ${(0.03 * hintAlphaScale).toFixed(3)})`);
+      grad.addColorStop(0.75, `rgba(${rgb}, ${(0.14 * hintAlphaScale).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${rgb}, ${(0.34 * hintAlphaScale).toFixed(3)})`);
       ctx.fillStyle = grad;
       ctx.fillRect(g.x, 0, g.w, h);
       // Bright target landing cap right above the key
-      ctx.fillStyle = `rgba(${rgb}, 0.85)`;
+      ctx.fillStyle = `rgba(${rgb}, ${(0.85 * hintAlphaScale).toFixed(3)})`;
       ctx.fillRect(g.x, h - 4, g.w, 4);
     };
-    for (const m of this.hintCommon) drawHintBeam(m, '34, 197, 94');
-    for (const m of this.hintMove) {
-      if (!this.hintCommon.has(m)) drawHintBeam(m, '245, 158, 11');
+    if (hintAlphaScale > 0) {
+      for (const m of this.hintCommon) drawHintBeam(m, '34, 197, 94');
+      for (const m of this.hintMove) {
+        if (!this.hintCommon.has(m)) drawHintBeam(m, '245, 158, 11');
+      }
     }
 
     // Scale scroll speed gently with canvas height so full-screen shows ~2.1s of lookahead
@@ -6504,7 +6601,8 @@ class PianoWaterfall {
     const outLeft = new Set();
     const outRight = new Set();
 
-    const drawBar = (midi, yTop, yBottom, isFalling, isStriking, vel) => {
+    const drawBar = (midi, yTop, yBottom, isFalling, isStriking, vel, opts = {}) => {
+      if (isFalling && this.cueMode === 'memory') return;
       const g = getKeyLaneGeometry(midi, this.baseMidi, w, this.whiteOffsets, this.blackDefs);
       if (!g.inRange) {
         if (g.side === 'left') outLeft.add(midi);
@@ -6514,23 +6612,26 @@ class PianoWaterfall {
       const clampedTop = Math.max(-6, yTop);
       const clampedBottom = Math.min(h + 6, yBottom);
       const barH = Math.max(5, clampedBottom - clampedTop);
-      const col = this._colorsForMidi(midi, g.isBlack, isFalling);
+      const col = this._colorsForMidi(midi, g.isBlack, isFalling, opts.hand || null);
 
-      // Velocity-responsive brightness
-      const alpha = Math.max(0.62, Math.min(1, 0.58 + (vel / 127) * 0.42));
+      // Velocity-responsive brightness, modulated by Adaptive Cue Fading & accompaniment dimming
+      let alpha = Math.max(0.62, Math.min(1, 0.58 + (vel / 127) * 0.42));
+      if (isFalling && this.cueMode === 'ghost') alpha *= 0.32;
+      if (isFalling && opts.dimmed) alpha *= 0.28;
+
       ctx.save();
       ctx.globalAlpha = alpha;
       drawRoundedRect(ctx, g.x, clampedTop, g.w, barH, g.w >= 12 ? 5 : 2.5);
       ctx.fillStyle = col.fill;
       ctx.fill();
 
-      // Subtle glossy edge highlight
-      ctx.lineWidth = isStriking ? 1.8 : 1;
-      ctx.strokeStyle = isStriking ? '#ffffff' : col.border;
+      // Subtle glossy edge highlight (extra crisp ring when waiting at hit line)
+      ctx.lineWidth = opts.isWaitTarget ? 2.2 : (isStriking ? 1.8 : 1);
+      ctx.strokeStyle = (isStriking || opts.isWaitTarget) ? '#ffffff' : col.border;
       ctx.stroke();
 
       // Note label inside bar if tall enough
-      if (barH >= 19 && g.w >= 14) {
+      if (barH >= 19 && g.w >= 14 && !opts.dimmed) {
         ctx.fillStyle = col.text;
         ctx.font = `700 ${g.isBlack ? 9 : 10}px ui-sans-serif, system-ui, sans-serif`;
         ctx.textAlign = 'center';
@@ -6542,19 +6643,19 @@ class PianoWaterfall {
         }
       }
 
-      // Hit flash right on the key contact line
-      if (isStriking) {
-        ctx.globalAlpha = 0.85;
-        ctx.fillStyle = col.glow;
+      // Hit flash / Wait-Mode target glow right on the key contact line
+      if (isStriking || opts.isWaitTarget) {
+        ctx.globalAlpha = opts.isWaitTarget ? Math.min(0.95, alpha + 0.35) : 0.85;
+        ctx.fillStyle = opts.isWaitTarget ? '#fef08a' : col.glow;
         ctx.fillRect(g.x - 1, h - 5, g.w + 2, 5);
       }
       ctx.restore();
     };
 
-    // 4. Falling Notes & Coach Replay Markers (MIDI Recorder, Song Arranger, Handel demos)
+    // 4. Falling Notes & Coach Replay Markers (MIDI Recorder, Song Arranger, Handel, Repertoire)
     if (this.fallingNotes.length > 0) {
-      const elapsedMs = now - this.fallingStartPerf;
-      if (elapsedMs > this.fallingMaxEndMs + 500) {
+      const elapsedMs = this.frozenMs !== null ? this.frozenMs : (now - this.fallingStartPerf);
+      if (this.frozenMs === null && elapsedMs > this.fallingMaxEndMs + 500) {
         this.clearFalling();
       } else {
         this._emitMode('falling');
@@ -6639,7 +6740,14 @@ class PianoWaterfall {
             const yTop = h - (n.endMs - elapsedMs) * pxPerMs;
             if (yBottom < 0 || yTop > h) continue;
             const striking = elapsedMs >= n.startMs && elapsedMs <= n.endMs;
-            drawBar(n.midi, yTop, yBottom, true, striking, n.vel);
+            const isWaitTarget = this.frozenMs !== null && !n.dimmed
+              && this.waitTargetMidis.has(n.midi)
+              && Math.abs(n.startMs - elapsedMs) <= 120;
+            drawBar(n.midi, yTop, yBottom, true, striking, n.vel, {
+              hand: n.hand,
+              dimmed: n.dimmed,
+              isWaitTarget,
+            });
           }
         }
       }
@@ -8676,10 +8784,1071 @@ function migrateSavedProfileStore(saved, units = []) {
 }
 
 
+// ----- repertoire.js -----
+// ============================================================================
+// KeySense Public-Domain Classical Repertoire, .mid Parser & Practice Engine
+// Pure zero-DOM module (safe in Node ESM unit tests & single-IIFE browser build)
+// ============================================================================
+
+const REP_NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+function repClamp(val, min, max, fallback = min) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function repRound(val, decimals = 4) {
+  const factor = Math.pow(10, decimals);
+  return Math.round(val * factor) / factor;
+}
+
+function repMidiLabel(midi) {
+  const m = Math.round(midi);
+  const oct = Math.floor(m / 12) - 1;
+  return `${REP_NOTE_NAMES[((m % 12) + 12) % 12]}${oct}`;
+}
+
+function repMakeFourBarSections(totalBars) {
+  const bars = Math.min(512, Math.max(1, Math.round(totalBars)));
+  const sections = [];
+  for (let start = 1; start <= bars; start += 4) {
+    const end = Math.min(bars, start + 3);
+    sections.push({
+      id: `bars-${start}-${end}`,
+      label: start === end ? `Bar ${start}` : `Bars ${start}–${end}`,
+      startBar: start,
+      endBar: end,
+    });
+  }
+  return sections;
+}
+
+// Compact score builder: each bar spec is { rh: [[midi, offsetInBar, dur, vel?], ...], lh: [...] }
+function repBuildScoreFromBars(bars, beatsPerMeasure, defaultRhVel = 86, defaultLhVel = 66) {
+  const notes = [];
+  bars.forEach((barObj, idx) => {
+    const barNum = idx + 1;
+    const barStartBeat = idx * beatsPerMeasure;
+    const pushHand = (list, hand, defVel) => {
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        const midi = Math.round(repClamp(item[0], 21, 108, 60));
+        const off = Math.max(0, Number(item[1]) || 0);
+        const dur = repClamp(item[2], 0.125, 16, 0.5);
+        const vel = Math.round(repClamp(item[3] !== undefined ? item[3] : defVel, 25, 118, defVel));
+        notes.push({
+          midi,
+          beat: repRound(barStartBeat + off, 4),
+          dur: repRound(dur, 4),
+          vel,
+          hand,
+          bar: barNum,
+        });
+      }
+    };
+    pushHand(barObj.rh, 'rh', defaultRhVel);
+    pushHand(barObj.lh, 'lh', defaultLhVel);
+  });
+  notes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
+  return notes;
+}
+
+// ----------------------------------------------------------------------------
+// 1. Alexander Reinagle — Allegretto (Op. 1, No. 1, C Major, 4/4, 16 bars)
+// Bright 5-finger RH melody over steady LH half-note / broken bass
+// ----------------------------------------------------------------------------
+const REP_REINAGLE_BARS = [
+  // Bars 1-4: Opening C Major 5-finger phrase (C-E-G-E | D-F-E-C | D-E-F-D | E-D-C)
+  { rh: [[64,0,1,84],[67,1,1,88],[65,2,1,84],[62,3,1,82]], lh: [[48,0,2,64],[55,2,2,62]] },
+  { rh: [[64,0,1,84],[60,1,1,82],[62,2,1,84],[67,3,1,86]], lh: [[48,0,2,64],[55,2,2,62]] },
+  { rh: [[65,0,1,86],[64,1,1,84],[62,2,1,82],[60,3,1,80]], lh: [[53,0,2,64],[55,2,2,62]] },
+  { rh: [[62,0,2,84],[67,2,2,82]], lh: [[55,0,2,64],[47,2,2,60]] },
+  // Bars 5-8: Answering phrase settling cleanly to C Major
+  { rh: [[64,0,1,86],[67,1,1,90],[65,2,1,86],[62,3,1,82]], lh: [[48,0,2,64],[55,2,2,62]] },
+  { rh: [[64,0,1,86],[65,1,1,88],[67,2,2,90]], lh: [[48,0,2,64],[52,2,2,62]] },
+  { rh: [[65,0,1,86],[64,1,1,84],[62,2,1,82],[62,3,1,80]], lh: [[53,0,2,64],[55,2,2,64]] },
+  { rh: [[60,0,4,82]], lh: [[48,0,2,64],[52,0,2,58],[48,2,2,60]] },
+  // Bars 9-12: Gentle scalar contrast with light LH alberti motion
+  { rh: [[62,0,1,82],[64,1,1,84],[65,2,1,86],[62,3,1,84]], lh: [[55,0,1,60],[59,1,1,58],[55,2,1,60],[59,3,1,58]] },
+  { rh: [[64,0,1,86],[65,1,1,88],[67,2,2,90]], lh: [[48,0,1,62],[55,1,1,58],[52,2,1,60],[55,3,1,58]] },
+  { rh: [[65,0,1,86],[67,1,1,88],[65,2,1,84],[64,3,1,82]], lh: [[53,0,1,62],[57,1,1,58],[55,2,1,60],[59,3,1,58]] },
+  { rh: [[62,0,2,84],[67,2,2,80]], lh: [[55,0,2,64],[50,2,2,60]] },
+  // Bars 13-16: Bright reprise and peaceful C Major close
+  { rh: [[64,0,1,86],[67,1,1,90],[65,2,1,86],[62,3,1,82]], lh: [[48,0,2,64],[55,2,2,62]] },
+  { rh: [[64,0,1,86],[60,1,1,82],[65,2,1,88],[64,3,1,86]], lh: [[48,0,2,64],[53,2,2,64]] },
+  { rh: [[62,0,1,84],[64,1,1,82],[62,2,1,84],[59,3,1,80]], lh: [[55,0,2,64],[55,2,2,62]] },
+  { rh: [[60,0,4,84]], lh: [[48,0,4,66],[55,0,4,60]] },
+];
+
+// ----------------------------------------------------------------------------
+// 2. Christian Petzold / J.S. Bach — Minuet in G Major (BWV Anh. 114, 3/4, 16 bars)
+// Authentic A section (Bars 1-16) from the Notebook for Anna Magdalena Bach
+// ----------------------------------------------------------------------------
+const REP_BACH_MINUET_BARS = [
+  // Bars 1-4
+  { rh: [[74,0,1,88],[67,1,0.5,82],[69,1.5,0.5,84],[71,2,0.5,86],[72,2.5,0.5,88]], lh: [[55,0,2,66],[59,0,2,62],[57,2,1,64]] },
+  { rh: [[74,0,1,88],[67,1,1,82],[67,2,1,82]], lh: [[59,0,3,66]] },
+  { rh: [[76,0,1,90],[72,1,0.5,84],[74,1.5,0.5,86],[76,2,0.5,88],[78,2.5,0.5,90]], lh: [[60,0,3,66]] },
+  { rh: [[79,0,1,92],[67,1,1,82],[67,2,1,82]], lh: [[59,0,3,66]] },
+  // Bars 5-8
+  { rh: [[72,0,1,88],[74,1,0.5,86],[72,1.5,0.5,84],[71,2,0.5,84],[69,2.5,0.5,82]], lh: [[57,0,3,66]] },
+  { rh: [[71,0,1,86],[72,1,0.5,84],[71,1.5,0.5,82],[69,2,0.5,82],[67,2.5,0.5,80]], lh: [[55,0,3,66]] },
+  { rh: [[66,0,1,84],[67,1,0.5,82],[69,1.5,0.5,84],[71,2,0.5,86],[67,2.5,0.5,82]], lh: [[50,0,2,66],[55,2,1,64]] },
+  { rh: [[69,0,3,86]], lh: [[50,0,1,66],[62,1,0.5,64],[60,1.5,0.5,64],[59,2,0.5,62],[57,2.5,0.5,62]] },
+  // Bars 9-12 (Reprise of opening motif)
+  { rh: [[74,0,1,88],[67,1,0.5,82],[69,1.5,0.5,84],[71,2,0.5,86],[72,2.5,0.5,88]], lh: [[55,0,2,66],[59,0,2,62],[57,2,1,64]] },
+  { rh: [[74,0,1,88],[67,1,1,82],[67,2,1,82]], lh: [[59,0,3,66]] },
+  { rh: [[76,0,1,90],[72,1,0.5,84],[74,1.5,0.5,86],[76,2,0.5,88],[78,2.5,0.5,90]], lh: [[60,0,3,66]] },
+  { rh: [[79,0,1,92],[67,1,1,82],[67,2,1,82]], lh: [[59,0,3,66]] },
+  // Bars 13-16 (Authentic cadence in G Major)
+  { rh: [[72,0,1,88],[74,1,0.5,86],[72,1.5,0.5,84],[71,2,0.5,84],[69,2.5,0.5,82]], lh: [[57,0,3,66]] },
+  { rh: [[71,0,1,86],[72,1,0.5,84],[71,1.5,0.5,82],[69,2,0.5,82],[67,2.5,0.5,80]], lh: [[55,0,3,66]] },
+  { rh: [[69,0,1,86],[71,1,0.5,84],[69,1.5,0.5,84],[67,2,0.5,82],[66,2.5,0.5,84]], lh: [[48,0,1,66],[50,1,2,66]] },
+  { rh: [[67,0,3,86]], lh: [[55,0,2,68],[43,2,1,64]] },
+];
+
+// ----------------------------------------------------------------------------
+// 3. Friedrich Burgmüller — La Candeur (Op. 100, No. 1, C Major, 4/4, 16 bars)
+// Lyrical legato phrasing, expressive dynamic swells, and warm LH chords
+// ----------------------------------------------------------------------------
+const REP_LA_CANDEUR_BARS = [
+  // Bars 1-4: Sincere opening arch (p -> mf -> p)
+  { rh: [[60,0,0.5,72],[62,0.5,0.5,74],[64,1,0.5,76],[65,1.5,0.5,78],[67,2,0.5,82],[69,2.5,0.5,84],[67,3,0.5,80],[65,3.5,0.5,78]], lh: [[48,0,1.5,58],[52,0,1.5,56],[55,0,1.5,56],[48,2,1.5,58],[52,2,1.5,56],[55,2,1.5,56]] },
+  { rh: [[64,0,0.5,78],[65,0.5,0.5,80],[67,1,0.5,84],[69,1.5,0.5,86],[67,2,1,84],[67,3,1,80]], lh: [[48,0,1.5,58],[55,0,1.5,56],[50,2,1.5,60],[55,2,1.5,58]] },
+  { rh: [[69,0,0.5,88],[67,0.5,0.5,86],[65,1,0.5,84],[64,1.5,0.5,82],[65,2,0.5,84],[67,2.5,0.5,86],[65,3,0.5,82],[64,3.5,0.5,78]], lh: [[53,0,2,62],[57,0,2,58],[50,2,2,60],[57,2,2,58]] },
+  { rh: [[62,0,1.5,76],[64,1.5,0.5,74],[62,2,2,70]], lh: [[55,0,2,60],[59,0,2,56],[55,2,2,56]] },
+  // Bars 5-8: Blooming up to C5 peak and serene half-cadence
+  { rh: [[60,0,0.5,74],[62,0.5,0.5,76],[64,1,0.5,78],[65,1.5,0.5,82],[67,2,0.5,86],[69,2.5,0.5,88],[71,3,0.5,92],[72,3.5,0.5,94]], lh: [[48,0,2,60],[52,0,2,56],[55,2,2,60],[59,2,2,56]] },
+  { rh: [[72,0,1,94],[71,1,0.5,90],[69,1.5,0.5,88],[67,2,1,86],[64,3,1,82]], lh: [[53,0,2,64],[57,0,2,60],[48,2,2,60],[55,2,2,56]] },
+  { rh: [[65,0,0.5,84],[64,0.5,0.5,82],[62,1,0.5,80],[60,1.5,0.5,78],[62,2,1,80],[67,3,1,78]], lh: [[50,0,2,62],[53,0,2,58],[55,2,2,62],[59,2,2,58]] },
+  { rh: [[60,0,3,76],[67,3,1,74]], lh: [[48,0,3,62],[52,0,3,58],[55,0,3,58]] },
+  // Bars 9-12: Warm expressive middle swell (F -> C/E -> Dm7 -> G7)
+  { rh: [[69,0,1,86],[72,1,0.5,90],[71,1.5,0.5,88],[69,2,1,86],[65,3,1,82]], lh: [[53,0,2,62],[57,0,2,58],[60,2,2,60]] },
+  { rh: [[67,0,1,84],[72,1,0.5,88],[69,1.5,0.5,86],[67,2,1,84],[64,3,1,80]], lh: [[52,0,2,60],[55,0,2,56],[60,2,2,58]] },
+  { rh: [[65,0,0.5,84],[67,0.5,0.5,86],[69,1,0.5,90],[65,1.5,0.5,86],[64,2,1,84],[62,3,1,80]], lh: [[50,0,2,62],[57,0,2,58],[55,2,2,62],[59,2,2,58]] },
+  { rh: [[67,0,1.5,86],[65,1.5,0.5,82],[64,2,1,78],[62,3,1,74]], lh: [[55,0,2,62],[59,0,2,58],[53,2,2,60],[55,2,2,56]] },
+  // Bars 13-16: Tender return & diminuendo cadence in C Major
+  { rh: [[60,0,0.5,74],[62,0.5,0.5,76],[64,1,0.5,78],[65,1.5,0.5,80],[67,2,0.5,84],[69,2.5,0.5,86],[67,3,0.5,82],[65,3.5,0.5,78]], lh: [[48,0,2,60],[52,0,2,56],[55,2,2,58]] },
+  { rh: [[64,0,0.5,80],[67,0.5,0.5,84],[72,1,1,90],[69,2,1,84],[65,3,1,80]], lh: [[48,0,2,60],[55,0,2,56],[53,2,2,62],[57,2,2,58]] },
+  { rh: [[64,0,1,80],[62,1,0.5,78],[64,1.5,0.5,78],[65,2,1,80],[62,3,1,76]], lh: [[55,0,2,60],[59,0,2,56],[53,2,2,58],[55,2,2,56]] },
+  { rh: [[60,0,4,72]], lh: [[48,0,4,60],[52,0,4,56],[55,0,4,56]] },
+];
+
+const REP_LA_CANDEUR_PEDAL = [
+  { beat: 0, value: 112 }, { beat: 8, value: 0 }, { beat: 8.2, value: 112 },
+  { beat: 16, value: 0 }, { beat: 16.2, value: 112 }, { beat: 28, value: 0 },
+  { beat: 32, value: 112 }, { beat: 40, value: 0 }, { beat: 48, value: 112 },
+  { beat: 60, value: 0 }, { beat: 60.2, value: 108 }, { beat: 63.8, value: 0 },
+];
+
+// ----------------------------------------------------------------------------
+// 4. Friedrich Burgmüller — Arabesque (Op. 100, No. 2, A Minor, 2/4, 16 bars)
+// Crisp staccato LH Am/E7 pulse + agile RH 16th-note runs (A4-B4-C5-B4-A4 motif)
+// ----------------------------------------------------------------------------
+const REP_ARABESQUE_BARS = [
+  // Bars 1-4: Iconic staccato intro vamp (Bars 1-2) + RH 16th-note Arabesque motif (Bars 3-4)
+  { rh: [], lh: [[45,0,0.3,68],[52,0.5,0.3,62],[57,0.5,0.3,62],[60,0.5,0.3,62],[45,1,0.3,66],[52,1.5,0.3,60],[57,1.5,0.3,60],[60,1.5,0.3,60]] },
+  { rh: [], lh: [[45,0,0.3,68],[52,0.5,0.3,62],[57,0.5,0.3,62],[60,0.5,0.3,62],[45,1,0.3,66],[52,1.5,0.3,60],[57,1.5,0.3,60],[60,1.5,0.3,60]] },
+  { rh: [[69,0,0.25,88],[71,0.25,0.25,86],[72,0.5,0.25,90],[71,0.75,0.25,86],[69,1,0.4,88],[76,1.5,0.35,94]], lh: [[45,0,0.35,68],[52,1,0.35,62],[57,1,0.35,62],[60,1,0.35,62]] },
+  { rh: [[69,0,0.25,88],[71,0.25,0.25,86],[72,0.5,0.25,90],[71,0.75,0.25,86],[69,1,0.4,88],[76,1.5,0.35,94]], lh: [[45,0,0.35,68],[52,1,0.35,62],[57,1,0.35,62],[60,1,0.35,62]] },
+  // Bars 5-8: Rising run to E5/F5 + crisp harmonic-minor E7 -> Am cadence
+  { rh: [[69,0,0.25,90],[71,0.25,0.25,90],[72,0.5,0.25,92],[74,0.75,0.25,94],[76,1,0.4,96],[76,1.5,0.35,96]], lh: [[45,0,0.35,68],[57,1,0.35,64],[60,1,0.35,64]] },
+  { rh: [[77,0,0.4,94],[74,0.5,0.4,90],[71,1,0.4,88],[68,1.5,0.4,90]], lh: [[50,0,0.4,68],[53,0,0.4,64],[52,1,0.4,70],[56,1,0.4,66]] },
+  { rh: [[69,0,0.25,90],[71,0.25,0.25,88],[72,0.5,0.25,90],[71,0.75,0.25,86],[69,1,0.4,86],[64,1.5,0.35,84]], lh: [[45,0,0.4,68],[52,1,0.4,62],[57,1,0.4,62]] },
+  { rh: [[69,0,1.2,88]], lh: [[45,0,0.4,70],[52,0.5,0.35,64],[57,0.5,0.35,64],[45,1,0.4,66]] },
+  // Bars 9-12: Bright C Major / G7 contrast & agile descending 16ths
+  { rh: [[72,0,0.25,86],[74,0.25,0.25,88],[76,0.5,0.25,90],[74,0.75,0.25,88],[72,1,0.4,88],[79,1.5,0.35,92]], lh: [[48,0,0.35,66],[55,1,0.35,62],[60,1,0.35,62]] },
+  { rh: [[77,0,0.25,88],[76,0.25,0.25,86],[74,0.5,0.25,86],[72,0.75,0.25,84],[71,1,0.4,86],[67,1.5,0.35,84]], lh: [[43,0,0.35,66],[55,1,0.35,62],[59,1,0.35,62]] },
+  { rh: [[76,0,0.25,90],[74,0.25,0.25,88],[72,0.5,0.25,88],[71,0.75,0.25,86],[69,1,0.4,88],[64,1.5,0.35,84]], lh: [[45,0,0.35,68],[52,1,0.35,64],[57,1,0.35,64]] },
+  { rh: [[68,0,0.4,90],[71,0.5,0.4,92],[76,1,0.8,94]], lh: [[40,0,0.4,70],[52,0.5,0.35,64],[56,0.5,0.35,64],[59,1,0.4,66]] },
+  // Bars 13-16: Energetic reprise & crisp staccato Am finale
+  { rh: [[69,0,0.25,90],[71,0.25,0.25,88],[72,0.5,0.25,92],[71,0.75,0.25,88],[69,1,0.4,90],[76,1.5,0.35,96]], lh: [[45,0,0.35,70],[52,1,0.35,64],[57,1,0.35,64],[60,1,0.35,64]] },
+  { rh: [[77,0,0.25,94],[76,0.25,0.25,92],[74,0.5,0.25,90],[72,0.75,0.25,88],[71,1,0.4,90],[69,1.5,0.35,88]], lh: [[50,0,0.35,68],[53,0,0.35,64],[57,1,0.35,64]] },
+  { rh: [[68,0,0.25,90],[69,0.25,0.25,90],[71,0.5,0.25,92],[68,0.75,0.25,90],[76,1,0.4,96],[71,1.5,0.35,92]], lh: [[40,0,0.35,70],[52,1,0.35,66],[56,1,0.35,66],[59,1,0.35,66]] },
+  { rh: [[69,0,0.4,94],[72,0,0.4,90],[76,0,0.4,94],[69,1,0.5,96]], lh: [[45,0,0.4,74],[52,0,0.4,68],[45,1,0.5,76]] },
+];
+
+const REPERTOIRE_PIECES = [
+  {
+    id: 'reinagle_op1_no1',
+    title: 'Allegretto (Op. 1, No. 1)',
+    composer: 'Alexander Reinagle',
+    level: 1,
+    unitId: 'L1U6',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 100,
+    beatsPerMeasure: 4,
+    totalBars: 16,
+    source: 'curated',
+    audiateCue: 'Hear the bright, singing 5-finger melody glide over warm, unhurried C–G bass notes.',
+    sections: repMakeFourBarSections(16),
+    notes: repBuildScoreFromBars(REP_REINAGLE_BARS, 4, 86, 63),
+    pedalEvents: [],
+  },
+  {
+    id: 'bach_minuet_g',
+    title: 'Minuet in G Major (BWV Anh. 114)',
+    composer: 'Christian Petzold / J.S. Bach',
+    level: 2,
+    unitId: 'L2U6',
+    key: { root: 7, mode: 'maj', label: 'G Major' },
+    bpm: 108,
+    beatsPerMeasure: 3,
+    totalBars: 16,
+    source: 'curated',
+    audiateCue: 'Listen to two graceful voices dancing in 3/4: bright singing right hand answered by poised Baroque bass.',
+    sections: repMakeFourBarSections(16),
+    notes: repBuildScoreFromBars(REP_BACH_MINUET_BARS, 3, 86, 65),
+    pedalEvents: [],
+  },
+  {
+    id: 'burgmuller_la_candeur',
+    title: 'La Candeur (Op. 100, No. 1)',
+    composer: 'Friedrich Burgmüller',
+    level: 3,
+    unitId: 'L3U6',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 104,
+    beatsPerMeasure: 4,
+    totalBars: 16,
+    source: 'curated',
+    audiateCue: 'Shape each 4-bar arch like a lyrical breath: bloom softly toward the phrase crest, then taper tenderly.',
+    sections: repMakeFourBarSections(16),
+    notes: repBuildScoreFromBars(REP_LA_CANDEUR_BARS, 4, 82, 59),
+    pedalEvents: REP_LA_CANDEUR_PEDAL,
+  },
+  {
+    id: 'burgmuller_arabesque',
+    title: 'Arabesque (Op. 100, No. 2)',
+    composer: 'Friedrich Burgmüller',
+    level: 4,
+    unitId: 'L4U4',
+    key: { root: 9, mode: 'min', label: 'A Minor' },
+    bpm: 112,
+    beatsPerMeasure: 2,
+    totalBars: 16,
+    source: 'curated',
+    audiateCue: 'Feel the crisp, springy pizzicato pulse in the left hand launching sparkling 16th-note motifs above.',
+    sections: repMakeFourBarSections(16),
+    notes: repBuildScoreFromBars(REP_ARABESQUE_BARS, 2, 90, 66),
+    pedalEvents: [],
+  },
+];
+
+function getRepertoirePiece(id) {
+  if (!id) return null;
+  return REPERTOIRE_PIECES.find(p => p.id === id) || null;
+}
+
+// ============================================================================
+// STANDARD MIDI FILE (.mid) PARSER (Format 0 & Format 1)
+// ============================================================================
+function repReadUint16BE(bytes, pos) {
+  if (pos + 2 > bytes.length) throw new Error('Unexpected end of MIDI file while reading uint16');
+  return (bytes[pos] << 8) | bytes[pos + 1];
+}
+
+function repReadUint32BE(bytes, pos) {
+  if (pos + 4 > bytes.length) throw new Error('Unexpected end of MIDI file while reading uint32');
+  return (((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0);
+}
+
+function repReadVlq(bytes, cursor, limit) {
+  let value = 0;
+  let count = 0;
+  while (cursor.pos < limit && count < 4) {
+    const b = bytes[cursor.pos++];
+    value = (value << 7) | (b & 0x7f);
+    count++;
+    if ((b & 0x80) === 0) return value;
+  }
+  throw new Error('Malformed or truncated MIDI variable-length quantity (VLQ)');
+}
+
+function repReadAscii(bytes, pos, len) {
+  let s = '';
+  const end = Math.min(bytes.length, pos + len);
+  for (let i = pos; i < end; i++) {
+    const ch = bytes[i];
+    if (ch >= 32 && ch <= 126) s += String.fromCharCode(ch);
+  }
+  return s.trim();
+}
+
+function repAssignFormat0Hands(notes) {
+  // Voice-aware split on simultaneous chords (>= 12 semitone span); otherwise C4 (60) split
+  let i = 0;
+  while (i < notes.length) {
+    let j = i + 1;
+    while (j < notes.length && Math.abs(notes[j].beat - notes[i].beat) <= 0.06) j++;
+    const slice = notes.slice(i, j);
+    if (slice.length >= 2) {
+      const sortedPitch = [...slice].sort((a, b) => a.midi - b.midi);
+      const span = sortedPitch[sortedPitch.length - 1].midi - sortedPitch[0].midi;
+      if (span >= 12) {
+        const pivot = Math.max(54, Math.min(64, Math.round((sortedPitch[0].midi + sortedPitch[sortedPitch.length - 1].midi) / 2)));
+        for (const n of slice) n.hand = n.midi < pivot ? 'lh' : 'rh';
+      } else {
+        for (const n of slice) n.hand = n.midi < 60 ? 'lh' : 'rh';
+      }
+    } else {
+      slice[0].hand = slice[0].midi < 60 ? 'lh' : 'rh';
+    }
+    i = j;
+  }
+}
+
+function parseStandardMidiFile(arrayBuffer, fallbackTitle = 'Imported MIDI') {
+  if (!arrayBuffer) throw new Error('Empty MIDI input');
+  let bytes;
+  if (arrayBuffer instanceof Uint8Array) {
+    bytes = arrayBuffer;
+  } else if (arrayBuffer instanceof ArrayBuffer) {
+    bytes = new Uint8Array(arrayBuffer);
+  } else if (ArrayBuffer.isView(arrayBuffer)) {
+    bytes = new Uint8Array(arrayBuffer.buffer, arrayBuffer.byteOffset, arrayBuffer.byteLength);
+  } else {
+    throw new Error('MIDI input must be an ArrayBuffer or Uint8Array');
+  }
+
+  if (bytes.length < 14) {
+    throw new Error('MIDI file is too short (missing MThd header)');
+  }
+  if (bytes[0] !== 0x4d || bytes[1] !== 0x54 || bytes[2] !== 0x68 || bytes[3] !== 0x64) {
+    throw new Error('Invalid MIDI header: expected MThd');
+  }
+
+  const headerLen = repReadUint32BE(bytes, 4);
+  if (headerLen < 6 || 8 + headerLen > bytes.length) {
+    throw new Error('Corrupt MIDI MThd header length');
+  }
+  const format = repReadUint16BE(bytes, 8);
+  const ntrks = repReadUint16BE(bytes, 10);
+  const division = repReadUint16BE(bytes, 12);
+  if (format > 2) throw new Error(`Unsupported MIDI format ${format}`);
+  if (division === 0 || (division & 0x8000) !== 0) {
+    throw new Error('Unsupported SMPTE MIDI timing division (ticks-per-quarter required)');
+  }
+  const tpq = division;
+
+  let offset = 8 + headerLen;
+  let initialUsPerBeat = 500000; // 120 BPM default
+  let sawTempo = false;
+  let beatsPerMeasure = 4;
+  let detectedTitle = '';
+  const rawTrackNotes = []; // per track: array of { midi, startTick, endTick, vel, trackIdx }
+  const rawPedalTicks = []; // { tick, value }
+
+  let skippedChunks = 0;
+  const MAX_SKIPPED_CHUNKS = 64;
+  for (let trk = 0; trk < ntrks; trk++) {
+    if (offset + 8 > bytes.length) {
+      throw new Error(`Truncated MIDI file before track ${trk + 1}`);
+    }
+    const chunkTag = repReadAscii(bytes, offset, 4);
+    const chunkLen = repReadUint32BE(bytes, offset + 4);
+    offset += 8;
+    const trackEnd = offset + chunkLen;
+    if (trackEnd < offset || trackEnd > bytes.length) {
+      throw new Error(`Truncated MIDI chunk "${chunkTag}" in track ${trk + 1}`);
+    }
+    if (chunkTag !== 'MTrk') {
+      skippedChunks++;
+      if (skippedChunks > MAX_SKIPPED_CHUNKS) {
+        throw new Error('Too many non-MTrk chunks in MIDI file');
+      }
+      offset = trackEnd;
+      trk--; // non-track chunk; skip cleanly
+      continue;
+    }
+
+    const cursor = { pos: offset };
+    let tick = 0;
+    let runningStatus = 0;
+    const openNotes = new Map(); // key `${ch}:${midi}` -> stack of { startTick, vel }
+    const trackNotes = [];
+
+    while (cursor.pos < trackEnd) {
+      const delta = repReadVlq(bytes, cursor, trackEnd);
+      tick += delta;
+      if (cursor.pos >= trackEnd) break;
+
+      let status = bytes[cursor.pos];
+      if (status < 0x80) {
+        if (!runningStatus) {
+          throw new Error(`Invalid MIDI running status at byte ${cursor.pos}`);
+        }
+        status = runningStatus;
+      } else {
+        cursor.pos++;
+        if (status < 0xf0) {
+          runningStatus = status;
+        } else if (status === 0xf0 || status === 0xf7 || status === 0xff) {
+          runningStatus = 0;
+        }
+      }
+
+      if (status === 0xff) {
+        if (cursor.pos >= trackEnd) break;
+        const metaType = bytes[cursor.pos++];
+        const metaLen = repReadVlq(bytes, cursor, trackEnd);
+        if (cursor.pos + metaLen > trackEnd) {
+          throw new Error('Truncated MIDI meta event');
+        }
+        if (metaType === 0x51 && metaLen === 3 && !sawTempo) {
+          const us = (bytes[cursor.pos] << 16) | (bytes[cursor.pos + 1] << 8) | bytes[cursor.pos + 2];
+          if (us > 0) {
+            initialUsPerBeat = us;
+            sawTempo = true;
+          }
+        } else if (metaType === 0x58 && metaLen >= 2) {
+          const num = bytes[cursor.pos];
+          const denPow = bytes[cursor.pos + 1];
+          const qBeats = denPow <= 4 ? Math.round(num * (4 / Math.pow(2, denPow))) : num;
+          if (qBeats >= 2 && qBeats <= 12) beatsPerMeasure = qBeats;
+        } else if (metaType === 0x03 && metaLen > 0 && !detectedTitle) {
+          const candidate = repReadAscii(bytes, cursor.pos, metaLen);
+          if (candidate && candidate.length >= 2) detectedTitle = candidate;
+        } else if (metaType === 0x2f) {
+          cursor.pos = trackEnd;
+          break;
+        }
+        cursor.pos += metaLen;
+      } else if (status >= 0xf8) {
+        // System realtime (0xF8..0xFE): 0-byte events; ignore cleanly without clearing runningStatus
+        continue;
+      } else if (status === 0xf0 || status === 0xf7) {
+        const sysexLen = repReadVlq(bytes, cursor, trackEnd);
+        if (cursor.pos + sysexLen > trackEnd) {
+          throw new Error('Truncated MIDI SysEx event');
+        }
+        cursor.pos += sysexLen;
+      } else {
+        const cmd = status & 0xf0;
+        const ch = status & 0x0f;
+        const needsTwo = cmd !== 0xc0 && cmd !== 0xd0;
+        if (cursor.pos + (needsTwo ? 2 : 1) > trackEnd) {
+          throw new Error('Truncated MIDI channel event');
+        }
+        const d1 = bytes[cursor.pos++];
+        const d2 = needsTwo ? bytes[cursor.pos++] : 0;
+
+        if (cmd === 0x90 && d2 > 0) {
+          const key = `${ch}:${d1}`;
+          if (!openNotes.has(key)) openNotes.set(key, []);
+          openNotes.get(key).push({ startTick: tick, vel: d2 });
+        } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+          const key = `${ch}:${d1}`;
+          const stack = openNotes.get(key);
+          if (stack && stack.length) {
+            const started = stack.shift();
+            trackNotes.push({
+              midi: repClamp(d1, 21, 108, 60),
+              startTick: started.startTick,
+              endTick: Math.max(started.startTick + Math.round(tpq * 0.06), tick),
+              vel: Math.round(repClamp(started.vel, 1, 127, 84)),
+              trackIdx: trk,
+            });
+          }
+        } else if (cmd === 0xb0 && d1 === 64) {
+          rawPedalTicks.push({ tick, value: Math.round(repClamp(d2, 0, 127, 0)) });
+        }
+      }
+    }
+
+    // Close any unclosed notes gracefully
+    for (const [key, stack] of openNotes.entries()) {
+      const midi = parseInt(key.split(':')[1], 10);
+      for (const started of stack) {
+        trackNotes.push({
+          midi: repClamp(midi, 21, 108, 60),
+          startTick: started.startTick,
+          endTick: Math.max(started.startTick + Math.round(tpq * 0.5), tick),
+          vel: Math.round(repClamp(started.vel, 1, 127, 84)),
+          trackIdx: trk,
+        });
+      }
+    }
+
+    if (trackNotes.length) rawTrackNotes.push(trackNotes);
+    offset = trackEnd;
+  }
+
+  if (!rawTrackNotes.length) {
+    throw new Error('No playable MIDI notes found in file');
+  }
+
+  const bpm = Math.round(repClamp(60000000 / initialUsPerBeat, 30, 240, 120));
+  const msPerBeat = initialUsPerBeat / 1000;
+
+  // Assign hands: Format 1 with >=2 note-bearing tracks -> higher mean pitch is RH, lower is LH
+  const allNotes = [];
+  if (format === 1 && rawTrackNotes.length >= 2) {
+    const ranked = rawTrackNotes.map((list, idx) => ({
+      idx,
+      list,
+      mean: list.reduce((s, n) => s + n.midi, 0) / list.length,
+    })).sort((a, b) => a.mean - b.mean);
+    const lhCutoff = Math.floor(ranked.length / 2);
+    ranked.forEach((entry, rankIdx) => {
+      const hand = rankIdx < lhCutoff ? 'lh' : 'rh';
+      for (const n of entry.list) {
+        const beat = repRound(n.startTick / tpq, 4);
+        const dur = repRound(Math.max(0.0625, (n.endTick - n.startTick) / tpq), 4);
+        allNotes.push({
+          midi: Math.round(n.midi),
+          beat,
+          dur,
+          startMs: Math.round(beat * msPerBeat),
+          vel: n.vel,
+          hand,
+          bar: Math.floor(beat / beatsPerMeasure) + 1,
+        });
+      }
+    });
+    allNotes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
+  } else {
+    for (const list of rawTrackNotes) {
+      for (const n of list) {
+        const beat = repRound(n.startTick / tpq, 4);
+        const dur = repRound(Math.max(0.0625, (n.endTick - n.startTick) / tpq), 4);
+        allNotes.push({
+          midi: Math.round(n.midi),
+          beat,
+          dur,
+          startMs: Math.round(beat * msPerBeat),
+          vel: n.vel,
+          hand: 'rh',
+          bar: Math.floor(beat / beatsPerMeasure) + 1,
+        });
+      }
+    }
+    allNotes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
+    repAssignFormat0Hands(allNotes);
+  }
+
+  const maxEndBeat = allNotes.reduce((m, n) => Math.max(m, n.beat + n.dur), beatsPerMeasure);
+  if (!Number.isFinite(maxEndBeat) || maxEndBeat > 4096) {
+    throw new Error('MIDI file duration exceeds maximum supported length (4096 beats)');
+  }
+  const totalBars = Math.max(1, Math.ceil(maxEndBeat / beatsPerMeasure));
+  if (totalBars > 512) {
+    throw new Error('MIDI file exceeds maximum supported bar count (512 bars)');
+  }
+  const pedalEvents = rawPedalTicks
+    .sort((a, b) => a.tick - b.tick)
+    .map(ev => {
+      const beat = repRound(ev.tick / tpq, 4);
+      return { beat, tMs: Math.round(beat * msPerBeat), value: ev.value };
+    });
+
+  const cleanTitle = (detectedTitle || fallbackTitle || 'Imported MIDI')
+    .replace(/\.midi?$/i, '')
+    .trim() || 'Imported MIDI';
+
+  return {
+    id: `midi_${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'import'}`,
+    title: cleanTitle,
+    composer: 'Imported MIDI (.mid)',
+    level: 2,
+    unitId: null,
+    key: { root: 0, mode: 'maj', label: 'MIDI Import' },
+    bpm,
+    beatsPerMeasure,
+    totalBars,
+    source: 'midi-import',
+    audiateCue: 'Hear the imported phrase first, then practice hands separate in Wait-Mode before combining.',
+    sections: repMakeFourBarSections(totalBars),
+    notes: allNotes,
+    pedalEvents,
+  };
+}
+
+// ============================================================================
+// ADAPTIVE CUE FADING PROGRESSION (Guidance Hypothesis: Full -> Ghost -> Memory)
+// ============================================================================
+function resolveNextCueMode(currentCueMode = 'full', cleanPasses = 0) {
+  const passes = Math.max(0, Math.floor(Number(cleanPasses) || 0));
+  const target = passes < 2 ? 'full' : (passes <= 3 ? 'ghost' : 'memory');
+  const cur = (currentCueMode === 'ghost' || currentCueMode === 'memory') ? currentCueMode : 'full';
+  const rank = { full: 0, ghost: 1, memory: 2 };
+  return rank[target] > rank[cur] ? target : cur;
+}
+
+// ============================================================================
+// INTERACTIVE TWO-HAND PRACTICE CONTROLLER (Wait-Mode + Flow-Mode + Loops)
+// ============================================================================
+function createPieceSession(piece, opts = {}) {
+  if (!piece || !Array.isArray(piece.notes)) {
+    throw new Error('createPieceSession requires a valid piece with a notes array');
+  }
+
+  const hand = ['both', 'rh', 'lh'].includes(opts.hand) ? opts.hand : 'both';
+  const mode = ['wait', 'flow'].includes(opts.mode) ? opts.mode : 'wait';
+  const speed = repClamp(opts.speed !== undefined ? opts.speed : 1.0, 0.4, 1.5, 1.0);
+  const beatsPerMeasure = Math.max(2, Math.min(12, Math.round(piece.beatsPerMeasure || 4)));
+  const totalBars = Math.max(1, Math.round(piece.totalBars || 16));
+  const rawStartBar = (opts.startBar !== undefined && opts.startBar !== null) ? Number(opts.startBar) : 1;
+  const startBar = Math.max(1, Math.min(totalBars, Math.round(Number.isFinite(rawStartBar) ? rawStartBar : 1)));
+  const rawEndBar = (opts.endBar !== undefined && opts.endBar !== null) ? Number(opts.endBar) : totalBars;
+  const endBar = Math.max(startBar, Math.min(totalBars, Math.round(Number.isFinite(rawEndBar) ? rawEndBar : totalBars)));
+  let cueMode = ['full', 'ghost', 'memory'].includes(opts.cueMode) ? opts.cueMode : 'full';
+  const keyboardRange = opts.keyboardRange && Number.isFinite(opts.keyboardRange.minMidi) && Number.isFinite(opts.keyboardRange.maxMidi)
+    ? { minMidi: opts.keyboardRange.minMidi, maxMidi: opts.keyboardRange.maxMidi }
+    : null;
+
+  const bpm = repClamp(piece.bpm || 100, 30, 240, 100);
+  const effectiveBpm = Math.round(bpm * speed);
+  const msPerBeat = 60000 / (bpm * speed);
+  const baseBeat = (startBar - 1) * beatsPerMeasure;
+  const endBeatLimit = endBar * beatsPerMeasure;
+
+  // Slice & rebase section notes
+  const sectionNotes = piece.notes
+    .filter(n => {
+      const b = n.bar !== undefined ? n.bar : (Math.floor(n.beat / beatsPerMeasure) + 1);
+      return b >= startBar && b <= endBar;
+    })
+    .map((n, idx) => {
+      const relBeat = repRound(Math.max(0, n.beat - baseBeat), 4);
+      const startMs = Math.round(relBeat * msPerBeat);
+      const durMs = Math.max(90, Math.round(Math.max(0.08, n.dur || 0.5) * msPerBeat));
+      return {
+        idx,
+        midi: Math.round(n.midi),
+        beat: relBeat,
+        dur: n.dur || 0.5,
+        startMs,
+        endMs: startMs + durMs,
+        durMs,
+        vel: Math.round(repClamp(n.vel !== undefined ? n.vel : 84, 25, 127, 84)),
+        hand: n.hand === 'lh' ? 'lh' : 'rh',
+        bar: n.bar !== undefined ? n.bar : (Math.floor(n.beat / beatsPerMeasure) + 1),
+      };
+    })
+    .sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
+
+  const sectionPedalEvents = (piece.pedalEvents || [])
+    .filter(p => p.beat >= baseBeat - 0.001 && p.beat <= endBeatLimit + 0.001)
+    .map(p => ({
+      beat: repRound(Math.max(0, p.beat - baseBeat), 4),
+      tMs: Math.round(Math.max(0, p.beat - baseBeat) * msPerBeat),
+      value: Math.round(repClamp(p.value, 0, 127, 0)),
+    }));
+
+  const practiceNotes = hand === 'both'
+    ? sectionNotes
+    : sectionNotes.filter(n => n.hand === hand);
+  const accompanimentNotes = hand === 'both'
+    ? []
+    : sectionNotes.filter(n => n.hand !== hand);
+
+  const waterfallBlocks = sectionNotes.map(n => ({
+    midi: n.midi,
+    startMs: n.startMs,
+    endMs: n.endMs,
+    vel: n.vel,
+    hand: n.hand,
+    dimmed: hand !== 'both' && n.hand !== hand,
+  }));
+
+  const demoBlocks = sectionNotes.map(n => ({
+    midi: n.midi,
+    startMs: n.startMs,
+    endMs: n.endMs,
+    vel: n.vel,
+    hand: n.hand,
+    dimmed: false,
+  }));
+
+  const sectionDurationMs = sectionNotes.reduce((m, n) => Math.max(m, n.endMs), Math.round((endBar - startBar + 1) * beatsPerMeasure * msPerBeat));
+
+  // Group practiceNotes within <= 0.08 beats into ordered Wait-Mode slices
+  const slices = [];
+  for (const n of practiceNotes) {
+    const prev = slices[slices.length - 1];
+    if (prev && Math.abs(n.beat - prev.beat) <= 0.08) {
+      if (!prev.targetMidis.includes(n.midi)) prev.targetMidis.push(n.midi);
+      if (n.hand === 'rh' && !prev.rhMidis.includes(n.midi)) prev.rhMidis.push(n.midi);
+      if (n.hand === 'lh' && !prev.lhMidis.includes(n.midi)) prev.lhMidis.push(n.midi);
+      prev.notes.push(n);
+    } else {
+      slices.push({
+        idx: slices.length,
+        beat: n.beat,
+        startMs: n.startMs,
+        targetMidis: [n.midi],
+        rhMidis: n.hand === 'rh' ? [n.midi] : [],
+        lhMidis: n.hand === 'lh' ? [n.midi] : [],
+        bar: n.bar,
+        notes: [n],
+        accompToFire: [],
+      });
+    }
+  }
+
+  // Attach accompaniment notes in [slice[i].beat, slice[i+1].beat) to each slice
+  for (let i = 0; i < slices.length; i++) {
+    const cur = slices[i];
+    const minBeat = cur.beat - 0.001;
+    const maxBeat = i + 1 < slices.length ? (slices[i + 1].beat - 0.001) : Infinity;
+    const accomp = accompanimentNotes
+      .filter(a => a.beat >= minBeat && a.beat < maxBeat)
+      .map(a => ({
+        midi: a.midi,
+        vel: a.vel,
+        hand: a.hand,
+        delayMs: Math.max(0, Math.round((a.beat - cur.beat) * msPerBeat)),
+        durMs: a.durMs,
+      }));
+    cur.accompToFire = accomp;
+  }
+
+  // Mutable session runtime state
+  let currentSliceIdx = 0;
+  let hitMidis = new Set();
+  let wrongHits = 0;
+  let totalTargetHits = 0;
+  let completed = slices.length === 0;
+
+  // Flow-Mode tracking
+  const matchedPracticeIndices = new Set();
+  const flowMatches = [];
+  const flowExtraHits = [];
+  let flowUsedPedal = false;
+  let flowUsedLh = false;
+  let flowUsedRh = false;
+  const flowLhVels = [];
+  const flowRhVels = [];
+
+  function findMatchTargetMidi(inputMidi, targets, alreadyHit) {
+    if (targets.includes(inputMidi) && !alreadyHit.has(inputMidi)) return inputMidi;
+    // Compact keyboard octave-fold fallback ONLY when keyboardRange excludes targetMidi
+    if (keyboardRange) {
+      const inputPc = ((inputMidi % 12) + 12) % 12;
+      for (const tm of targets) {
+        if (alreadyHit.has(tm)) continue;
+        const outOfRange = tm < keyboardRange.minMidi || tm > keyboardRange.maxMidi;
+        if (outOfRange && (((tm % 12) + 12) % 12) === inputPc) {
+          return tm;
+        }
+      }
+    }
+    return null;
+  }
+
+  function getProgress() {
+    const total = slices.length;
+    const done = Math.min(total, currentSliceIdx);
+    const accuracy = (totalTargetHits + wrongHits) > 0
+      ? Math.round((totalTargetHits / (totalTargetHits + wrongHits)) * 100)
+      : 100;
+    return {
+      sliceIdx: currentSliceIdx,
+      totalSlices: total,
+      pct: total > 0 ? Math.round((done / total) * 100) : 100,
+      wrongHits,
+      totalTargetHits,
+      accuracy,
+      completed,
+    };
+  }
+
+  function getCurrentSlice() {
+    if (completed || currentSliceIdx >= slices.length) return null;
+    return slices[currentSliceIdx];
+  }
+
+  function getAccompanimentForSlice(sliceIdx = currentSliceIdx) {
+    const s = slices[sliceIdx];
+    return s ? s.accompToFire : [];
+  }
+
+  function advanceSlice() {
+    if (completed) return null;
+    currentSliceIdx += 1;
+    hitMidis = new Set();
+    if (currentSliceIdx >= slices.length) {
+      completed = true;
+      return null;
+    }
+    return slices[currentSliceIdx];
+  }
+
+  function handleNoteOn(midi, vel = 80, nowMs = Date.now()) {
+    const slice = getCurrentSlice();
+    if (!slice) {
+      return {
+        matched: false,
+        wrongNote: false,
+        sliceCompleted: false,
+        sessionCompleted: true,
+        slice: null,
+        nextSlice: null,
+        progress: getProgress(),
+        nowMs,
+      };
+    }
+
+    const matchedTarget = findMatchTargetMidi(midi, slice.targetMidis, hitMidis);
+    if (matchedTarget !== null) {
+      hitMidis.add(matchedTarget);
+      totalTargetHits += 1;
+      const sliceCompleted = slice.targetMidis.every(tm => hitMidis.has(tm));
+      let nextSlice = slice;
+      if (sliceCompleted) {
+        nextSlice = advanceSlice();
+      }
+      return {
+        matched: true,
+        matchedTarget,
+        wrongNote: false,
+        sliceCompleted,
+        sessionCompleted: completed,
+        slice,
+        nextSlice,
+        remainingMidis: sliceCompleted ? [] : slice.targetMidis.filter(tm => !hitMidis.has(tm)),
+        progress: getProgress(),
+        nowMs,
+      };
+    }
+
+    // Re-striking an already-hit note in the same chord isn't penalized as wrong
+    // (including octave-folded re-strikes of out-of-range targets on compact keyboards)
+    let alreadyHitMatch = hitMidis.has(midi) ? midi : null;
+    if (alreadyHitMatch === null && keyboardRange) {
+      const inputPc = ((midi % 12) + 12) % 12;
+      for (const hm of hitMidis) {
+        const outOfRange = hm < keyboardRange.minMidi || hm > keyboardRange.maxMidi;
+        if (outOfRange && (((hm % 12) + 12) % 12) === inputPc) {
+          alreadyHitMatch = hm;
+          break;
+        }
+      }
+    }
+    if (alreadyHitMatch !== null) {
+      return {
+        matched: true,
+        matchedTarget: alreadyHitMatch,
+        wrongNote: false,
+        sliceCompleted: false,
+        sessionCompleted: false,
+        slice,
+        nextSlice: slice,
+        remainingMidis: slice.targetMidis.filter(tm => !hitMidis.has(tm)),
+        progress: getProgress(),
+        nowMs,
+      };
+    }
+
+    wrongHits += 1;
+    return {
+      matched: false,
+      wrongNote: true,
+      sliceCompleted: false,
+      sessionCompleted: false,
+      slice,
+      nextSlice: slice,
+      remainingMidis: slice.targetMidis.filter(tm => !hitMidis.has(tm)),
+      progress: getProgress(),
+      nowMs,
+    };
+  }
+
+  function recordFlowNoteOn(midi, vel = 80, elapsedMs = 0) {
+    const v = Math.round(repClamp(vel > 0 && vel < 1 ? vel * 127 : vel, 1, 127, 80));
+    const tMs = Math.max(0, Number(elapsedMs) || 0);
+    const windowMs = Math.round(260 / Math.min(1, speed));
+    let bestIdx = -1;
+    let bestAbsErr = Infinity;
+    const inputPc = ((midi % 12) + 12) % 12;
+
+    for (let i = 0; i < practiceNotes.length; i++) {
+      if (matchedPracticeIndices.has(i)) continue;
+      const pn = practiceNotes[i];
+      const absErr = Math.abs(tMs - pn.startMs);
+      if (absErr > windowMs) continue;
+      const exactMatch = pn.midi === midi;
+      const rangeFoldMatch = !exactMatch && keyboardRange
+        && (pn.midi < keyboardRange.minMidi || pn.midi > keyboardRange.maxMidi)
+        && (((pn.midi % 12) + 12) % 12) === inputPc;
+      if ((exactMatch || rangeFoldMatch) && absErr < bestAbsErr) {
+        bestAbsErr = absErr;
+        bestIdx = i;
+      }
+    }
+
+    if (bestIdx >= 0) {
+      matchedPracticeIndices.add(bestIdx);
+      const pn = practiceNotes[bestIdx];
+      const errMs = Math.round(tMs - pn.startMs);
+      flowMatches.push({
+        practiceIdx: bestIdx,
+        midi: pn.midi,
+        playedMidi: midi,
+        expectedMs: pn.startMs,
+        actualMs: Math.round(tMs),
+        errMs,
+        absErrMs: Math.abs(errMs),
+        vel: v,
+        hand: pn.hand,
+      });
+      if (pn.hand === 'lh') {
+        flowUsedLh = true;
+        flowLhVels.push(v);
+      } else {
+        flowUsedRh = true;
+        flowRhVels.push(v);
+      }
+      return { matched: true, errMs, absErrMs: Math.abs(errMs), note: pn };
+    }
+
+    flowExtraHits.push({ midi, vel: v, tMs: Math.round(tMs) });
+    return { matched: false, errMs: null, absErrMs: null, note: null };
+  }
+
+  function recordFlowPedal(ccValue = 0) {
+    if (Number(ccValue) >= 38) flowUsedPedal = true;
+  }
+
+  function finishFlowTake() {
+    const total = practiceNotes.length;
+    const matchedCount = flowMatches.length;
+    const extraCount = flowExtraHits.length;
+    const denominator = Math.max(1, total + Math.round(extraCount * 0.5));
+    const pitchAccuracy = total > 0 ? Math.round(repClamp((matchedCount / denominator) * 100, 0, 100, 0)) : 100;
+
+    const meanAbsErrMs = matchedCount > 0
+      ? Math.round(flowMatches.reduce((s, m) => s + m.absErrMs, 0) / matchedCount)
+      : 260;
+    const groove = matchedCount > 0
+      ? Math.round(repClamp(100 - (meanAbsErrMs / 3.2), 35, 100, 70))
+      : 45;
+    const smooth = Math.round(repClamp(pitchAccuracy * 0.78 + groove * 0.22, 30, 100, 65));
+
+    let balance = 92;
+    const usesBothHands = flowUsedLh && flowUsedRh;
+    if (usesBothHands && flowLhVels.length && flowRhVels.length) {
+      const avgLh = flowLhVels.reduce((a, b) => a + b, 0) / flowLhVels.length;
+      const avgRh = flowRhVels.reduce((a, b) => a + b, 0) / flowRhVels.length;
+      const diff = avgRh - avgLh; // ideal: RH melody slightly louder (+4..+24) than LH
+      if (diff >= 2 && diff <= 26) balance = 96;
+      else if (diff < -10) balance = Math.round(repClamp(82 + diff, 50, 90, 74));
+      else balance = 88;
+    }
+
+    const pedal = flowUsedPedal ? 90 : 96;
+    const cleanPass = pitchAccuracy >= 85 && groove >= 78;
+
+    const stats = {
+      matchedCount,
+      totalPractice: total,
+      extraCount,
+      pitchAccuracy,
+      meanAbsErrMs,
+      cleanPass,
+      hand,
+      speed,
+      startBar,
+      endBar,
+    };
+
+    const review = {
+      ready: true,
+      source: 'repertoire-flow',
+      pieceId: piece.id,
+      songTitle: piece.title,
+      scores: { groove, smooth, balance, pedal },
+      win: cleanPass
+        ? `Clean ${piece.title} flow pass (${pitchAccuracy}% notes matched, ${groove}% groove at ${Math.round(speed * 100)}% speed)!`
+        : `${matchedCount}/${total} notes locked in on ${piece.title} (${pitchAccuracy}% pitch, ${groove}% groove).`,
+      primaryFocus: {
+        type: cleanPass ? 'celebrate' : (pitchAccuracy < groove ? 'voicing' : 'rhythm'),
+        title: cleanPass ? 'Ready to Fade Guides!' : (pitchAccuracy < groove ? 'Lock In Pitch Accuracy' : 'Steady the Pulse'),
+        detail: cleanPass
+          ? 'Your phrase flowed naturally — let the melody sing with lighter visual guides next pass.'
+          : 'Try a 4-bar loop in Wait-Mode or at 75% speed until every note feels effortless.',
+      },
+      telemetry: {
+        keyEstimate: piece.key || { root: 0, mode: 'maj', label: 'C Major' },
+        uniqueChordsCount: Math.max(2, Math.min(8, Math.round((endBar - startBar + 1) / 2) + 1)),
+        usesBothHands,
+        usesSustainPedal: flowUsedPedal,
+        transitionDelays: [],
+      },
+    };
+
+    return { completed: true, stats, review };
+  }
+
+  function reset() {
+    currentSliceIdx = 0;
+    hitMidis = new Set();
+    wrongHits = 0;
+    totalTargetHits = 0;
+    completed = slices.length === 0;
+    matchedPracticeIndices.clear();
+    flowMatches.length = 0;
+    flowExtraHits.length = 0;
+    flowUsedPedal = false;
+    flowUsedLh = false;
+    flowUsedRh = false;
+    flowLhVels.length = 0;
+    flowRhVels.length = 0;
+  }
+
+  function setCueMode(nextMode) {
+    if (['full', 'ghost', 'memory'].includes(nextMode)) {
+      cueMode = nextMode;
+    }
+    return cueMode;
+  }
+
+  return {
+    pieceId: piece.id,
+    title: piece.title,
+    hand,
+    mode,
+    speed,
+    bpm,
+    effectiveBpm,
+    beatsPerMeasure,
+    msPerBeat,
+    startBar,
+    endBar,
+    sectionDurationMs,
+    get cueMode() { return cueMode; },
+    setCueMode,
+    sectionNotes,
+    practiceNotes,
+    accompanimentNotes,
+    sectionPedalEvents,
+    waterfallBlocks,
+    demoBlocks,
+    slices,
+    getCurrentSlice,
+    getAccompanimentForSlice,
+    getProgress,
+    handleNoteOn,
+    advanceSlice,
+    recordFlowNoteOn,
+    recordFlowPedal,
+    finishFlowTake,
+    reset,
+    formatSliceNotes(slice) {
+      if (!slice) return '';
+      return slice.targetMidis.map(repMidiLabel).join(' + ');
+    },
+  };
+}
+
+
 // ----- app.js -----
 // ============================================================================
 // KeySense 2-Week Piano & Theory Coach — Main Application Controller
 // ============================================================================
+
 
 
 
@@ -8739,7 +9908,8 @@ function initApp() {
   const sound = new SoundEngine();
   sound.timbre = 'harpsichord';
   const recorder = new MidiRecorder();
-  const saved = migrateSavedProfileStore(loadSavedData(), COURSE_UNITS);
+  const rawSaved = loadSavedData();
+  const saved = migrateSavedProfileStore(rawSaved, COURSE_UNITS);
 
   const state = {
     tab: 'handel', // 'handel' | 'coach' | 'sheet' | 'audio' | 'jam'
@@ -8798,6 +9968,33 @@ function initApp() {
     lessonStepIdx: 0,
     coachWhyOpen: false,
     lessonBanner: '',
+
+    // Repertoire Piece Player state (Phase 2)
+    repImportedPiece: null,
+    repShowPrepSteps: false,
+    repHand: 'both', // 'lh' | 'rh' | 'both'
+    repMode: 'wait', // 'wait' | 'flow'
+    repSpeed: 1.0, // 0.6 | 0.75 | 1.0
+    repSectionIdx: -1, // -1 = Full Piece, 0..N = 4-bar section
+    pieceActive: false,
+    repDemoPlaying: false,
+    repSession: null,
+    repTimers: [],
+    repStartPerf: 0,
+    repFlowUserNotes: 0,
+    repLiveStatus: '',
+    repError: '',
+    repPassCounts: (() => {
+      const out = {};
+      if (rawSaved?.repPassCounts && typeof rawSaved.repPassCounts === 'object') {
+        for (const [k, v] of Object.entries(rawSaved.repPassCounts)) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+          const n = Number(v);
+          out[k] = Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+        }
+      }
+      return out;
+    })(),
 
     // Song Builder state
     savedSongs: saved.savedSongs || [],
@@ -8914,6 +10111,7 @@ function initApp() {
       skillProfiles: state.skillProfiles,
       savedDrills: state.savedDrills.slice(0, 12),
       cueFadingMode: state.cueFadingMode,
+      repPassCounts: state.repPassCounts,
     });
   }
 
@@ -8921,10 +10119,17 @@ function initApp() {
 
   function applyCueFadingVisuals() {
     const keysEl = $('pianoKeys');
-    if (!keysEl) return;
-    const mode = state.tab === 'coach' ? state.cueFadingMode : 'full';
-    keysEl.classList.toggle('cue-ghost', mode === 'ghost');
-    keysEl.classList.toggle('cue-memory', mode === 'memory');
+    const mode = (state.tab === 'coach' && !state.repDemoPlaying) ? state.cueFadingMode : 'full';
+    if (keysEl) {
+      keysEl.classList.toggle('cue-ghost', mode === 'ghost');
+      keysEl.classList.toggle('cue-memory', mode === 'memory');
+    }
+    if (typeof waterfall !== 'undefined' && waterfall) {
+      waterfall.setCueMode(mode);
+    }
+    if (state.repSession) {
+      state.repSession.setCueMode(mode);
+    }
   }
 
   // ==========================================================================
@@ -8991,6 +10196,7 @@ function initApp() {
     sound.sequenceLeadInMs = isFull ? 1400 : (state.waterfallOpen ? 900 : 0);
     waterfall.setKeyboardLayout(buildKeyboardLayout(state.keyRange, state.octaveShift));
     waterfall.setHints(state.hintCommon, state.hintMove);
+    waterfall.setCueMode(state.tab === 'coach' && !state.repDemoPlaying ? state.cueFadingMode : 'full');
     waterfall.setVisible(state.waterfallOpen);
     if (state.waterfallOpen) {
       requestAnimationFrame(() => waterfall.resize());
@@ -9159,7 +10365,7 @@ function initApp() {
     const pianoHandlesLocalSound = !!(sound.midiOut && sound.useMidiOut);
 
     if (cmd === 0x90 && d2 > 0) {
-      if ($('handsFreeChk')?.checked && d1 < 48) {
+      if ($('handsFreeChk')?.checked && d1 < 48 && !state.pieceActive && !state.repDemoPlaying) {
         replayCurrentTargetHandsFree();
         return;
       }
@@ -9172,6 +10378,9 @@ function initApp() {
       state.activeVelocities.set(d1, d2);
       state.lastNoteSource = 'midi';
       if (!pianoHandlesLocalSound) sound.noteOn(d1, vel);
+      if (state.pieceActive && state.tab === 'coach') {
+        handlePieceUserNoteOn(d1, d2);
+      }
       scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
       recorder.recordNoteOff(d1);
@@ -9194,6 +10403,9 @@ function initApp() {
       if (!prevDown && isDown) state.lastPedalDownMs = Date.now();
       recorder.recordSustain(d2);
       waterfall.setSustain(d2 / 127);
+      if (state.pieceActive && state.repSession && state.repMode === 'flow') {
+        state.repSession.recordFlowPedal(d2);
+      }
       updatePedalBadge(d2, isDown);
       if (prevDown && !isDown && state.sustainedNotes.size) {
         state.sustainedNotes.forEach(n => {
@@ -9286,6 +10498,17 @@ function initApp() {
     el.addEventListener('click', () => {
       if (!state.latch) return;
       state.lastNoteSource = 'touch';
+      if (state.pieceActive && state.tab === 'coach') {
+        state.activeNotes.clear();
+        state.activeNotes.add(midi);
+        state.activeVelocities.set(midi, 88);
+        recorder.recordNoteOn(midi, 0.86);
+        waterfall.pulseNote(midi, 380, 0.86);
+        sound.playNote(midi, 0.86);
+        handlePieceUserNoteOn(midi, 88);
+        onNotesChanged(false);
+        return;
+      }
       if (state.activeNotes.has(midi)) {
         state.activeNotes.delete(midi);
         state.activeVelocities.delete(midi);
@@ -9309,6 +10532,9 @@ function initApp() {
       waterfall.noteOn(midi, 0.86);
       if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOn(midi, 0.86);
       else sound.noteOn(midi, 0.86);
+      if (state.pieceActive && state.tab === 'coach') {
+        handlePieceUserNoteOn(midi, 88);
+      }
       onNotesChanged(true);
     });
     const releaseKey = () => {
@@ -9417,7 +10643,7 @@ function initApp() {
 
     // Check active interactive exercises
     if (state.tab === 'handel') checkHandelStepMatch();
-    if (state.tab === 'coach') checkLessonStepMatch();
+    if (state.tab === 'coach' && !isRepertoirePanelVisible()) checkLessonStepMatch();
     if (state.tab === 'sheet') checkSongPracticeMatch();
     if (state.tab === 'jam') renderJamSuggestions(chord, activeKey);
   }
@@ -9570,6 +10796,12 @@ function initApp() {
         <div class="text-[var(--muted-foreground)] leading-snug">${block.detail}</div>
       `;
       btn.addEventListener('click', () => {
+        stopPiecePlayback(true);
+        state.repImportedPiece = null;
+        state.repShowPrepSteps = false;
+        state.repSectionIdx = -1;
+        state.repLiveStatus = '';
+        state.repError = '';
         if (block.id === 'apply' && block.songTitle && !block.repertoireId) {
           const libSong = SONG_LIBRARY.find(s => s.title === block.songTitle);
           if (libSong) {
@@ -9616,6 +10848,7 @@ function initApp() {
   }
 
   function startPlacementCheck() {
+    stopPiecePlayback();
     stopMidiPlayback();
     stopArrangedSong();
     if (recorder.recording) {
@@ -9646,6 +10879,7 @@ function initApp() {
   }
 
   function finishPlacementCheck() {
+    stopPiecePlayback();
     clearInterval(state.placementTimer);
     state.placementTimer = null;
     state.placementRecording = false;
@@ -9755,6 +10989,12 @@ function initApp() {
           <div class="text-xs font-semibold mt-0.5">${kindBadge}${lesson.title}</div>
         `;
         btn.addEventListener('click', () => {
+          stopPiecePlayback(true);
+          state.repImportedPiece = null;
+          state.repShowPrepSteps = false;
+          state.repSectionIdx = -1;
+          state.repLiveStatus = '';
+          state.repError = '';
           state.currentDay = lesson.day;
           state.lessonStepIdx = 0;
           resetLessonStepTiming();
@@ -9865,16 +11105,512 @@ function initApp() {
       bannerEl.classList.add('hidden');
     }
 
-    // Highlight shared (green) vs moving (amber) notes compared to previous step!
-    const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
-    const common = step.suggestedNotes.filter(n => prevSet.has(n));
-    const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
-    setHints(common, moved);
+    // Repertoire Piece Player vs Interactive Prep Steps visibility
+    const showRep = renderRepertoirePanel();
+    if (!showRep) {
+      // Highlight shared (green) vs moving (amber) notes compared to previous step!
+      const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
+      const common = step.suggestedNotes.filter(n => prevSet.has(n));
+      const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
+      setHints(common, moved);
+    } else if (!state.pieceActive) {
+      setHints([], []);
+    }
     applyCueFadingVisuals();
     renderSkillProfileDrawer();
     renderTodaySessionCard();
     renderPlacementPanel();
     updateTopBadges();
+  }
+
+  // ==========================================================================
+  // PHASE 2: REPERTOIRE PIECE PLAYER (Wait-Mode, Flow-Mode, Auto-Accompaniment)
+  // ==========================================================================
+  function getActiveRepertoirePiece() {
+    if (state.repImportedPiece) return state.repImportedPiece;
+    const unit = COURSE_UNITS[state.currentDay - 1];
+    if (unit && unit.kind === 'repertoire' && unit.repertoireId) {
+      return getRepertoirePiece(unit.repertoireId);
+    }
+    return null;
+  }
+
+  function isRepertoirePanelVisible() {
+    return state.tab === 'coach' && !!getActiveRepertoirePiece() && !state.repShowPrepSteps;
+  }
+
+  function getRepPassKey(piece, profileIdOverride = null) {
+    if (!piece) return '';
+    const pid = profileIdOverride || state.activeProfile;
+    return `${pid}:${piece.id}:${state.repSectionIdx}:${state.repHand}`;
+  }
+
+  function getActiveRepSectionBounds(piece) {
+    if (!piece) return { startBar: 1, endBar: 16, label: 'Full Piece' };
+    if (state.repSectionIdx >= 0 && piece.sections && piece.sections[state.repSectionIdx]) {
+      const sec = piece.sections[state.repSectionIdx];
+      return { startBar: sec.startBar, endBar: sec.endBar, label: sec.label };
+    }
+    return { startBar: 1, endBar: piece.totalBars || 16, label: 'Full Piece' };
+  }
+
+  function getCurrentKeyboardRange() {
+    const layout = buildKeyboardLayout(state.keyRange, state.octaveShift);
+    const maxOff = layout.whiteOffsets[layout.whiteOffsets.length - 1] || 28;
+    return { minMidi: layout.baseMidi, maxMidi: layout.baseMidi + maxOff };
+  }
+
+  function stopPiecePlayback(silent = false) {
+    state.repTimers.forEach(t => clearTimeout(t));
+    state.repTimers = [];
+    const wasRunning = state.pieceActive || state.repDemoPlaying;
+    state.pieceActive = false;
+    state.repDemoPlaying = false;
+    state.repSession = null;
+    state.repFlowUserNotes = 0;
+    if (wasRunning) {
+      sound.stopMetronome();
+      sound.cancelSequences();
+      sound.allNotesOff();
+      waterfall.setPlaybackCursorMs(null);
+      waterfall.setWaitTargetMidis([]);
+      waterfall.clearFalling();
+      setHints([], []);
+      applyCueFadingVisuals();
+    }
+    if (!silent) {
+      const startBtn = $('repStartBtn');
+      const demoBtn = $('repDemoBtn');
+      if (startBtn) startBtn.textContent = '▶ Practice';
+      if (demoBtn) demoBtn.textContent = '▶ Audiate / Demo';
+    }
+  }
+
+  function renderRepertoirePanel() {
+    const piece = getActiveRepertoirePiece();
+    const repPanel = $('repertoirePanel');
+    const interCard = $('coachInteractiveCard');
+    const openPieceBtn = $('coachOpenPieceBtn');
+    const showRep = !!piece && !state.repShowPrepSteps;
+
+    if (repPanel) repPanel.classList.toggle('hidden', !showRep);
+    if (interCard) interCard.classList.toggle('hidden', showRep);
+    if (openPieceBtn) openPieceBtn.classList.toggle('hidden', !piece || showRep);
+
+    if (!piece || !showRep) return false;
+
+    const sec = getActiveRepSectionBounds(piece);
+    const meterLabel = `${piece.beatsPerMeasure || 4}/4`;
+    const effectiveBpm = Math.round((piece.bpm || 100) * state.repSpeed);
+    $('repPieceTitle').textContent = piece.title;
+    $('repPieceMeta').textContent = `${piece.composer} · ${piece.key?.label || 'Classical'} · ${meterLabel} · ${effectiveBpm} BPM · ${piece.totalBars} bars`;
+    $('repAudiateCue').textContent = piece.audiateCue ? `🎧 ${piece.audiateCue}` : '';
+
+    const errEl = $('repErrorMsg');
+    if (errEl) {
+      if (state.repError) {
+        errEl.textContent = state.repError;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.classList.add('hidden');
+      }
+    }
+
+    // Cue Fade badge with clean-pass counter
+    const passCount = Number(state.repPassCounts[getRepPassKey(piece)] || 0);
+    const cueBadge = $('repCueFadeBadge');
+    if (cueBadge) {
+      const targetStr = state.cueFadingMode === 'full'
+        ? `${Math.min(passCount, 2)}/2`
+        : (state.cueFadingMode === 'ghost' ? `${Math.min(Math.max(0, passCount - 2), 2)}/2` : '★');
+      const labelMap = { full: 'Full', ghost: 'Ghost', memory: 'Memory' };
+      cueBadge.textContent = `Guides: ${labelMap[state.cueFadingMode] || 'Full'} (${targetStr})`;
+      cueBadge.classList.toggle('border-[var(--warning)]', state.cueFadingMode === 'memory');
+      cueBadge.classList.toggle('text-[var(--warning)]', state.cueFadingMode === 'memory');
+      cueBadge.classList.toggle('border-[var(--card-border)]', state.cueFadingMode !== 'memory');
+      cueBadge.classList.toggle('text-[var(--primary)]', state.cueFadingMode !== 'memory');
+    }
+
+    // Sync segmented controls
+    document.querySelectorAll('.rep-hand-btn').forEach(b => {
+      b.dataset.active = b.dataset.hand === state.repHand ? 'true' : 'false';
+    });
+    document.querySelectorAll('.rep-mode-btn').forEach(b => {
+      b.dataset.active = b.dataset.mode === state.repMode ? 'true' : 'false';
+    });
+    document.querySelectorAll('.rep-speed-btn').forEach(b => {
+      b.dataset.active = Math.abs(Number(b.dataset.speed) - state.repSpeed) < 0.01 ? 'true' : 'false';
+    });
+
+    $('repDemoBtn').textContent = state.repDemoPlaying ? '■ Stop Demo' : '▶ Audiate / Demo';
+    $('repStartBtn').textContent = state.pieceActive ? '■ Stop' : '▶ Practice';
+
+    // Render 4-bar Section Loop chips
+    const chipsWrap = $('repLoopChips');
+    if (chipsWrap) {
+      chipsWrap.innerHTML = '';
+      const allOptions = [{ idx: -1, label: 'Full Piece' }].concat(
+        (piece.sections || []).map((s, idx) => ({ idx, label: s.label }))
+      );
+      allOptions.forEach(opt => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.dataset.repSection = String(opt.idx);
+        const isSel = state.repSectionIdx === opt.idx;
+        chip.className = `px-2.5 py-1 rounded-lg border font-mono cursor-pointer ${
+          isSel
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
+            : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--card-border)] font-medium'
+        }`;
+        chip.textContent = opt.label;
+        chip.addEventListener('click', () => {
+          stopPiecePlayback();
+          state.repSectionIdx = opt.idx;
+          state.repLiveStatus = '';
+          renderRepertoirePanel();
+        });
+        chipsWrap.appendChild(chip);
+      });
+    }
+
+    // Live status strip
+    const promptEl = $('repLivePrompt');
+    if (promptEl && !state.pieceActive && !state.repDemoPlaying) {
+      const handDesc = state.repHand === 'rh'
+        ? 'RH melody (LH auto-accompanies on piano)'
+        : (state.repHand === 'lh' ? 'LH bass (RH auto-accompanies on piano)' : 'Both Hands');
+      const modeDesc = state.repMode === 'wait'
+        ? 'Wait-Mode pauses at each slice until you play the target key(s).'
+        : 'Flow-Mode scrolls steadily with metronome and updates your 5-Pillar Skill Profile.';
+      promptEl.textContent = state.repLiveStatus || `${sec.label} · ${handDesc} · ${modeDesc}`;
+    }
+
+    return true;
+  }
+
+  function playSliceAccompaniment(session, sliceIdx) {
+    if (!session || session.hand === 'both') return;
+    const accomp = session.getAccompanimentForSlice(sliceIdx);
+    if (!accomp || !accomp.length) return;
+    // CRITICAL ISOLATION: auto-accompaniment uses sound.playNote ONLY — never mutates state.activeNotes or recorder!
+    accomp.forEach(n => {
+      const durSec = Math.max(0.18, (n.durMs || 350) / 1000);
+      const vel01 = Math.max(0.18, Math.min(1, (n.vel || 66) / 127));
+      if (!n.delayMs || n.delayMs <= 8) {
+        sound.playNote(n.midi, vel01, 0, durSec);
+      } else {
+        const tid = setTimeout(() => {
+          if (!state.pieceActive) return;
+          sound.playNote(n.midi, vel01, 0, durSec);
+        }, n.delayMs);
+        state.repTimers.push(tid);
+      }
+    });
+  }
+
+  function syncWaitModeVisuals() {
+    const session = state.repSession;
+    if (!session) return;
+    const slice = session.getCurrentSlice();
+    applyCueFadingVisuals();
+    if (!slice) {
+      waterfall.setWaitTargetMidis([]);
+      setHints([], []);
+      return;
+    }
+    waterfall.setPlaybackCursorMs(slice.startMs);
+    waterfall.setWaitTargetMidis(slice.targetMidis);
+    setHints(slice.lhMidis, slice.rhMidis);
+
+    const handLabel = session.hand === 'rh' ? 'RH' : (session.hand === 'lh' ? 'LH' : 'Both');
+    const accompHint = session.hand === 'rh'
+      ? ' · LH: auto-accompany'
+      : (session.hand === 'lh' ? ' · RH: auto-accompany' : '');
+    const promptEl = $('repLivePrompt');
+    if (promptEl) {
+      promptEl.textContent = `Bar ${slice.bar} · Slice ${slice.idx + 1}/${session.slices.length} · ${handLabel}: ${session.formatSliceNotes(slice)}${accompHint}`;
+    }
+  }
+
+  function startPieceDemo() {
+    const piece = getActiveRepertoirePiece();
+    if (!piece) return;
+    if (state.repDemoPlaying) {
+      stopPiecePlayback();
+      renderRepertoirePanel();
+      return;
+    }
+    if (state.placementRecording) cancelPlacementCheck();
+    if (recorder.recording) {
+      clearInterval(state.recTickTimer);
+      state.recTickTimer = null;
+      recorder.stop();
+      updateRecUI();
+    }
+    stopPiecePlayback(true);
+    stopArrangedSong();
+    stopMidiPlayback();
+    sound.cancelSequences();
+
+    const sec = getActiveRepSectionBounds(piece);
+    const demoSession = createPieceSession(piece, {
+      hand: 'both',
+      mode: 'flow',
+      speed: state.repSpeed,
+      startBar: sec.startBar,
+      endBar: sec.endBar,
+      cueMode: 'full',
+    });
+
+    if (!state.waterfallOpen) {
+      state.waterfallOpen = true;
+      updateWaterfallUI();
+    }
+    const leadIn = 600;
+    state.repDemoPlaying = true;
+    waterfall.setCueMode('full');
+    waterfall.setPlaybackCursorMs(null);
+    waterfall.scheduleFallingNotes(demoSession.demoBlocks, leadIn);
+
+    // Schedule expressive two-hand audiation playback WITHOUT mutating state.activeNotes
+    demoSession.sectionNotes.forEach(n => {
+      const tid = setTimeout(() => {
+        if (!state.repDemoPlaying) return;
+        sound.playNote(n.midi, Math.max(0.18, Math.min(1, n.vel / 127)), 0, Math.max(0.18, n.durMs / 1000));
+      }, leadIn + n.startMs);
+      state.repTimers.push(tid);
+    });
+
+    const endTid = setTimeout(() => {
+      if (!state.repDemoPlaying) return;
+      stopPiecePlayback();
+      state.repLiveStatus = `🎧 Finished audiating ${piece.title} (${sec.label}) — tap ▶ Practice when ready!`;
+      renderRepertoirePanel();
+    }, leadIn + demoSession.sectionDurationMs + 350);
+    state.repTimers.push(endTid);
+
+    $('repDemoBtn').textContent = '■ Stop Demo';
+    $('repStartBtn').textContent = '▶ Practice';
+    const promptEl = $('repLivePrompt');
+    if (promptEl) {
+      promptEl.textContent = `🎧 Audiating ${piece.title} (${sec.label}, ${Math.round(state.repSpeed * 100)}%) — hear the phrase shape before playing...`;
+    }
+  }
+
+  function startPiecePractice() {
+    const piece = getActiveRepertoirePiece();
+    if (!piece) return;
+    if (state.pieceActive) {
+      if (state.repMode === 'flow' && state.repSession && state.repFlowUserNotes >= 2) {
+        finishPieceFlowRun();
+      } else {
+        stopPiecePlayback();
+        state.repLiveStatus = 'Practice stopped — adjust Hand, Mode, Speed, or 4-bar loop and tap ▶ Practice anytime.';
+        renderRepertoirePanel();
+      }
+      return;
+    }
+
+    if (state.placementRecording) cancelPlacementCheck();
+    if (recorder.recording) {
+      clearInterval(state.recTickTimer);
+      state.recTickTimer = null;
+      recorder.stop();
+      updateRecUI();
+    }
+    stopPiecePlayback(true);
+    stopArrangedSong();
+    stopMidiPlayback();
+    sound.cancelSequences();
+
+    const sec = getActiveRepSectionBounds(piece);
+    const session = createPieceSession(piece, {
+      hand: state.repHand,
+      mode: state.repMode,
+      speed: state.repSpeed,
+      startBar: sec.startBar,
+      endBar: sec.endBar,
+      cueMode: state.cueFadingMode,
+      keyboardRange: getCurrentKeyboardRange(),
+    });
+    session._profileId = getEffectiveProfileId();
+
+    if (!session.practiceNotes.length) {
+      state.repLiveStatus = `No ${state.repHand.toUpperCase()} notes in ${sec.label} — switch Hand to Both or choose another section.`;
+      renderRepertoirePanel();
+      return;
+    }
+
+    if (!state.waterfallOpen) {
+      state.waterfallOpen = true;
+      updateWaterfallUI();
+    }
+
+    state.repSession = session;
+    state.pieceActive = true;
+    state.repFlowUserNotes = 0;
+    state.repLiveStatus = '';
+    $('repStartBtn').textContent = '■ Stop';
+    $('repDemoBtn').textContent = '▶ Audiate / Demo';
+
+    if (state.repMode === 'wait') {
+      waterfall.scheduleFallingNotes(session.waterfallBlocks, 0);
+      syncWaitModeVisuals();
+    } else {
+      const leadIn = 1200;
+      applyCueFadingVisuals();
+      waterfall.setPlaybackCursorMs(null);
+      waterfall.scheduleFallingNotes(session.waterfallBlocks, leadIn);
+      state.repStartPerf = performance.now() + leadIn;
+      sound.startMetronome(session.effectiveBpm, null, 'all', session.beatsPerMeasure);
+
+      // Isolated auto-accompaniment in Flow-Mode
+      if (session.accompanimentNotes.length) {
+        session.accompanimentNotes.forEach(n => {
+          const tid = setTimeout(() => {
+            if (!state.pieceActive) return;
+            sound.playNote(n.midi, Math.max(0.18, Math.min(1, n.vel / 127)), 0, Math.max(0.18, n.durMs / 1000));
+          }, leadIn + n.startMs);
+          state.repTimers.push(tid);
+        });
+      }
+
+      const endTid = setTimeout(() => {
+        if (state.pieceActive && state.repMode === 'flow') {
+          finishPieceFlowRun();
+        }
+      }, leadIn + session.sectionDurationMs + 450);
+      state.repTimers.push(endTid);
+
+      const promptEl = $('repLivePrompt');
+      if (promptEl) {
+        const handLabel = state.repHand === 'rh' ? 'RH (LH auto-accompanies)' : (state.repHand === 'lh' ? 'LH (RH auto-accompanies)' : 'Both Hands');
+        promptEl.textContent = `▶ Flow-Mode (${sec.label} · ${Math.round(state.repSpeed * 100)}% · ${session.beatsPerMeasure}/4 click) — Play ${handLabel} in time!`;
+      }
+    }
+  }
+
+  function handlePieceUserNoteOn(midi, vel = 88) {
+    if (!state.pieceActive || !state.repSession) return;
+    const session = state.repSession;
+
+    if (state.repMode === 'wait') {
+      const res = session.handleNoteOn(midi, vel);
+      if (res.sliceCompleted) {
+        playSliceAccompaniment(session, res.slice.idx);
+        if (res.sessionCompleted) {
+          onPiecePassCompleted(res.progress.accuracy >= 90, res.progress, null, session._profileId || getEffectiveProfileId());
+        } else {
+          syncWaitModeVisuals();
+        }
+      } else if (res.wrongNote) {
+        const promptEl = $('repLivePrompt');
+        if (promptEl && res.slice) {
+          promptEl.textContent = `Bar ${res.slice.bar} · Slice ${res.slice.idx + 1}/${session.slices.length} · Almost — try ${session.formatSliceNotes(res.slice)}`;
+        }
+      } else if (res.matched && res.remainingMidis && res.remainingMidis.length) {
+        const promptEl = $('repLivePrompt');
+        if (promptEl && res.slice) {
+          promptEl.textContent = `Bar ${res.slice.bar} · Slice ${res.slice.idx + 1}/${session.slices.length} · Nice! Add ${res.remainingMidis.map(m => midiName(m)).join(' + ')}`;
+        }
+      }
+    } else {
+      state.repFlowUserNotes += 1;
+      const elapsedMs = Math.max(0, performance.now() - state.repStartPerf);
+      const res = session.recordFlowNoteOn(midi, vel, elapsedMs);
+      const promptEl = $('repLivePrompt');
+      if (promptEl) {
+        const statusWord = res.matched
+          ? `✓ Locked in (${res.absErrMs}ms)`
+          : 'Keep flowing with the beat';
+        promptEl.textContent = `▶ Flow-Mode · ${state.repFlowUserNotes} notes played · ${statusWord}`;
+      }
+    }
+  }
+
+  function finishPieceFlowRun() {
+    const session = state.repSession;
+    if (!session) return;
+    const userNotes = state.repFlowUserNotes;
+    const pid = session._profileId || getEffectiveProfileId();
+    const result = session.finishFlowTake();
+    stopPiecePlayback(true);
+
+    if (userNotes >= 2) {
+      const unit = COURSE_UNITS[state.currentDay - 1];
+      const matchesUnit = !!(unit && unit.kind === 'repertoire' && unit.repertoireId === session.pieceId);
+      const syntheticTake = { _profileId: pid, _profileRecorded: false, noteCount: userNotes };
+      recordTakeOnceIntoActiveProfile(syntheticTake, result.review, {
+        profileId: pid,
+        source: 'repertoire',
+        pieceId: session.pieceId,
+        skipUnitMastery: !matchesUnit,
+        unitId: matchesUnit ? unit.id : null,
+      });
+      onPiecePassCompleted(result.stats.cleanPass, result.stats, result.review, pid);
+    } else {
+      state.repLiveStatus = 'Flow pass ended — play at least 2 notes along with the Waterfall to log Groove & Smoothness into your Skill Profile.';
+      renderRepertoirePanel();
+    }
+  }
+
+  function onPiecePassCompleted(isClean, stats, flowReview, sessionProfileId = null) {
+    const piece = getActiveRepertoirePiece();
+    const pid = sessionProfileId || getEffectiveProfileId();
+    const passKey = getRepPassKey(piece, pid);
+    stopPiecePlayback(true);
+
+    let fadeUpgradeNote = '';
+    if (isClean && passKey) {
+      const nextCount = Number(state.repPassCounts[passKey] || 0) + 1;
+      state.repPassCounts[passKey] = nextCount;
+      const nextCue = resolveNextCueMode(state.cueFadingMode, nextCount);
+      if (nextCue !== state.cueFadingMode) {
+        state.cueFadingMode = nextCue;
+        fadeUpgradeNote = nextCue === 'ghost'
+          ? ' ✨ Adaptive Cue Fading: Guides dimmed to Ghost!'
+          : (nextCue === 'memory' ? ' 🧠 Adaptive Cue Fading: Guides set to Memory for a Retention Pass!' : '');
+      }
+      const unit = COURSE_UNITS[state.currentDay - 1];
+      if (unit && unit.kind === 'repertoire' && unit.repertoireId === piece?.id) {
+        const prof = getActiveSkillProfile(pid);
+        if (pid === 'adult') state.completedDays.add(unit.day);
+        const existingMastery = prof.unitMastery[unit.id];
+        const prevAttempts = existingMastery?.attempts || 0;
+        prof.unitMastery[unit.id] = {
+          status: 'done',
+          bestScore: Math.max(existingMastery?.bestScore || 0, flowReview?.scores?.groove || stats?.accuracy || 92),
+          attempts: flowReview ? Math.max(1, prevAttempts) : (prevAttempts + 1),
+          lastSeenMs: Date.now(),
+          nextReviewMs: Date.now() + 5 * 24 * 3600 * 1000,
+        };
+      }
+      persist();
+    }
+
+    const acc = stats?.pitchAccuracy !== undefined ? stats.pitchAccuracy : (stats?.accuracy ?? 100);
+    const grooveTxt = flowReview?.scores?.groove !== undefined ? ` · Groove ${flowReview.scores.groove}% (Skill Profile updated!)` : '';
+    state.repLiveStatus = `🎉 Pass complete (${acc}% accuracy${grooveTxt})!${fadeUpgradeNote}`;
+    applyCueFadingVisuals();
+    renderCoachTab();
+  }
+
+  async function handleMidiFileUpload(file) {
+    if (!file) return;
+    state.repError = '';
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = parseStandardMidiFile(buf, file.name || 'Imported MIDI');
+      stopPiecePlayback(true);
+      state.repImportedPiece = parsed;
+      state.repShowPrepSteps = false;
+      state.repSectionIdx = -1;
+      state.repLiveStatus = `✓ Loaded "${parsed.title}" (${parsed.notes.length} notes, ${parsed.totalBars} bars, ${parsed.bpm} BPM). Tap ▶ Practice!`;
+      renderCoachTab();
+    } catch (err) {
+      state.repError = `Could not parse MIDI file: ${err?.message || 'Invalid .mid format'}`;
+      renderRepertoirePanel();
+    }
   }
 
   function checkLiveTechniqueValidators(step) {
@@ -11307,6 +13043,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     if (tabName !== 'coach' && state.placementRecording) {
       cancelPlacementCheck();
     }
+    stopPiecePlayback();
     state.tab = tabName;
     sound.stopMetronome();
     sound.cancelSequences();
@@ -11389,6 +13126,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
     const song = state.activeSong;
     if (!song || !song.bars.length) return;
+    stopPiecePlayback();
     stopMidiPlayback();
     sound.cancelSequences();
 
@@ -11472,6 +13210,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
     const notes = token.notes || [];
     if (!notes.length) return;
+    stopPiecePlayback();
     stopArrangedSong();
     stopMidiPlayback();
     // Highlight keys on piano keyboard & waterfall landing beams
@@ -11733,6 +13472,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       finishPlacementCheck();
       return;
     }
+    stopPiecePlayback();
     stopMidiPlayback();
     stopArrangedSong();
     if (recorder.recording) {
@@ -11762,9 +13502,16 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
         $('coachAiOutput')?.classList.add('hidden');
         recordTakeOnceIntoActiveProfile(take, review);
         renderCoachReview();
+      } else {
+        state.coachReview = null;
+        state.coachOpen = false;
+        state.activeGutFeel = null;
+        state.gutFeedback = '';
+        renderCoachReview();
       }
       return;
     }
+    state.coachReview = null;
     state.coachOpen = false;
     state.activeGutFeel = null;
     state.gutFeedback = '';
@@ -11778,6 +13525,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const take = recorder.lastTake;
     if (!take || !take.events.length) return;
     if (recorder.recording) toggleMidiRecording();
+    stopPiecePlayback();
     stopArrangedSong();
     stopMidiPlayback();
 
@@ -11992,6 +13740,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     $('toggleToolsBarBtn').textContent = state.toolsBarOpen ? 'Tools ▴' : 'Tools ▾';
   });
   $('profileToggleBtn').addEventListener('click', () => {
+    stopPiecePlayback();
     state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
     persist();
     updateTopBadges();
@@ -12036,7 +13785,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       const res = evaluateGutCheckMatch(feel, rev);
       state.activeGutFeel = feel;
       state.gutFeedback = res.message;
-      const alreadyChecked = take ? !!take._gutChecked : !!rev._gutChecked;
+      const alreadyChecked = !!(take?._gutChecked || rev._gutChecked);
       if (!alreadyChecked) {
         if (take) take._gutChecked = true;
         rev._gutChecked = true;
@@ -12067,11 +13816,13 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('coachHearYoursBtn').addEventListener('click', () => {
     const f = state.coachReview?.primaryFocus;
     if (!f || !f.yoursNotes) return;
+    stopPiecePlayback();
     sound.playSequence(f.yoursNotes, 820, (notes) => setHints([], notes));
   });
   $('coachHearSmoothBtn').addEventListener('click', () => {
     const f = state.coachReview?.primaryFocus;
     if (!f || !f.smoothNotes) return;
+    stopPiecePlayback();
     sound.playSequence(f.smoothNotes, 820, (notes, idx) => {
       if (idx === 1 && f.smoothNotes[0]) {
         const common = notes.filter(n => f.smoothNotes[0].includes(n));
@@ -12237,6 +13988,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       state.activeVelocities.clear();
       renderCoachTab();
     } else {
+      stopPiecePlayback();
       if (state.activeProfile === 'adult') state.completedDays.add(l.day);
       const profile = getActiveSkillProfile(state.activeProfile);
       profile.unitMastery[l.id] = {
@@ -12248,6 +14000,11 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       };
       state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
       state.lessonStepIdx = 0;
+      state.repShowPrepSteps = false;
+      state.repImportedPiece = null;
+      state.repSectionIdx = -1;
+      state.repLiveStatus = '';
+      state.repError = '';
       resetLessonStepTiming();
       state.lessonBanner = '';
       state.activeNotes.clear();
@@ -12261,8 +14018,67 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const idx = (order.indexOf(state.cueFadingMode) + 1) % order.length;
     state.cueFadingMode = order[idx];
     persist();
+    applyCueFadingVisuals();
     renderCoachTab();
   });
+
+  // Phase 2: Repertoire Piece Player Controls
+  $('repCueFadeBadge').addEventListener('click', () => {
+    const order = ['full', 'ghost', 'memory'];
+    const idx = (order.indexOf(state.cueFadingMode) + 1) % order.length;
+    state.cueFadingMode = order[idx];
+    persist();
+    applyCueFadingVisuals();
+    renderRepertoirePanel();
+    if (state.pieceActive && state.repMode === 'wait') syncWaitModeVisuals();
+  });
+  document.querySelectorAll('.rep-hand-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const h = btn.dataset.hand;
+      if (!['lh', 'rh', 'both'].includes(h)) return;
+      stopPiecePlayback();
+      state.repHand = h;
+      state.repLiveStatus = '';
+      renderRepertoirePanel();
+    });
+  });
+  document.querySelectorAll('.rep-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.mode;
+      if (!['wait', 'flow'].includes(m)) return;
+      stopPiecePlayback();
+      state.repMode = m;
+      state.repLiveStatus = '';
+      renderRepertoirePanel();
+    });
+  });
+  document.querySelectorAll('.rep-speed-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const spd = Number(btn.dataset.speed);
+      if (!Number.isFinite(spd) || spd <= 0) return;
+      stopPiecePlayback();
+      state.repSpeed = spd;
+      state.repLiveStatus = '';
+      renderRepertoirePanel();
+    });
+  });
+  $('repDemoBtn').addEventListener('click', startPieceDemo);
+  $('repStartBtn').addEventListener('click', startPiecePractice);
+  $('repUploadMidInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleMidiFileUpload(file);
+    e.target.value = '';
+  });
+  $('repPrepToggleBtn').addEventListener('click', () => {
+    stopPiecePlayback();
+    state.repShowPrepSteps = true;
+    renderCoachTab();
+  });
+  $('coachOpenPieceBtn').addEventListener('click', () => {
+    state.repShowPrepSteps = false;
+    renderCoachTab();
+  });
+
   $('transferDoneBtn').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
     if (!l) return;
@@ -12298,6 +14114,10 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('placementCancelBtn').addEventListener('click', cancelPlacementCheck);
   $('placementJumpBtn').addEventListener('click', () => {
     if (!state.placementResult || typeof state.placementResult.unitIndex !== 'number') return;
+    stopPiecePlayback(true);
+    state.repImportedPiece = null;
+    state.repShowPrepSteps = false;
+    state.repSectionIdx = -1;
     state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
     state.lessonStepIdx = 0;
     resetLessonStepTiming();
@@ -12666,6 +14486,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     buildPiano();
   });
   $('clearBtn').addEventListener('click', () => {
+    stopPiecePlayback();
     stopArrangedSong();
     stopMidiPlayback();
     state.activeNotes.clear();
@@ -12680,6 +14501,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     onNotesChanged(false);
   });
   $('playTrailBtn').addEventListener('click', () => {
+    stopPiecePlayback();
     sound.playSequence(state.history.map(h => h.notes), 820, (notes) => {
       state.activeNotes = new Set(notes);
       updatePianoVisuals();
@@ -12694,9 +14516,19 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     toggleSettings(false);
   });
   $('resetProgressBtn').addEventListener('click', () => {
+    stopPiecePlayback();
     if (state.activeProfile === 'adult') {
       state.completedDays.clear();
     }
+    Object.keys(state.repPassCounts || {}).forEach(k => {
+      if (k.startsWith(`${state.activeProfile}:`)) delete state.repPassCounts[k];
+    });
+    state.cueFadingMode = 'full';
+    state.repImportedPiece = null;
+    state.repShowPrepSteps = false;
+    state.repSectionIdx = -1;
+    state.repLiveStatus = '';
+    state.repError = '';
     state.currentDay = 1;
     state.lessonStepIdx = 0;
     resetLessonStepTiming();
@@ -12705,6 +14537,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.latestReviewByProfile[state.activeProfile] = null;
     state.placementResult = null;
     persist();
+    applyCueFadingVisuals();
     renderCoachTab();
     toggleSettings(false);
   });
@@ -12721,6 +14554,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
     if (k === ' ' || k === 'escape') {
       e.preventDefault();
+      stopPiecePlayback();
       state.activeNotes.clear();
       state.activeVelocities.clear();
       state.sustainedNotes.clear();
@@ -12737,6 +14571,17 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       heldKb.add(k);
       state.lastNoteSource = 'touch';
       const midi = getBaseMidi() + KB_MAP[k];
+      if (state.pieceActive && state.tab === 'coach') {
+        state.activeNotes.clear();
+        state.activeNotes.add(midi);
+        state.activeVelocities.set(midi, 88);
+        recorder.recordNoteOn(midi, 0.85);
+        waterfall.pulseNote(midi, 380, 0.85);
+        sound.playNote(midi, 0.85);
+        handlePieceUserNoteOn(midi, 88);
+        onNotesChanged(false);
+        return;
+      }
       if (state.latch) {
         if (state.activeNotes.has(midi)) {
           state.activeNotes.delete(midi);

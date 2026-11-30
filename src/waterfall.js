@@ -213,6 +213,9 @@ export class PianoWaterfall {
     this.hintCommon = new Set();
     this.hintMove = new Set();
     this.sustainAmount = 0;       // 0..1 continuous analog sustain level
+    this.frozenMs = null;         // Non-null pins falling waterfall at exact ms (Wait-Mode)
+    this.waitTargetMidis = new Set();
+    this.cueMode = 'full';        // 'full' | 'ghost' | 'memory'
 
     this._rafId = null;
     this._lastMode = 'live';
@@ -255,6 +258,27 @@ export class PianoWaterfall {
 
   setSustain(amount01) {
     this.sustainAmount = Math.max(0, Math.min(1, Number(amount01) || 0));
+  }
+
+  setPlaybackCursorMs(ms) {
+    if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) {
+      this.frozenMs = null;
+    } else {
+      this.frozenMs = Math.max(0, Number(ms));
+    }
+  }
+
+  resumeFromCursorMs(ms, now = performance.now()) {
+    this.frozenMs = null;
+    this.fallingStartPerf = now - Math.max(0, Number(ms) || 0);
+  }
+
+  setWaitTargetMidis(midiArr) {
+    this.waitTargetMidis = new Set((midiArr || []).map(Number).filter(Number.isFinite));
+  }
+
+  setCueMode(mode) {
+    this.cueMode = ['full', 'ghost', 'memory'].includes(mode) ? mode : 'full';
   }
 
   noteOn(midi, vel = 0.85, now = performance.now()) {
@@ -306,9 +330,13 @@ export class PianoWaterfall {
       startMs: Math.max(0, b.startMs || 0),
       endMs: Math.max((b.startMs || 0) + 90, b.endMs || ((b.startMs || 0) + 320)),
       vel: b.vel !== undefined ? b.vel : 100,
+      hand: b.hand === 'lh' || b.hand === 'rh' ? b.hand : null,
+      dimmed: !!b.dimmed,
     }));
     this.coachMarkers = Array.isArray(coachMarkers) ? coachMarkers : [];
     this._lastActiveMarkerIdx = -1;
+    this.frozenMs = null;
+    this.waitTargetMidis.clear();
     this.fallingStartPerf = now + Math.max(0, leadInMs);
     this.fallingMaxEndMs = this.fallingNotes.reduce((m, n) => Math.max(m, n.endMs), 0);
     this._emitMode(this.fallingNotes.length ? 'falling' : 'live');
@@ -319,6 +347,8 @@ export class PianoWaterfall {
     this.coachMarkers = [];
     this.fallingStartPerf = 0;
     this.fallingMaxEndMs = 0;
+    this.frozenMs = null;
+    this.waitTargetMidis.clear();
     this._lastActiveMarkerIdx = -1;
     if (this.onActiveMarker) this.onActiveMarker(null);
     this._emitMode('live');
@@ -366,8 +396,8 @@ export class PianoWaterfall {
     }
   }
 
-  _colorsForMidi(midi, isBlack, isFalling) {
-    const isLH = midi < 60; // Below Middle C (C4) -> Sky Blue; C4+ -> Teal/Emerald
+  _colorsForMidi(midi, isBlack, isFalling, hand = null) {
+    const isLH = hand ? hand === 'lh' : midi < 60; // Prefer explicit hand; fallback C4 split
     if (isLH) {
       return isBlack
         ? { fill: isFalling ? '#0284c7' : '#0369a1', glow: '#38bdf8', border: '#7dd3fc', text: '#f0f9ff' }
@@ -414,22 +444,26 @@ export class PianoWaterfall {
     }
 
     // 3. Target chord / lesson landing guide columns (Keep = Green, Move = Amber)
+    const hintAlphaScale = this.cueMode === 'memory' ? 0 : (this.cueMode === 'ghost' ? 0.32 : 1.0);
     const drawHintBeam = (midi, rgb) => {
+      if (hintAlphaScale <= 0) return;
       const g = getKeyLaneGeometry(midi, this.baseMidi, w, this.whiteOffsets, this.blackDefs);
       if (!g.inRange) return;
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, `rgba(${rgb}, 0.03)`);
-      grad.addColorStop(0.75, `rgba(${rgb}, 0.14)`);
-      grad.addColorStop(1, `rgba(${rgb}, 0.34)`);
+      grad.addColorStop(0, `rgba(${rgb}, ${(0.03 * hintAlphaScale).toFixed(3)})`);
+      grad.addColorStop(0.75, `rgba(${rgb}, ${(0.14 * hintAlphaScale).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${rgb}, ${(0.34 * hintAlphaScale).toFixed(3)})`);
       ctx.fillStyle = grad;
       ctx.fillRect(g.x, 0, g.w, h);
       // Bright target landing cap right above the key
-      ctx.fillStyle = `rgba(${rgb}, 0.85)`;
+      ctx.fillStyle = `rgba(${rgb}, ${(0.85 * hintAlphaScale).toFixed(3)})`;
       ctx.fillRect(g.x, h - 4, g.w, 4);
     };
-    for (const m of this.hintCommon) drawHintBeam(m, '34, 197, 94');
-    for (const m of this.hintMove) {
-      if (!this.hintCommon.has(m)) drawHintBeam(m, '245, 158, 11');
+    if (hintAlphaScale > 0) {
+      for (const m of this.hintCommon) drawHintBeam(m, '34, 197, 94');
+      for (const m of this.hintMove) {
+        if (!this.hintCommon.has(m)) drawHintBeam(m, '245, 158, 11');
+      }
     }
 
     // Scale scroll speed gently with canvas height so full-screen shows ~2.1s of lookahead
@@ -438,7 +472,8 @@ export class PianoWaterfall {
     const outLeft = new Set();
     const outRight = new Set();
 
-    const drawBar = (midi, yTop, yBottom, isFalling, isStriking, vel) => {
+    const drawBar = (midi, yTop, yBottom, isFalling, isStriking, vel, opts = {}) => {
+      if (isFalling && this.cueMode === 'memory') return;
       const g = getKeyLaneGeometry(midi, this.baseMidi, w, this.whiteOffsets, this.blackDefs);
       if (!g.inRange) {
         if (g.side === 'left') outLeft.add(midi);
@@ -448,23 +483,26 @@ export class PianoWaterfall {
       const clampedTop = Math.max(-6, yTop);
       const clampedBottom = Math.min(h + 6, yBottom);
       const barH = Math.max(5, clampedBottom - clampedTop);
-      const col = this._colorsForMidi(midi, g.isBlack, isFalling);
+      const col = this._colorsForMidi(midi, g.isBlack, isFalling, opts.hand || null);
 
-      // Velocity-responsive brightness
-      const alpha = Math.max(0.62, Math.min(1, 0.58 + (vel / 127) * 0.42));
+      // Velocity-responsive brightness, modulated by Adaptive Cue Fading & accompaniment dimming
+      let alpha = Math.max(0.62, Math.min(1, 0.58 + (vel / 127) * 0.42));
+      if (isFalling && this.cueMode === 'ghost') alpha *= 0.32;
+      if (isFalling && opts.dimmed) alpha *= 0.28;
+
       ctx.save();
       ctx.globalAlpha = alpha;
       drawRoundedRect(ctx, g.x, clampedTop, g.w, barH, g.w >= 12 ? 5 : 2.5);
       ctx.fillStyle = col.fill;
       ctx.fill();
 
-      // Subtle glossy edge highlight
-      ctx.lineWidth = isStriking ? 1.8 : 1;
-      ctx.strokeStyle = isStriking ? '#ffffff' : col.border;
+      // Subtle glossy edge highlight (extra crisp ring when waiting at hit line)
+      ctx.lineWidth = opts.isWaitTarget ? 2.2 : (isStriking ? 1.8 : 1);
+      ctx.strokeStyle = (isStriking || opts.isWaitTarget) ? '#ffffff' : col.border;
       ctx.stroke();
 
       // Note label inside bar if tall enough
-      if (barH >= 19 && g.w >= 14) {
+      if (barH >= 19 && g.w >= 14 && !opts.dimmed) {
         ctx.fillStyle = col.text;
         ctx.font = `700 ${g.isBlack ? 9 : 10}px ui-sans-serif, system-ui, sans-serif`;
         ctx.textAlign = 'center';
@@ -476,19 +514,19 @@ export class PianoWaterfall {
         }
       }
 
-      // Hit flash right on the key contact line
-      if (isStriking) {
-        ctx.globalAlpha = 0.85;
-        ctx.fillStyle = col.glow;
+      // Hit flash / Wait-Mode target glow right on the key contact line
+      if (isStriking || opts.isWaitTarget) {
+        ctx.globalAlpha = opts.isWaitTarget ? Math.min(0.95, alpha + 0.35) : 0.85;
+        ctx.fillStyle = opts.isWaitTarget ? '#fef08a' : col.glow;
         ctx.fillRect(g.x - 1, h - 5, g.w + 2, 5);
       }
       ctx.restore();
     };
 
-    // 4. Falling Notes & Coach Replay Markers (MIDI Recorder, Song Arranger, Handel demos)
+    // 4. Falling Notes & Coach Replay Markers (MIDI Recorder, Song Arranger, Handel, Repertoire)
     if (this.fallingNotes.length > 0) {
-      const elapsedMs = now - this.fallingStartPerf;
-      if (elapsedMs > this.fallingMaxEndMs + 500) {
+      const elapsedMs = this.frozenMs !== null ? this.frozenMs : (now - this.fallingStartPerf);
+      if (this.frozenMs === null && elapsedMs > this.fallingMaxEndMs + 500) {
         this.clearFalling();
       } else {
         this._emitMode('falling');
@@ -573,7 +611,14 @@ export class PianoWaterfall {
             const yTop = h - (n.endMs - elapsedMs) * pxPerMs;
             if (yBottom < 0 || yTop > h) continue;
             const striking = elapsedMs >= n.startMs && elapsedMs <= n.endMs;
-            drawBar(n.midi, yTop, yBottom, true, striking, n.vel);
+            const isWaitTarget = this.frozenMs !== null && !n.dimmed
+              && this.waitTargetMidis.has(n.midi)
+              && Math.abs(n.startMs - elapsedMs) <= 120;
+            drawBar(n.midi, yTop, yBottom, true, striking, n.vel, {
+              hand: n.hand,
+              dimmed: n.dimmed,
+              isWaitTarget,
+            });
           }
         }
       }
