@@ -1263,3 +1263,531 @@ export function tokenizeMusicText(rawText) {
   }
   return tokens;
 }
+
+// ----------------------------------------------------------------------------
+// 4. GEMINI 4 HYDROGEN 4-BAR PLAYABLE MICRO-ETUDE VALIDATOR (F15)
+// ----------------------------------------------------------------------------
+
+function coachFiniteNum(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function coachSanitizeText(val, maxLen, fallback) {
+  if (typeof val !== 'string') return fallback;
+  const clean = val.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen).trim();
+  return clean || fallback;
+}
+
+function coachRound4(val) {
+  return Math.round(val * 10000) / 10000;
+}
+
+function coachScanBalancedJsonObjects(src) {
+  const found = [];
+  let idx = 0;
+  let unmatchedRetries = 0;
+  while (idx < src.length) {
+    const start = src.indexOf('{', idx);
+    if (start < 0) break;
+    if (src.indexOf('}', start + 1) < 0) break;
+    let depth = 0;
+    let inStr = false;
+    let escaped = false;
+    let end = -1;
+    for (let i = start; i < src.length; i++) {
+      const ch = src[i];
+      if (inStr) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inStr = false;
+      } else {
+        if (ch === '"') inStr = true;
+        else if (ch === '{') depth += 1;
+        else if (ch === '}') {
+          depth -= 1;
+          if (depth === 0) {
+            end = i;
+            break;
+          }
+        }
+      }
+    }
+    if (end < 0) {
+      unmatchedRetries += 1;
+      if (unmatchedRetries > 16) break;
+      idx = start + 1;
+      continue;
+    }
+    const slice = src.slice(start, end + 1);
+    try {
+      const parsed = JSON.parse(slice);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        found.push(parsed);
+      }
+    } catch (_) {
+      // Skip non-JSON brace spans (e.g. {C} -> {G}) and keep scanning
+    }
+    idx = end + 1;
+  }
+  return found;
+}
+
+function coachExtractJsonObject(rawInput) {
+  if (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) {
+    return rawInput;
+  }
+  if (typeof rawInput !== 'string' || !rawInput.trim()) {
+    throw new Error('Invalid AI micro-etude: expected JSON string or object');
+  }
+  const text = rawInput.trim();
+  let firstPlainObj = null;
+  let sawNonObjectJson = false;
+
+  const inspectCandidateText = (src) => {
+    try {
+      const parsed = JSON.parse(src);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (Array.isArray(parsed.notes) && parsed.notes.length > 0) return parsed;
+        if (!firstPlainObj) firstPlainObj = parsed;
+      } else {
+        sawNonObjectJson = true;
+      }
+    } catch (_) {
+      const scanned = coachScanBalancedJsonObjects(src);
+      for (const obj of scanned) {
+        if (Array.isArray(obj.notes) && obj.notes.length > 0) return obj;
+        if (!firstPlainObj) firstPlainObj = obj;
+      }
+    }
+    return null;
+  };
+
+  // 1. Direct JSON parse fast path
+  try {
+    const direct = JSON.parse(text);
+    if (direct && typeof direct === 'object' && !Array.isArray(direct)) {
+      if (Array.isArray(direct.notes) && direct.notes.length > 0) return direct;
+      firstPlainObj = direct;
+    } else {
+      sawNonObjectJson = true;
+    }
+  } catch (_) {
+    // Fall through to fenced blocks and full balanced-brace scanning
+  }
+
+  // 2. Inspect ALL fenced code blocks (preferring ```json blocks before other fences)
+  const fenceRe = /```([a-zA-Z0-9_-]*)\s*([\s\S]*?)```/g;
+  const jsonFences = [];
+  const otherFences = [];
+  let fm;
+  while ((fm = fenceRe.exec(text)) !== null) {
+    const lang = (fm[1] || '').trim().toLowerCase();
+    const body = (fm[2] || '').trim();
+    if (!body) continue;
+    if (lang === 'json' || lang === 'jsonc') jsonFences.push(body);
+    else otherFences.push(body);
+  }
+  for (const body of [...jsonFences, ...otherFences]) {
+    const match = inspectCandidateText(body);
+    if (match) return match;
+  }
+
+  // 3. Scan ALL balanced top-level {...} spans across full text
+  const scannedAll = coachScanBalancedJsonObjects(text);
+  for (const obj of scannedAll) {
+    if (Array.isArray(obj.notes) && obj.notes.length > 0) return obj;
+    if (!firstPlainObj) firstPlainObj = obj;
+  }
+
+  if (firstPlainObj) return firstPlainObj;
+  throw new Error(
+    sawNonObjectJson
+      ? 'Invalid AI micro-etude: top-level JSON must be an object'
+      : 'Invalid AI micro-etude JSON: no valid JSON object found'
+  );
+}
+
+function coachParseKeyEstimate(keyLabel) {
+  const s = String(keyLabel || '').trim();
+  const isMin = /\b(min|minor)\b/i.test(s) || /^[A-G][#b]?m$/.test(s);
+  const rootTok = s.replace(/\s*(major|maj|minor|min)\s*$/i, '').replace(/m$/, '').trim();
+  const parsed = parseChordSymbol(rootTok);
+  if (parsed) {
+    const flat = useFlats(parsed.root, isMin ? 'min' : 'maj');
+    return {
+      root: parsed.root,
+      mode: isMin ? 'min' : 'maj',
+      label: s || `${pcName(parsed.root, flat)} ${isMin ? 'Minor' : 'Major'}`,
+    };
+  }
+  return { root: 0, mode: 'maj', label: s || 'C Major' };
+}
+
+export function parseAndValidateAiEtude(rawText) {
+  const obj = coachExtractJsonObject(rawText);
+  if (!Array.isArray(obj.notes) || obj.notes.length === 0) {
+    throw new Error('Invalid AI micro-etude: missing or empty notes array');
+  }
+
+  const title = coachSanitizeText(obj.title, 80, 'Custom 4-Bar Micro-Etude');
+  const goal = coachSanitizeText(obj.goal, 160, 'Target your weakest transition with even tone');
+  const rawKey = typeof obj.key === 'string'
+    ? obj.key
+    : (typeof obj.key?.label === 'string' ? obj.key.label : '');
+  const key = coachSanitizeText(rawKey, 40, 'C Major');
+  const keyEstimate = coachParseKeyEstimate(key);
+
+  const rawBpm = coachFiniteNum(obj.bpm);
+  const bpm = rawBpm !== null ? Math.max(48, Math.min(160, Math.round(rawBpm))) : 84;
+
+  const rawBpmMeter = coachFiniteNum(obj.beatsPerMeasure);
+  const beatsPerMeasure = rawBpmMeter !== null ? Math.max(2, Math.min(6, Math.round(rawBpmMeter))) : 4;
+  const maxTotalBeats = 8 * beatsPerMeasure;
+
+  const validatedNotes = [];
+  for (let i = 0; i < obj.notes.length && validatedNotes.length < 256; i++) {
+    const entry = obj.notes[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const midiNum = coachFiniteNum(entry.midi);
+    const beatNum = coachFiniteNum(entry.beat);
+    if (midiNum === null || beatNum === null) continue;
+
+    const midi = Math.max(21, Math.min(108, Math.round(midiNum)));
+    const beat = coachRound4(Math.max(0, Math.min(maxTotalBeats - 0.125, beatNum)));
+    const rawDur = coachFiniteNum(entry.dur);
+    const dur = coachRound4(rawDur !== null ? Math.max(0.125, Math.min(8, rawDur)) : 1);
+    const rawVel = coachFiniteNum(entry.vel);
+    const vel = rawVel !== null ? Math.max(24, Math.min(118, Math.round(rawVel))) : 76;
+    const rawHand = typeof entry.hand === 'string' ? entry.hand.trim().toLowerCase() : '';
+    const hand = rawHand === 'lh' || rawHand === 'rh' ? rawHand : (midi < 60 ? 'lh' : 'rh');
+
+    validatedNotes.push({
+      midi,
+      beat,
+      dur,
+      vel,
+      hand,
+      bar: Math.floor(beat / beatsPerMeasure) + 1,
+      _origIdx: i,
+    });
+  }
+
+  if (validatedNotes.length === 0) {
+    throw new Error('Invalid AI micro-etude: no valid notes remain after validation');
+  }
+
+  // Stable sort by (beat, midi)
+  validatedNotes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi) || (a._origIdx - b._origIdx));
+
+  const maxEndBeat = validatedNotes.reduce((m, n) => Math.max(m, n.beat + n.dur), beatsPerMeasure);
+  const totalBars = Math.max(1, Math.min(8, Math.ceil(maxEndBeat / beatsPerMeasure)));
+
+  const notes = validatedNotes.map(({ _origIdx, ...n }) => ({
+    ...n,
+    bar: Math.min(totalBars, Math.max(1, Math.floor(n.beat / beatsPerMeasure) + 1)),
+  }));
+
+  const sections = [];
+  for (let start = 1; start <= totalBars; start += 4) {
+    const end = Math.min(totalBars, start + 3);
+    sections.push({
+      id: `bars-${start}-${end}`,
+      label: start === end ? `Bar ${start}` : `Bars ${start}–${end}`,
+      startBar: start,
+      endBar: end,
+    });
+  }
+
+  // Optional pedal array (clamped & capped at 64)
+  const rawPedal = Array.isArray(obj.pedal) ? obj.pedal : (Array.isArray(obj.pedalEvents) ? obj.pedalEvents : []);
+  const pedal = [];
+  for (let i = 0; i < rawPedal.length && pedal.length < 64; i++) {
+    const p = rawPedal[i];
+    if (!p || typeof p !== 'object') continue;
+    const pBeat = coachFiniteNum(p.beat);
+    const pVal = coachFiniteNum(p.value);
+    if (pBeat === null || pVal === null) continue;
+    pedal.push({
+      beat: coachRound4(Math.max(0, Math.min(maxTotalBeats, pBeat))),
+      value: Math.max(0, Math.min(127, Math.round(pVal))),
+    });
+  }
+  pedal.sort((a, b) => a.beat - b.beat);
+
+  // Optional chordLabels array (sanitized & capped at 32)
+  const rawChords = Array.isArray(obj.chordLabels) ? obj.chordLabels : [];
+  const chordLabels = [];
+  for (let i = 0; i < rawChords.length && chordLabels.length < 32; i++) {
+    const c = rawChords[i];
+    if (!c || typeof c !== 'object') continue;
+    const cBeat = coachFiniteNum(c.beat);
+    const cSym = coachSanitizeText(c.chord, 24, '');
+    if (cBeat === null || !cSym) continue;
+    chordLabels.push({
+      beat: coachRound4(Math.max(0, Math.min(maxTotalBeats, cBeat))),
+      chord: cSym,
+    });
+  }
+  chordLabels.sort((a, b) => a.beat - b.beat);
+
+  // Compute timestamped events & Waterfall noteBlocks
+  const msPerBeat = 60000 / bpm;
+  const noteBlocks = [];
+  const events = [];
+  for (const n of notes) {
+    const startMs = Math.round(n.beat * msPerBeat);
+    const durMs = Math.max(90, Math.round(n.dur * msPerBeat));
+    const endMs = startMs + durMs;
+    noteBlocks.push({
+      midi: n.midi,
+      startMs,
+      endMs,
+      durMs,
+      vel: n.vel,
+      hand: n.hand,
+    });
+    events.push({ type: 'noteOn', midi: n.midi, vel: n.vel, ms: startMs, t: startMs, hand: n.hand });
+    events.push({ type: 'noteOff', midi: n.midi, vel: 0, ms: endMs, t: endMs, hand: n.hand });
+  }
+  events.sort((a, b) => (a.ms - b.ms) || (a.type === b.type ? 0 : (a.type === 'noteOff' ? -1 : 1)) || (a.midi - b.midi));
+
+  return {
+    id: `ai_drill_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    isAiDrill: true,
+    source: 'ai-drill',
+    title,
+    composer: 'Gemini 4 Hydrogen Coach',
+    goal,
+    audiateCue: goal,
+    key,
+    keyEstimate,
+    bpm,
+    beatsPerMeasure,
+    totalBars,
+    sections,
+    notes,
+    pedal,
+    pedalEvents: pedal,
+    chordLabels,
+    events,
+    noteBlocks,
+  };
+}
+
+// ----------------------------------------------------------------------------
+// 5. DETERMINISTIC OFFLINE LEVEL-MATCHED SONG SIMPLIFIER (F16)
+// ----------------------------------------------------------------------------
+
+const COACH_SIMPLIFY_CHORD_RE = /^([A-G][#b]?)(maj13|maj11|maj9|maj7|maj|min\(maj7\)|min\(Maj7\)|minmaj7|minMaj7|min13|min11|min9|min7|min6|min|m\(maj7\)|m\(Maj7\)|mmaj7|mMaj7|madd9|add11|add9|m7b5|dim7|dim|aug|13sus4|9sus4|7sus4|sus4|sus2|m13|m11|m9|m7|m6|m|M9|M7|Δ9|Δ7|Δ|°7|°|ø7|ø|13|11|9|7(?:b9|#9|b5|#5|#11|alt)|7|6|5|\+|-7|-)?(?:\/([A-G][#b]?))?$/;
+
+const COACH_SECTION_HEADER_RE = /^\[(Intro|Verse|Pre-Chorus|Chorus|Bridge|Outro|Solo|Interlude|Instrumental|Refrain|Hook|Coda|Turnaround|Part|Section|Main|Loop|A Section|B Section)[^\]]*\]$/i;
+
+function coachSimplifyChordSymbol(rawChord, targetLevel) {
+  const m = String(rawChord || '').trim().match(COACH_SIMPLIFY_CHORD_RE);
+  if (!m) return null;
+  const root = m[1];
+  const q = m[2] || '';
+  const bass = m[3] || '';
+  const slash = bass ? `/${bass}` : '';
+
+  if (targetLevel === 1) {
+    // Level 1: Beginner Triads — strip 7ths/9ths/11ths/13ths/sus/add/alt tensions & slash bass
+    if (/^(?:dim7|dim|°7|°|m7b5|ø7|ø)$/.test(q)) return `${root}dim`;
+    if (/^(?:min|m(?!aj)|-)/.test(q)) return `${root}m`;
+    return root;
+  }
+
+  if (targetLevel === 2) {
+    // Level 2: Smooth Bass & Basic 7ths — keep slash bass, m7, dom7; simplify upper extensions & maj7/sus/aug
+    let nextQ = '';
+    if (/^(?:dim7|dim|°7|°|m7b5|ø7|ø)$/.test(q)) nextQ = 'dim';
+    else if (/^(?:m\(maj7\)|m\(Maj7\)|min\(maj7\)|min\(Maj7\)|mmaj7|mMaj7|minmaj7|minMaj7|m13|m11|m9|m7|min13|min11|min9|min7|-7)$/.test(q)) nextQ = 'm7';
+    else if (/^(?:m6|madd9|min6|min|m|-)$/.test(q)) nextQ = 'm';
+    else if (/^(?:13sus4|9sus4|7sus4|13|11|9|7(?:b9|#9|b5|#5|#11|alt)|7)$/.test(q)) nextQ = '7';
+    else nextQ = '';
+    return `${root}${nextQ}${slash}`;
+  }
+
+  // Level 3: Warm 7ths & Sus Colors — keep triads, slash, maj7, m7, 7, sus4, sus2, add9, dim, m7b5, 6, aug;
+  // simplify denser 9/11/13/altered jazz extensions
+  let nextQ = q;
+  if (/^(?:maj13|maj11|maj9|M9|M7|Δ9|Δ7|Δ)$/.test(q)) nextQ = 'maj7';
+  else if (/^(?:13sus4|9sus4|7sus4)$/.test(q)) nextQ = 'sus4';
+  else if (/^(?:m\(maj7\)|m\(Maj7\)|min\(maj7\)|min\(Maj7\)|mmaj7|mMaj7|minmaj7|minMaj7|m13|m11|m9|min13|min11|min9|min7|-7)$/.test(q)) nextQ = 'm7';
+  else if (/^(?:madd9|min|-)$/.test(q)) nextQ = 'm';
+  else if (q === 'min6') nextQ = 'm6';
+  else if (q === 'add11') nextQ = 'add9';
+  else if (/^(?:13|11|9|7(?:b9|#9|b5|#5|#11|alt))$/.test(q)) nextQ = '7';
+  else if (q === 'ø7' || q === 'ø') nextQ = 'm7b5';
+  else if (q === '°7') nextQ = 'dim7';
+  else if (q === '°') nextQ = 'dim';
+  else if (q === '+') nextQ = 'aug';
+  else if (q === 'maj') nextQ = '';
+  return `${root}${nextQ}${slash}`;
+}
+
+function coachExtractSongChordPro(song) {
+  if (typeof song === 'string') return song;
+  if (!song || typeof song !== 'object') return '';
+  if (typeof song.chordPro === 'string' && song.chordPro.trim()) return song.chordPro;
+  if (typeof song.sheet === 'string' && song.sheet.trim()) return song.sheet;
+
+  const lines = [];
+  if (song.title) lines.push(`{title: ${song.title}}`);
+  if (song.artist) lines.push(`{artist: ${song.artist}}`);
+  if (song.bpm) lines.push(`{tempo: ${Math.round(song.bpm)}}`);
+  if (song.beatsPerMeasure && song.beatsPerMeasure !== 4) {
+    lines.push(`{time: ${song.beatsPerMeasure}/4}`);
+  }
+  const sections = Array.isArray(song.sections) && song.sections.length
+    ? song.sections
+    : (Array.isArray(song.bars) && song.bars.length ? [{ name: 'Main', bars: song.bars }] : []);
+
+  for (const sec of sections) {
+    const secBars = Array.isArray(sec.bars) ? sec.bars : [];
+    if (!secBars.length) continue;
+    if (sec.name) lines.push(`[${sec.name}]`);
+    const hasLyrics = secBars.some(b => typeof b.lyric === 'string' && b.lyric.trim());
+    if (hasLyrics) {
+      lines.push(secBars.map(b => {
+        const sym = b.symbol || b.baseSymbol || 'C';
+        const beatTag = b.beats ? `:${b.beats}` : '';
+        return `[${sym}${beatTag}]${b.lyric ? b.lyric : ''}`;
+      }).join(' '));
+    } else {
+      for (let i = 0; i < secBars.length; i += 4) {
+        const chunk = secBars.slice(i, i + 4).map(b => b.symbol || b.baseSymbol || 'C');
+        lines.push(`| ${chunk.join(' | ')} |`);
+      }
+    }
+  }
+  return lines.join('\n');
+}
+
+function coachSplitChordBeats(token) {
+  const m = String(token || '').match(/^(.+?)(:\d+(?:\.\d+)?)$/);
+  if (m) return { chord: m[1], beatsSuffix: m[2] };
+  return { chord: String(token || ''), beatsSuffix: '' };
+}
+
+export function simplifySongForLevel(song, level = 'original') {
+  const originalChordPro = coachExtractSongChordPro(song);
+  let targetLevel = 'original';
+  if (
+    level !== 'original' &&
+    level !== null &&
+    level !== undefined &&
+    typeof level !== 'boolean' &&
+    !(typeof level === 'string' && !level.trim())
+  ) {
+    const num = Number(level);
+    if (Number.isFinite(num) && num >= 1 && num < 4) {
+      targetLevel = Math.max(1, Math.min(3, Math.round(num)));
+    }
+  }
+
+  const levelLabels = {
+    original: 'Original',
+    1: 'Level 1 — Beginner Triads',
+    2: 'Level 2 — Smooth Bass & Basic 7ths',
+    3: 'Level 3 — Warm 7ths & Sus Colors',
+  };
+
+  if (targetLevel === 'original') {
+    return {
+      level: 'original',
+      label: levelLabels.original,
+      chordPro: originalChordPro,
+      changesCount: 0,
+      summary: 'Original chord chart preserved.',
+    };
+  }
+
+  let changesCount = 0;
+  const outLines = originalChordPro.replace(/\r\n/g, '\n').split('\n').map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+    // Never touch ChordPro directives {title:...}, {key:...}, {tempo:...}, {time:...}, {c:...}
+    if (/^\{[^}]+\}$/.test(trimmed)) return line;
+    // Never touch section headers like [Verse], [Chorus 2], [A Section], Verse:
+    if (COACH_SECTION_HEADER_RE.test(trimmed)) return line;
+    if (/^(Intro|Verse|Pre-Chorus|Chorus|Bridge|Outro|Solo|Interlude|Instrumental|Refrain|Hook|Coda)\s*\d*\s*:$/i.test(trimmed)) {
+      return line;
+    }
+
+    // 1. Inline ChordPro tokens [Chord] or [Chord:beats] (preserving all lyrics outside [...]!)
+    if (/\[[^\]]+\]/.test(line)) {
+      return line.replace(/\[([^\]]+)\]/g, (full, inner) => {
+        const innerTrim = inner.trim();
+        const { chord, beatsSuffix } = coachSplitChordBeats(innerTrim);
+        const simplified = coachSimplifyChordSymbol(chord, targetLevel);
+        if (!simplified) return full;
+        if (simplified !== chord) changesCount += 1;
+        return `[${simplified}${beatsSuffix}]`;
+      });
+    }
+
+    // 2. Bar-line chord notation: | Bbaug D7 | Eb Ebm/Gb | F7 | Bb |
+    if (line.includes('|')) {
+      const nonPipeTokens = line.replace(/\|/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const chordCandidates = nonPipeTokens.filter(t => t !== '.' && t !== '-' && t !== '/');
+      const validCount = chordCandidates.filter(t => {
+        const { chord } = coachSplitChordBeats(t);
+        return coachSimplifyChordSymbol(chord, targetLevel) !== null;
+      }).length;
+      if (chordCandidates.length > 0 && validCount / chordCandidates.length >= 0.65) {
+        return line.replace(/([^\s|]+)/g, (tok) => {
+          if (tok === '.' || tok === '-' || tok === '/') return tok;
+          const { chord, beatsSuffix } = coachSplitChordBeats(tok);
+          const simplified = coachSimplifyChordSymbol(chord, targetLevel);
+          if (!simplified) return tok;
+          if (simplified !== chord) changesCount += 1;
+          return `${simplified}${beatsSuffix}`;
+        });
+      }
+      return line;
+    }
+
+    // 3. Plain chord-only lines (e.g. "Am7  D7  Gmaj7  Cmaj7"), guarded against English lyric lines
+    const tokens = trimmed.split(/\s+/).filter(Boolean);
+    if (!tokens.length || tokens.every(t => /^[-=_*]+$/.test(t))) return line;
+    const validToks = tokens.filter(t => coachSimplifyChordSymbol(coachSplitChordBeats(t).chord, targetLevel) !== null);
+    const ratio = validToks.length / tokens.length;
+    const allAmbiguous = validToks.every(t => t === 'A' || t === 'Am');
+    const isChordLine = validToks.length >= 1
+      && ratio >= 0.65
+      && !(allAmbiguous && tokens.length > 1 && validToks.length < tokens.length)
+      && !(tokens.length === 1 && (tokens[0] === 'A' || tokens[0] === 'Am'));
+
+    if (isChordLine) {
+      return line.replace(/(\S+)/g, (tok) => {
+        const { chord, beatsSuffix } = coachSplitChordBeats(tok);
+        const simplified = coachSimplifyChordSymbol(chord, targetLevel);
+        if (!simplified) return tok;
+        if (simplified !== chord) changesCount += 1;
+        return `${simplified}${beatsSuffix}`;
+      });
+    }
+
+    return line;
+  });
+
+  const chordPro = outLines.join('\n');
+  const summary = changesCount > 0
+    ? `${levelLabels[targetLevel]}: simplified ${changesCount} chord${changesCount === 1 ? '' : 's'} while preserving rhythm & lyrics.`
+    : `${levelLabels[targetLevel]}: all chords already fit this level.`;
+
+  return {
+    level: targetLevel,
+    label: levelLabels[targetLevel],
+    chordPro,
+    changesCount,
+    summary,
+  };
+}
+

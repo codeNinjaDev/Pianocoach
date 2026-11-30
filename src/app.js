@@ -63,6 +63,8 @@ import {
   arrangeSongForPiano,
   analyzeMidiTake,
   tokenizeMusicText,
+  parseAndValidateAiEtude,
+  simplifySongForLevel,
 } from './coach.js';
 import {
   SKILL_PILLARS,
@@ -72,6 +74,8 @@ import {
   evaluateGutCheckMatch,
   evaluatePlacementTake,
   buildOfflineTodaySession,
+  summarizeProfileForAi,
+  sanitizeSavedDrills,
   migrateSavedProfileStore,
 } from './skill_profile.js';
 import {
@@ -171,6 +175,10 @@ export function initApp() {
     placementStartMs: 0,
     placementResult: null,
     sessionCardOpen: true,
+    aiSessionPlanByProfile: { adult: '', kid: '' },
+    aiSessionPlanOpen: false,
+    aiSessionLoading: false,
+    aiDrillLoading: false,
     activeGutFeel: null,
     gutFeedback: '',
     audiatedUnits: new Set(),
@@ -237,6 +245,11 @@ export function initApp() {
     songStyle: 'auto',
     songSpeed: 1.0,
     songEditorOpen: false,
+    songOriginalChordPro: '',
+    songOriginalMeta: null,
+    songSimplifyLevel: 'original',
+    songSimplifyStatus: '',
+    songAiSimplifying: false,
 
     // MIDI Recorder & Positive Live Coach state
     recPlaying: false,
@@ -284,6 +297,15 @@ export function initApp() {
   // Preload Let It Be as the default song lesson so Song Builder is rich immediately
   const starterSong = SONG_LIBRARY[0];
   state.activeSong = buildLessonFromSong({ ...parseChordSheet(starterSong.sheet, starterSong.title), bpm: starterSong.bpm, source: 'library' });
+  state.songOriginalChordPro = starterSong.sheet;
+  state.songOriginalMeta = {
+    title: starterSong.title,
+    artist: starterSong.artist,
+    bpm: starterSong.bpm,
+    beatsPerMeasure: 4,
+    source: 'library',
+  };
+  state.activeSong.originalChordPro = starterSong.sheet;
 
   function getEffectiveProfileId() {
     if (state.tab === 'handel' || state.activeProfile === 'kid') return 'kid';
@@ -333,7 +355,7 @@ export function initApp() {
       aiKey: state.aiKey,
       activeProfile: state.activeProfile,
       skillProfiles: state.skillProfiles,
-      savedDrills: state.savedDrills.slice(0, 12),
+      savedDrills: sanitizeSavedDrills(state.savedDrills),
       cueFadingMode: state.cueFadingMode,
       repPassCounts: state.repPassCounts,
     });
@@ -1030,7 +1052,7 @@ export function initApp() {
           const libSong = SONG_LIBRARY.find(s => s.title === block.songTitle);
           if (libSong) {
             const parsed = parseChordSheet(libSong.sheet, libSong.title);
-            openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: libSong.bpm, source: 'library' }));
+            openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: libSong.bpm, source: 'library' }), { rawSheet: libSong.sheet });
             return;
           }
         }
@@ -1051,6 +1073,247 @@ export function initApp() {
       });
       grid.appendChild(btn);
     });
+
+    renderAiSessionPlanBox();
+    renderSavedDrills();
+  }
+
+  function renderAiSessionPlanBox() {
+    const box = $('aiSessionPlanBox');
+    const textEl = $('aiSessionPlanText');
+    if (!box || !textEl) return;
+    const planText = state.aiSessionPlanByProfile[state.activeProfile] || '';
+    if (!state.aiSessionPlanOpen || !planText) {
+      box.classList.add('hidden');
+      textEl.textContent = '';
+      return;
+    }
+    box.classList.remove('hidden');
+    setInteractiveMusicText(textEl, planText);
+  }
+
+  function renderSavedDrills() {
+    const row = $('savedDrillsRow');
+    const chips = $('savedDrillsChips');
+    if (!row || !chips) return;
+    const pid = state.activeProfile;
+    const list = (state.savedDrills || []).filter(d => d && typeof d === 'object' && d.id && Array.isArray(d.notes) && d.notes.length > 0 && (d.profileId || 'adult') === pid);
+    chips.innerHTML = '';
+    if (!list.length) {
+      row.classList.add('hidden');
+      return;
+    }
+    row.classList.remove('hidden');
+    list.forEach(drill => {
+      const wrap = document.createElement('div');
+      wrap.className = 'inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden max-w-full';
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.dataset.savedDrillId = drill.id;
+      loadBtn.className = 'px-2.5 py-1 text-xs font-semibold text-[var(--foreground)] cursor-pointer truncate max-w-[200px]';
+      loadBtn.textContent = `🎹 ${drill.title}`;
+      loadBtn.addEventListener('click', () => {
+        stopPiecePlayback(true);
+        stopArrangedSong();
+        stopMidiPlayback();
+        state.repImportedPiece = { ...drill, isAiDrill: true, profileId: drill.profileId || pid };
+        state.repShowPrepSteps = false;
+        state.repSectionIdx = -1;
+        state.repMode = 'wait';
+        state.repError = '';
+        state.repLiveStatus = `Loaded saved 4-bar drill: ${drill.goal || drill.title} — Tap ▶ Audiate / Demo or ▶ Practice!`;
+        renderCoachTab();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.setAttribute('aria-label', `Delete ${drill.title}`);
+      delBtn.className = 'px-2 py-1 text-xs text-[var(--muted-foreground)] border-l border-[var(--card-border)] cursor-pointer';
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', () => {
+        state.savedDrills = (state.savedDrills || []).filter(
+          d => d && typeof d === 'object' && !(d.id === drill.id && (d.profileId || 'adult') === pid)
+        );
+        persist();
+        renderSavedDrills();
+        if (isRepertoirePanelVisible()) renderRepertoirePanel();
+      });
+
+      wrap.appendChild(loadBtn);
+      wrap.appendChild(delBtn);
+      chips.appendChild(wrap);
+    });
+  }
+
+  async function requestAiTodaySessionPlan() {
+    if (state.aiSessionLoading) return;
+    const pid = state.activeProfile;
+    state.sessionCardOpen = true;
+    state.aiSessionPlanOpen = true;
+
+    if (!state.aiKey) {
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to unlock personalized 15-minute AI session plans. Your 4-block offline interleaved session above is always ready at $0!';
+      renderTodaySessionCard();
+      return;
+    }
+
+    const btn = $('aiSessionPlanBtn');
+    const profile = getActiveSkillProfile(pid);
+    const unit = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    const songTitle = state.activeSong?.title || 'Let It Be';
+    const summary = summarizeProfileForAi(profile);
+
+    state.aiSessionLoading = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Thinking…';
+    }
+    state.aiSessionPlanByProfile[pid] = 'Crafting your custom 15-minute session with Gemini 4 Hydrogen…';
+    renderTodaySessionCard();
+
+    try {
+      const reply = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        thinkingLevel: 'LOW',
+        useSearch: false,
+        responseMimeType: null,
+        systemInstruction: 'You are a warm, master piano coach grounded in motor-learning science. Write exclusively in External Focus of Attention language (describe desired sound, bell-like top melody, velvet bass, breath, resonance, and phrase shape — never stiff finger anatomy). Give a crisp 15-minute 3-step interleaved session plan (1. Warmup 3 min, 2. Core Skill 6 min, 3. Musical Apply & Cold Retrieval 6 min). Include concrete chord symbols (e.g. F/C → C7, Dm7 → G7) and pitch voicings (e.g. E3–G3–Bb3–C4, C4) so the app turns them into 1-tap playable pills.',
+        prompt: `Create Today's Custom 15-Minute Piano Session for this student:
+${summary}
+Current Course Unit: ${unit.id} — ${unit.title} (${unit.tag})
+Active Practice Song: ${songTitle}
+Keep it under 150 words, warm, musical, and immediately playable at the piano.`,
+      });
+      state.aiSessionPlanByProfile[pid] = (reply || '').trim() || 'No plan returned — try tapping ✨ AI Plan again.';
+    } catch (err) {
+      state.aiSessionPlanByProfile[pid] = `Could not generate AI session plan: ${err?.message || 'network error'}. Your offline 4-block session above is ready anytime!`;
+    } finally {
+      state.aiSessionLoading = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '✨ AI Plan';
+      }
+      renderTodaySessionCard();
+    }
+  }
+
+  async function requestAiCustomFourBarDrill() {
+    if (state.aiDrillLoading) return;
+    const pid = state.activeProfile;
+    state.sessionCardOpen = true;
+
+    if (!state.aiKey) {
+      state.aiSessionPlanOpen = true;
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to compose custom 4-bar playable micro-etudes for your exact weak spots.';
+      renderTodaySessionCard();
+      return;
+    }
+
+    const btn = $('aiCustomDrillBtn');
+    const profile = getActiveSkillProfile(pid);
+    const unit = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    const summary = summarizeProfileForAi(profile);
+
+    state.aiDrillLoading = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Composing…';
+    }
+
+    try {
+      const rawJson = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        thinkingLevel: 'MEDIUM',
+        useSearch: false,
+        responseMimeType: 'application/json',
+        systemInstruction: 'You are a concert-level piano etude composer. Return ONLY valid JSON matching the exact schema requested, with zero markdown or prose outside the JSON object. Compose musical, idiomatic 4-bar two-hand piano micro-etudes in comfortable ranges (LH MIDI 40..59, RH MIDI 60..79) with External Focus musical goal copy.',
+        prompt: `Compose a playable 4-bar two-hand piano micro-etude targeting this student's weakest skill or slowest transition:
+${summary}
+Current Course Unit: ${unit.id} — ${unit.title}
+
+Return ONLY a JSON object with this exact schema:
+{
+  "title": "Short musical drill title (max 60 chars)",
+  "goal": "1-sentence External Focus sound goal (max 140 chars)",
+  "key": "e.g. C Major or F Major",
+  "bpm": 80,
+  "beatsPerMeasure": 4,
+  "notes": [
+    { "midi": 48, "beat": 0, "dur": 2, "vel": 62, "hand": "lh" },
+    { "midi": 64, "beat": 0, "dur": 1, "vel": 84, "hand": "rh" }
+  ],
+  "pedal": [
+    { "beat": 0, "value": 127 },
+    { "beat": 3.8, "value": 0 }
+  ],
+  "chordLabels": [
+    { "beat": 0, "chord": "C" }
+  ]
+}
+Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced across both "lh" and "rh".`,
+      });
+
+      const etude = parseAndValidateAiEtude(rawJson);
+      etude.profileId = pid;
+      if (state.activeProfile !== pid) return;
+      stopPiecePlayback(true);
+      stopArrangedSong();
+      stopMidiPlayback();
+      state.repImportedPiece = etude;
+      state.repShowPrepSteps = false;
+      state.repSectionIdx = -1;
+      state.repMode = 'wait';
+      state.repError = '';
+      state.repLiveStatus = `✨ 4-Bar AI Drill ready: ${etude.goal} — Tap ▶ Audiate / Demo or ▶ Practice!`;
+      renderCoachTab();
+    } catch (err) {
+      state.aiSessionPlanByProfile[pid] = `Could not compose 4-bar drill: ${err?.message || 'invalid AI response'}. Try again or practice any built-in classical piece below.`;
+      if (state.activeProfile === pid) {
+        state.aiSessionPlanOpen = true;
+        renderTodaySessionCard();
+      }
+    } finally {
+      state.aiDrillLoading = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🎹 4-Bar Drill';
+      }
+    }
+  }
+
+  function saveActiveAiDrill() {
+    const piece = getActiveRepertoirePiece();
+    if (!piece || !piece.isAiDrill) return;
+    const pid = state.activeProfile;
+    const already = (state.savedDrills || []).some(d => d && typeof d === 'object' && d.id === piece.id && (d.profileId || 'adult') === pid);
+    if (!already) {
+      const compactDrill = {
+        id: piece.id,
+        isAiDrill: true,
+        source: 'ai-drill',
+        profileId: pid,
+        title: piece.title,
+        composer: piece.composer || 'Gemini 4 Hydrogen Coach',
+        goal: piece.goal || piece.audiateCue || '',
+        audiateCue: piece.audiateCue || piece.goal || '',
+        key: piece.key || 'C Major',
+        keyEstimate: piece.keyEstimate || { root: 0, mode: 'maj', label: 'C Major' },
+        bpm: piece.bpm || 84,
+        beatsPerMeasure: piece.beatsPerMeasure || 4,
+        totalBars: piece.totalBars || 4,
+        sections: piece.sections || [],
+        notes: piece.notes || [],
+        pedal: piece.pedal || piece.pedalEvents || [],
+        pedalEvents: piece.pedalEvents || piece.pedal || [],
+        chordLabels: piece.chordLabels || [],
+      };
+      state.savedDrills = sanitizeSavedDrills([compactDrill, ...(state.savedDrills || [])]);
+      persist();
+    }
+    renderSavedDrills();
+    renderRepertoirePanel();
   }
 
   function renderPlacementPanel() {
@@ -1426,9 +1689,21 @@ export function initApp() {
     const sec = getActiveRepSectionBounds(piece);
     const meterLabel = `${piece.beatsPerMeasure || 4}/4`;
     const effectiveBpm = Math.round((piece.bpm || 100) * state.repSpeed);
+    const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'Classical');
     $('repPieceTitle').textContent = piece.title;
-    $('repPieceMeta').textContent = `${piece.composer} · ${piece.key?.label || 'Classical'} · ${meterLabel} · ${effectiveBpm} BPM · ${piece.totalBars} bars`;
-    $('repAudiateCue').textContent = piece.audiateCue ? `🎧 ${piece.audiateCue}` : '';
+    $('repPieceMeta').textContent = `${piece.composer} · ${keyLabel} · ${meterLabel} · ${effectiveBpm} BPM · ${piece.totalBars} bars`;
+    const cueText = piece.audiateCue || piece.goal || '';
+    $('repAudiateCue').textContent = cueText ? `🎧 ${cueText}` : '';
+
+    const saveDrillBtn = $('repSaveDrillBtn');
+    if (saveDrillBtn) {
+      const showSave = !!piece.isAiDrill;
+      saveDrillBtn.classList.toggle('hidden', !showSave);
+      if (showSave) {
+        const isSaved = (state.savedDrills || []).some(d => d && typeof d === 'object' && d.id === piece.id && (d.profileId || 'adult') === state.activeProfile);
+        saveDrillBtn.textContent = isSaved ? '✓ Saved Drill' : '★ Save Drill';
+      }
+    }
 
     const errEl = $('repErrorMsg');
     if (errEl) {
@@ -1474,7 +1749,7 @@ export function initApp() {
     if (chipsWrap) {
       chipsWrap.innerHTML = '';
       const allOptions = [{ idx: -1, label: 'Full Piece' }].concat(
-        (piece.sections || []).map((s, idx) => ({ idx, label: s.label }))
+        (Array.isArray(piece.sections) ? piece.sections : []).map((s, idx) => ({ idx, label: s?.label || `Section ${idx + 1}` }))
       );
       allOptions.forEach(opt => {
         const chip = document.createElement('button');
@@ -1968,7 +2243,19 @@ export function initApp() {
         chip.className = 'px-2.5 py-1 rounded-md text-xs border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer';
         chip.textContent = `★ ${s.title}`;
         chip.addEventListener('click', () => {
+          stopArrangedSong();
+          stopPiecePlayback();
           state.activeSong = s;
+          state.songOriginalChordPro = s.originalChordPro || simplifySongForLevel(s, 'original').chordPro;
+          state.songOriginalMeta = {
+            title: s.title,
+            artist: s.artist || '',
+            bpm: s.bpm || 96,
+            beatsPerMeasure: s.beatsPerMeasure || 4,
+            source: s.source || 'saved',
+          };
+          state.songSimplifyLevel = 'original';
+          state.songSimplifyStatus = '';
           state.songStage = 'palette';
           state.songBarIdx = 0;
           state.songPaletteDone.clear();
@@ -1986,6 +2273,23 @@ export function initApp() {
 
     $('songHeaderTitle').textContent = song.title;
     $('songHeaderMeta').textContent = `${song.artist ? song.artist + ' · ' : ''}Key: ${song.keyLabel} · ${song.palette.length} Chords · ${song.bars.length} Bars`;
+
+    // Sync Level-Matched Song Simplifier controls
+    const simplifySel = $('songLevelSimplifySelect');
+    if (simplifySel) simplifySel.value = state.songSimplifyLevel || 'original';
+    const restoreBtn = $('songRestoreOriginalBtn');
+    const isSimplifiedActive = state.songSimplifyLevel !== 'original';
+    if (restoreBtn) restoreBtn.classList.toggle('hidden', !isSimplifiedActive);
+    const simplifyBadge = $('songSimplifyBadge');
+    if (simplifyBadge) {
+      if (state.songSimplifyStatus) {
+        simplifyBadge.textContent = state.songSimplifyStatus;
+        simplifyBadge.classList.remove('hidden');
+      } else {
+        simplifyBadge.textContent = '';
+        simplifyBadge.classList.add('hidden');
+      }
+    }
 
     document.querySelectorAll('.song-stage-btn').forEach(b => {
       const active = b.dataset.stage === state.songStage;
@@ -2128,8 +2432,8 @@ export function initApp() {
         ? `<span class="ml-1 text-[10px] font-mono opacity-65">${bCount}b</span>`
         : '';
       b.innerHTML = `
-        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${bar.symbol}${beatBadge}</div>
-        ${bar.lyric ? `<div class="text-xs opacity-75 truncate max-w-[140px]">${bar.lyric}</div>` : ''}
+        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${escapeHtml(bar.symbol)}${beatBadge}</div>
+        ${bar.lyric ? `<div class="text-xs opacity-75 truncate max-w-[140px]">${escapeHtml(bar.lyric)}</div>` : ''}
       `;
       b.addEventListener('click', () => {
         state.songBarIdx = idx;
@@ -2418,7 +2722,7 @@ export function initApp() {
     `;
     $('openAiSongBtn').addEventListener('click', () => {
       if (sheetText) $('sheetTextarea').value = sheetText;
-      openGeneratedSongLesson(lesson);
+      openGeneratedSongLesson(lesson, { rawSheet: sheetText || null });
     });
   }
 
@@ -2465,7 +2769,7 @@ export function initApp() {
       `;
       $('openMatchedSongBtn').addEventListener('click', () => {
         $('sheetTextarea').value = match.sheet;
-        openGeneratedSongLesson(lesson);
+        openGeneratedSongLesson(lesson, { rawSheet: match.sheet });
       });
       return;
     }
@@ -2614,7 +2918,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
 
       if (autoOpen) {
         out.classList.add('hidden');
-        openGeneratedSongLesson(lesson);
+        openGeneratedSongLesson(lesson, { rawSheet: finalSheet });
         return;
       }
 
@@ -2803,7 +3107,29 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     });
   }
 
-  function openGeneratedSongLesson(lesson) {
+  function openGeneratedSongLesson(lesson, opts = {}) {
+    stopArrangedSong();
+    stopPiecePlayback();
+    if (!opts.isSimplified) {
+      const origSheet = opts.rawSheet
+        || lesson.originalChordPro
+        || simplifySongForLevel(lesson, 'original').chordPro;
+      state.songOriginalChordPro = origSheet;
+      state.songOriginalMeta = {
+        title: lesson.title,
+        artist: lesson.artist || '',
+        bpm: lesson.bpm || 96,
+        beatsPerMeasure: lesson.beatsPerMeasure || 4,
+        source: lesson.source || 'sheet',
+      };
+      lesson.originalChordPro = origSheet;
+      state.songSimplifyLevel = 'original';
+      state.songSimplifyStatus = '';
+    } else {
+      lesson.originalChordPro = state.songOriginalChordPro;
+      state.songSimplifyLevel = String(opts.simplifyLevel || '1');
+      state.songSimplifyStatus = opts.simplifyBadge || '';
+    }
     state.activeSong = lesson;
     state.songStage = 'palette';
     state.songBarIdx = 0;
@@ -2813,6 +3139,143 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.drillReps = 0;
     state.songEditorOpen = false;
     switchTab('sheet');
+  }
+
+  function restoreOriginalSongSheet() {
+    if (!state.songOriginalChordPro || !state.activeSong) return;
+    stopArrangedSong();
+    stopPiecePlayback();
+    const meta = state.songOriginalMeta || state.activeSong;
+    const parsed = parseChordSheet(state.songOriginalChordPro, meta.title || 'Song');
+    if (!parsed.bars.length) return;
+    const restored = buildLessonFromSong({
+      ...parsed,
+      title: parsed.title || meta.title,
+      artist: parsed.artist || meta.artist || '',
+      bpm: parsed.bpm || meta.bpm || 96,
+      beatsPerMeasure: parsed.beatsPerMeasure || meta.beatsPerMeasure || 4,
+      source: meta.source || 'library',
+    });
+    if ($('sheetTextarea')) $('sheetTextarea').value = state.songOriginalChordPro;
+    openGeneratedSongLesson(restored, { rawSheet: state.songOriginalChordPro, isSimplified: false });
+  }
+
+  function applyOfflineSongSimplification(levelVal) {
+    if (!state.activeSong) return;
+    stopArrangedSong();
+    stopPiecePlayback();
+    if (levelVal === 'original' || Number(levelVal) >= 4) {
+      restoreOriginalSongSheet();
+      return;
+    }
+    const baseSource = state.songOriginalChordPro || state.activeSong;
+    const res = simplifySongForLevel(baseSource, Number(levelVal));
+    const meta = state.songOriginalMeta || state.activeSong;
+    const parsed = parseChordSheet(res.chordPro, meta.title || 'Song');
+    if (!parsed.bars.length) {
+      state.songSimplifyStatus = 'Could not simplify this chart — original kept.';
+      renderSongTab();
+      return;
+    }
+    const simplifiedLesson = buildLessonFromSong({
+      ...parsed,
+      title: parsed.title || meta.title,
+      artist: parsed.artist || meta.artist || '',
+      bpm: parsed.bpm || meta.bpm || 96,
+      beatsPerMeasure: parsed.beatsPerMeasure || meta.beatsPerMeasure || 4,
+      source: meta.source || 'library',
+    });
+    if ($('sheetTextarea')) $('sheetTextarea').value = res.chordPro;
+    const badge = res.changesCount > 0
+      ? `Level ${res.level} (${res.changesCount} simplified)`
+      : `Level ${res.level} (already clean)`;
+    openGeneratedSongLesson(simplifiedLesson, {
+      isSimplified: true,
+      simplifyLevel: String(res.level),
+      simplifyBadge: badge,
+    });
+  }
+
+  async function requestAiSongSimplification() {
+    if (state.songAiSimplifying || !state.activeSong) return;
+    stopArrangedSong();
+    stopPiecePlayback();
+
+    const selVal = $('songLevelSimplifySelect')?.value || state.songSimplifyLevel;
+    const prof = getActiveSkillProfile(state.activeProfile);
+    const targetLevel = ['1', '2', '3'].includes(selVal)
+      ? Number(selVal)
+      : Math.max(1, Math.min(3, prof.placedLevel || 1));
+
+    if (!state.aiKey) {
+      state.songSimplifyStatus = 'Add a Gemini 4 Hydrogen key in Tools ▾ → AI Key for AI re-harmonization (offline Level dropdown works at $0!).';
+      renderSongTab();
+      return;
+    }
+
+    const btn = $('songAiSimplifyBtn');
+    const meta = state.songOriginalMeta || state.activeSong;
+    const baseChart = state.songOriginalChordPro || simplifySongForLevel(state.activeSong, 'original').chordPro;
+    const levelDescriptions = {
+      1: 'Level 1 Beginner Triads (strip 7ths/9ths/extensions and slash bass; use clean major/minor/dim triads)',
+      2: 'Level 2 Smooth Bass & Basic 7ths (preserve smooth slash bass and basic dom7/m7; simplify complex jazz extensions)',
+      3: 'Level 3 Warm 7ths & Sus Colors (keep lush maj7, m7, 7, sus4, add9, and slash bass; simplify dense 9/11/13/alt tensions)',
+    };
+
+    state.songAiSimplifying = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Simplifying…';
+    }
+    state.songSimplifyStatus = `Re-harmonizing for Level ${targetLevel} with Gemini 4 Hydrogen…`;
+    renderSongTab();
+
+    try {
+      const reply = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        thinkingLevel: 'LOW',
+        useSearch: false,
+        responseMimeType: null,
+        systemInstruction: 'You are a master piano arranger. Re-harmonize the provided ChordPro chart for the requested student level while preserving the song title, key, tempo, beat durations, section headers, and lyrics. Return ONLY the updated ChordPro chart inside a ```chordpro ... ``` fence, followed optionally by COACH_NOTE: with 1 short External Focus sentence.',
+        prompt: `Simplify this piano chord chart to ${levelDescriptions[targetLevel]}:
+
+${baseChart}`,
+      });
+      const { sheetText, coachNote } = extractChordSheetFromAiReply(reply);
+      if (state.songOriginalChordPro !== baseChart) return;
+      const parsed = parseChordSheet(sheetText || reply, meta.title || 'Song');
+      if (!parsed.bars.length) {
+        throw new Error('AI returned no parseable chords');
+      }
+      const simplifiedLesson = buildLessonFromSong({
+        ...parsed,
+        title: parsed.title || meta.title,
+        artist: parsed.artist || meta.artist || '',
+        bpm: parsed.bpm || meta.bpm || 96,
+        beatsPerMeasure: parsed.beatsPerMeasure || meta.beatsPerMeasure || 4,
+        source: meta.source || 'library',
+      });
+      if ($('sheetTextarea')) $('sheetTextarea').value = sheetText || reply;
+      const badgeText = coachNote
+        ? `✨ AI Level ${targetLevel} · ${coachNote.slice(0, 72)}`
+        : `✨ AI Level ${targetLevel} re-harmonized`;
+      openGeneratedSongLesson(simplifiedLesson, {
+        isSimplified: true,
+        simplifyLevel: String(targetLevel),
+        simplifyBadge: badgeText,
+      });
+    } catch (err) {
+      if (state.songOriginalChordPro !== baseChart) return;
+      state.songSimplifyStatus = `AI simplify hiccup: ${err?.message || 'network error'} (offline Level dropdown still works!).`;
+      renderSongTab();
+    } finally {
+      state.songAiSimplifying = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '✨ AI Simplify';
+      }
+    }
   }
 
   // ==========================================================================
@@ -3254,7 +3717,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       card.querySelector('.handel-play-song').addEventListener('click', () => {
         const parsed = parseChordSheet(s.sheet, s.title);
         const lesson = buildLessonFromSong({ ...parsed, bpm: s.bpm, source: 'handel' });
-        openGeneratedSongLesson(lesson);
+        openGeneratedSongLesson(lesson, { rawSheet: s.sheet });
       });
       grid.appendChild(card);
     });
@@ -3966,6 +4429,13 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('profileToggleBtn').addEventListener('click', () => {
     stopPiecePlayback();
     state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
+    if (state.repImportedPiece?.profileId && state.repImportedPiece.profileId !== state.activeProfile) {
+      state.repImportedPiece = null;
+      state.repShowPrepSteps = false;
+      state.repSectionIdx = -1;
+      state.repLiveStatus = '';
+    }
+    state.aiSessionPlanOpen = !!(state.aiSessionPlanByProfile[state.activeProfile]);
     persist();
     updateTopBadges();
     if (state.tab === 'coach') renderCoachTab();
@@ -4174,7 +4644,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       addSparkle: false,
     });
     const parsed = parseChordSheet(comp.sheetText, 'My Handel Composition');
-    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: 88, source: 'handel-composer' }));
+    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: 88, source: 'handel-composer' }), { rawSheet: comp.sheetText });
   });
 
   // Coach Buttons
@@ -4286,6 +4756,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       renderRepertoirePanel();
     });
   });
+  $('repSaveDrillBtn').addEventListener('click', saveActiveAiDrill);
   $('repDemoBtn').addEventListener('click', startPieceDemo);
   $('repStartBtn').addEventListener('click', startPiecePractice);
   $('repUploadMidInput').addEventListener('change', (e) => {
@@ -4356,12 +4827,23 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.sessionCardOpen = !state.sessionCardOpen;
     renderTodaySessionCard();
   });
+  $('aiSessionPlanBtn').addEventListener('click', requestAiTodaySessionPlan);
+  $('aiSessionPlanCloseBtn').addEventListener('click', () => {
+    state.aiSessionPlanOpen = false;
+    renderAiSessionPlanBox();
+  });
+  $('aiCustomDrillBtn').addEventListener('click', requestAiCustomFourBarDrill);
 
   // Song Builder Buttons
   $('toggleEditorBtn').addEventListener('click', () => {
     state.songEditorOpen = !state.songEditorOpen;
     renderSongTab();
   });
+  $('songLevelSimplifySelect').addEventListener('change', (e) => {
+    applyOfflineSongSimplification(e.target.value);
+  });
+  $('songAiSimplifyBtn').addEventListener('click', requestAiSongSimplification);
+  $('songRestoreOriginalBtn').addEventListener('click', restoreOriginalSongSheet);
   libSel.addEventListener('change', () => {
     const idx = parseInt(libSel.value, 10);
     if (!isNaN(idx) && ALL_LIBRARY_SONGS[idx]) {
@@ -4372,7 +4854,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
         bpm: s.bpm,
         source: idx < HANDEL_SONGS.length ? 'handel' : 'library',
       });
-      openGeneratedSongLesson(lesson);
+      openGeneratedSongLesson(lesson, { rawSheet: s.sheet });
     }
   });
   $('sheetFileInput').addEventListener('change', async (e) => {
@@ -4383,7 +4865,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const title = file.name.replace(/\.[^.]+$/, '');
     const parsed = parseChordSheet(text, title);
     if (parsed.bars.length) {
-      openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'file' }));
+      openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'file' }), { rawSheet: text });
     }
     e.target.value = '';
   });
@@ -4403,7 +4885,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       return;
     }
     $('sheetErrorMsg').classList.add('hidden');
-    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'paste' }));
+    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'paste' }), { rawSheet: text });
   });
   $('saveSongBtn').addEventListener('click', () => {
     if (!state.activeSong) return;
@@ -4747,6 +5229,9 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     Object.keys(state.repPassCounts || {}).forEach(k => {
       if (k.startsWith(`${state.activeProfile}:`)) delete state.repPassCounts[k];
     });
+    state.savedDrills = (state.savedDrills || []).filter(d => d && typeof d === 'object' && (d.profileId || 'adult') !== state.activeProfile);
+    state.aiSessionPlanByProfile[state.activeProfile] = '';
+    state.aiSessionPlanOpen = false;
     state.cueFadingMode = 'full';
     state.repImportedPiece = null;
     state.repShowPrepSteps = false;

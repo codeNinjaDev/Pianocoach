@@ -553,15 +553,30 @@
       <!-- Today's 15-Min Interleaved 3-Rep Session Runner -->
       <div id="todaySessionCard" class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
             <span class="font-bold text-[var(--foreground)]">Today’s 15-Min Session</span>
             <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-mono">Interleaved 3-Rep</span>
-            <span id="todaySessionSubtitle" class="text-[var(--muted-foreground)] truncate"></span>
+            <span id="todaySessionSubtitle" class="text-[var(--muted-foreground)] truncate max-w-full"></span>
           </div>
-          <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Hide ▴</button>
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
+            <button id="aiSessionPlanBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">✨ AI Plan</button>
+            <button id="aiCustomDrillBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">🎹 4-Bar Drill</button>
+            <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Hide ▴</button>
+          </div>
         </div>
         <div id="todaySessionBody" class="space-y-2">
           <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
+          <div id="aiSessionPlanBox" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--primary)] space-y-1.5 min-w-0 max-w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-[var(--primary)]">✨ Gemini 4 Hydrogen Coach</span>
+              <button id="aiSessionPlanCloseBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
+            </div>
+            <div id="aiSessionPlanText" class="text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line break-words min-w-0 max-w-full"></div>
+          </div>
+          <div id="savedDrillsRow" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1">
+            <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">Saved 4-Bar AI Drills:</div>
+            <div id="savedDrillsChips" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
         </div>
       </div>
 
@@ -577,6 +592,7 @@
             <div id="repPieceMeta" class="text-xs font-mono text-[var(--muted-foreground)] break-words"></div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="repSaveDrillBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">★ Save Drill</button>
             <button id="repCueFadeBadge" type="button" title="Adaptive Cue Fading: Full -> Ghost -> Memory (auto-advances after clean passes, or tap to cycle)" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full (0/2)</button>
             <label class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">
               Upload .mid
@@ -684,6 +700,20 @@
             <button id="saveSongBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">★ Save</button>
             <button id="toggleEditorBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">Change Song / Paste ▾</button>
           </div>
+        </div>
+
+        <!-- Phase 3: Level-Matched Song Simplifier -->
+        <div id="songSimplifyRow" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--card-border)] text-xs min-w-0 max-w-full">
+          <label for="songLevelSimplifySelect" class="text-[var(--muted-foreground)] font-medium shrink-0">Level:</label>
+          <select id="songLevelSimplifySelect" aria-label="Simplify Song for Level" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-lg px-2 py-1 text-xs min-w-0 max-w-full">
+            <option value="original">Original</option>
+            <option value="1">Level 1 · Triads</option>
+            <option value="2">Level 2 · Bass &amp; 7ths</option>
+            <option value="3">Level 3 · 7ths &amp; Sus</option>
+          </select>
+          <button id="songAiSimplifyBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">✨ AI Simplify</button>
+          <button id="songRestoreOriginalBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-semibold cursor-pointer">↺ Original</button>
+          <span id="songSimplifyBadge" class="hidden px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] font-mono break-words min-w-0 max-w-full"></span>
         </div>
 
         <div id="savedSongsRow" class="hidden flex flex-wrap items-center gap-1.5"></div>
@@ -5755,10 +5785,14 @@ function buildGeminiRequestPayload({
   useSearch = false,
   thinkingLevel = 'LOW',
   systemInstruction = DEFAULT_COACH_SYSTEM,
+  responseMimeType = null,
 }) {
   const level = VALID_GEMINI_THINKING_LEVELS.has(String(thinkingLevel || '').toUpperCase())
     ? String(thinkingLevel).toUpperCase()
     : 'LOW';
+  const cleanMime = typeof responseMimeType === 'string' && responseMimeType.trim()
+    ? responseMimeType.trim()
+    : null;
 
   const parts = [];
   if (Array.isArray(attachments)) {
@@ -5775,19 +5809,25 @@ function buildGeminiRequestPayload({
   }
   parts.push({ text: prompt || '' });
 
+  const generationConfig = {
+    thinkingConfig: {
+      thinkingLevel: level,
+    },
+  };
+  if (cleanMime) {
+    generationConfig.responseMimeType = cleanMime;
+  }
+
   const payload = {
     systemInstruction: {
       parts: [{ text: systemInstruction || DEFAULT_COACH_SYSTEM }],
     },
     contents: [{ role: 'user', parts }],
-    generationConfig: {
-      thinkingConfig: {
-        thinkingLevel: level,
-      },
-    },
+    generationConfig,
   };
 
-  if (useSearch) {
+  // Gemini API rejects combining Google Search tools with responseMimeType (e.g. application/json)
+  if (useSearch && !cleanMime) {
     payload.tools = [{ google_search: {} }];
   }
   return payload;
@@ -5870,11 +5910,15 @@ async function callOptionalAiTutor({
   thinkingLevel = 'LOW',
   systemInstruction = DEFAULT_COACH_SYSTEM,
   returnMeta = false,
+  responseMimeType = null,
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('No API key configured');
   }
   const key = apiKey.trim();
+  const cleanMime = typeof responseMimeType === 'string' && responseMimeType.trim()
+    ? responseMimeType.trim()
+    : null;
 
   if (provider === 'openai') {
     const hasPdf = Array.isArray(attachments) && attachments.some(a => a?.mimeType === 'application/pdf');
@@ -5890,20 +5934,24 @@ async function callOptionalAiTutor({
           })),
         ]
       : prompt;
+    const openaiBody = {
+      model: 'gpt-4o-mini',
+      temperature: 0.4,
+      messages: [
+        { role: 'system', content: systemInstruction || DEFAULT_COACH_SYSTEM },
+        { role: 'user', content: userContent },
+      ],
+    };
+    if (cleanMime && cleanMime.toLowerCase() === 'application/json') {
+      openaiBody.response_format = { type: 'json_object' };
+    }
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${key}`,
       },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        temperature: 0.4,
-        messages: [
-          { role: 'system', content: systemInstruction || DEFAULT_COACH_SYSTEM },
-          { role: 'user', content: userContent },
-        ],
-      }),
+      body: JSON.stringify(openaiBody),
     });
     if (!res.ok) {
       let detail = '';
@@ -5925,6 +5973,7 @@ async function callOptionalAiTutor({
         useSearch: withSearch,
         thinkingLevel,
         systemInstruction,
+        responseMimeType: cleanMime,
       });
       const res = await fetch(url, {
         method: 'POST',
@@ -5935,7 +5984,7 @@ async function callOptionalAiTutor({
       return { ok: res.ok, status: res.status, data };
     };
 
-    let grounded = Boolean(useSearch);
+    let grounded = Boolean(useSearch && !cleanMime);
     let result = await sendGemini(grounded);
 
     // If Search Grounding isn't enabled on this key/tier, gracefully retry without tools
@@ -8069,6 +8118,534 @@ function tokenizeMusicText(rawText) {
   return tokens;
 }
 
+// ----------------------------------------------------------------------------
+// 4. GEMINI 4 HYDROGEN 4-BAR PLAYABLE MICRO-ETUDE VALIDATOR (F15)
+// ----------------------------------------------------------------------------
+
+function coachFiniteNum(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function coachSanitizeText(val, maxLen, fallback) {
+  if (typeof val !== 'string') return fallback;
+  const clean = val.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen).trim();
+  return clean || fallback;
+}
+
+function coachRound4(val) {
+  return Math.round(val * 10000) / 10000;
+}
+
+function coachScanBalancedJsonObjects(src) {
+  const found = [];
+  let idx = 0;
+  let unmatchedRetries = 0;
+  while (idx < src.length) {
+    const start = src.indexOf('{', idx);
+    if (start < 0) break;
+    if (src.indexOf('}', start + 1) < 0) break;
+    let depth = 0;
+    let inStr = false;
+    let escaped = false;
+    let end = -1;
+    for (let i = start; i < src.length; i++) {
+      const ch = src[i];
+      if (inStr) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inStr = false;
+      } else {
+        if (ch === '"') inStr = true;
+        else if (ch === '{') depth += 1;
+        else if (ch === '}') {
+          depth -= 1;
+          if (depth === 0) {
+            end = i;
+            break;
+          }
+        }
+      }
+    }
+    if (end < 0) {
+      unmatchedRetries += 1;
+      if (unmatchedRetries > 16) break;
+      idx = start + 1;
+      continue;
+    }
+    const slice = src.slice(start, end + 1);
+    try {
+      const parsed = JSON.parse(slice);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        found.push(parsed);
+      }
+    } catch (_) {
+      // Skip non-JSON brace spans (e.g. {C} -> {G}) and keep scanning
+    }
+    idx = end + 1;
+  }
+  return found;
+}
+
+function coachExtractJsonObject(rawInput) {
+  if (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) {
+    return rawInput;
+  }
+  if (typeof rawInput !== 'string' || !rawInput.trim()) {
+    throw new Error('Invalid AI micro-etude: expected JSON string or object');
+  }
+  const text = rawInput.trim();
+  let firstPlainObj = null;
+  let sawNonObjectJson = false;
+
+  const inspectCandidateText = (src) => {
+    try {
+      const parsed = JSON.parse(src);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (Array.isArray(parsed.notes) && parsed.notes.length > 0) return parsed;
+        if (!firstPlainObj) firstPlainObj = parsed;
+      } else {
+        sawNonObjectJson = true;
+      }
+    } catch (_) {
+      const scanned = coachScanBalancedJsonObjects(src);
+      for (const obj of scanned) {
+        if (Array.isArray(obj.notes) && obj.notes.length > 0) return obj;
+        if (!firstPlainObj) firstPlainObj = obj;
+      }
+    }
+    return null;
+  };
+
+  // 1. Direct JSON parse fast path
+  try {
+    const direct = JSON.parse(text);
+    if (direct && typeof direct === 'object' && !Array.isArray(direct)) {
+      if (Array.isArray(direct.notes) && direct.notes.length > 0) return direct;
+      firstPlainObj = direct;
+    } else {
+      sawNonObjectJson = true;
+    }
+  } catch (_) {
+    // Fall through to fenced blocks and full balanced-brace scanning
+  }
+
+  // 2. Inspect ALL fenced code blocks (preferring ```json blocks before other fences)
+  const fenceRe = /```([a-zA-Z0-9_-]*)\s*([\s\S]*?)```/g;
+  const jsonFences = [];
+  const otherFences = [];
+  let fm;
+  while ((fm = fenceRe.exec(text)) !== null) {
+    const lang = (fm[1] || '').trim().toLowerCase();
+    const body = (fm[2] || '').trim();
+    if (!body) continue;
+    if (lang === 'json' || lang === 'jsonc') jsonFences.push(body);
+    else otherFences.push(body);
+  }
+  for (const body of [...jsonFences, ...otherFences]) {
+    const match = inspectCandidateText(body);
+    if (match) return match;
+  }
+
+  // 3. Scan ALL balanced top-level {...} spans across full text
+  const scannedAll = coachScanBalancedJsonObjects(text);
+  for (const obj of scannedAll) {
+    if (Array.isArray(obj.notes) && obj.notes.length > 0) return obj;
+    if (!firstPlainObj) firstPlainObj = obj;
+  }
+
+  if (firstPlainObj) return firstPlainObj;
+  throw new Error(
+    sawNonObjectJson
+      ? 'Invalid AI micro-etude: top-level JSON must be an object'
+      : 'Invalid AI micro-etude JSON: no valid JSON object found'
+  );
+}
+
+function coachParseKeyEstimate(keyLabel) {
+  const s = String(keyLabel || '').trim();
+  const isMin = /\b(min|minor)\b/i.test(s) || /^[A-G][#b]?m$/.test(s);
+  const rootTok = s.replace(/\s*(major|maj|minor|min)\s*$/i, '').replace(/m$/, '').trim();
+  const parsed = parseChordSymbol(rootTok);
+  if (parsed) {
+    const flat = useFlats(parsed.root, isMin ? 'min' : 'maj');
+    return {
+      root: parsed.root,
+      mode: isMin ? 'min' : 'maj',
+      label: s || `${pcName(parsed.root, flat)} ${isMin ? 'Minor' : 'Major'}`,
+    };
+  }
+  return { root: 0, mode: 'maj', label: s || 'C Major' };
+}
+
+function parseAndValidateAiEtude(rawText) {
+  const obj = coachExtractJsonObject(rawText);
+  if (!Array.isArray(obj.notes) || obj.notes.length === 0) {
+    throw new Error('Invalid AI micro-etude: missing or empty notes array');
+  }
+
+  const title = coachSanitizeText(obj.title, 80, 'Custom 4-Bar Micro-Etude');
+  const goal = coachSanitizeText(obj.goal, 160, 'Target your weakest transition with even tone');
+  const rawKey = typeof obj.key === 'string'
+    ? obj.key
+    : (typeof obj.key?.label === 'string' ? obj.key.label : '');
+  const key = coachSanitizeText(rawKey, 40, 'C Major');
+  const keyEstimate = coachParseKeyEstimate(key);
+
+  const rawBpm = coachFiniteNum(obj.bpm);
+  const bpm = rawBpm !== null ? Math.max(48, Math.min(160, Math.round(rawBpm))) : 84;
+
+  const rawBpmMeter = coachFiniteNum(obj.beatsPerMeasure);
+  const beatsPerMeasure = rawBpmMeter !== null ? Math.max(2, Math.min(6, Math.round(rawBpmMeter))) : 4;
+  const maxTotalBeats = 8 * beatsPerMeasure;
+
+  const validatedNotes = [];
+  for (let i = 0; i < obj.notes.length && validatedNotes.length < 256; i++) {
+    const entry = obj.notes[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const midiNum = coachFiniteNum(entry.midi);
+    const beatNum = coachFiniteNum(entry.beat);
+    if (midiNum === null || beatNum === null) continue;
+
+    const midi = Math.max(21, Math.min(108, Math.round(midiNum)));
+    const beat = coachRound4(Math.max(0, Math.min(maxTotalBeats - 0.125, beatNum)));
+    const rawDur = coachFiniteNum(entry.dur);
+    const dur = coachRound4(rawDur !== null ? Math.max(0.125, Math.min(8, rawDur)) : 1);
+    const rawVel = coachFiniteNum(entry.vel);
+    const vel = rawVel !== null ? Math.max(24, Math.min(118, Math.round(rawVel))) : 76;
+    const rawHand = typeof entry.hand === 'string' ? entry.hand.trim().toLowerCase() : '';
+    const hand = rawHand === 'lh' || rawHand === 'rh' ? rawHand : (midi < 60 ? 'lh' : 'rh');
+
+    validatedNotes.push({
+      midi,
+      beat,
+      dur,
+      vel,
+      hand,
+      bar: Math.floor(beat / beatsPerMeasure) + 1,
+      _origIdx: i,
+    });
+  }
+
+  if (validatedNotes.length === 0) {
+    throw new Error('Invalid AI micro-etude: no valid notes remain after validation');
+  }
+
+  // Stable sort by (beat, midi)
+  validatedNotes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi) || (a._origIdx - b._origIdx));
+
+  const maxEndBeat = validatedNotes.reduce((m, n) => Math.max(m, n.beat + n.dur), beatsPerMeasure);
+  const totalBars = Math.max(1, Math.min(8, Math.ceil(maxEndBeat / beatsPerMeasure)));
+
+  const notes = validatedNotes.map(({ _origIdx, ...n }) => ({
+    ...n,
+    bar: Math.min(totalBars, Math.max(1, Math.floor(n.beat / beatsPerMeasure) + 1)),
+  }));
+
+  const sections = [];
+  for (let start = 1; start <= totalBars; start += 4) {
+    const end = Math.min(totalBars, start + 3);
+    sections.push({
+      id: `bars-${start}-${end}`,
+      label: start === end ? `Bar ${start}` : `Bars ${start}–${end}`,
+      startBar: start,
+      endBar: end,
+    });
+  }
+
+  // Optional pedal array (clamped & capped at 64)
+  const rawPedal = Array.isArray(obj.pedal) ? obj.pedal : (Array.isArray(obj.pedalEvents) ? obj.pedalEvents : []);
+  const pedal = [];
+  for (let i = 0; i < rawPedal.length && pedal.length < 64; i++) {
+    const p = rawPedal[i];
+    if (!p || typeof p !== 'object') continue;
+    const pBeat = coachFiniteNum(p.beat);
+    const pVal = coachFiniteNum(p.value);
+    if (pBeat === null || pVal === null) continue;
+    pedal.push({
+      beat: coachRound4(Math.max(0, Math.min(maxTotalBeats, pBeat))),
+      value: Math.max(0, Math.min(127, Math.round(pVal))),
+    });
+  }
+  pedal.sort((a, b) => a.beat - b.beat);
+
+  // Optional chordLabels array (sanitized & capped at 32)
+  const rawChords = Array.isArray(obj.chordLabels) ? obj.chordLabels : [];
+  const chordLabels = [];
+  for (let i = 0; i < rawChords.length && chordLabels.length < 32; i++) {
+    const c = rawChords[i];
+    if (!c || typeof c !== 'object') continue;
+    const cBeat = coachFiniteNum(c.beat);
+    const cSym = coachSanitizeText(c.chord, 24, '');
+    if (cBeat === null || !cSym) continue;
+    chordLabels.push({
+      beat: coachRound4(Math.max(0, Math.min(maxTotalBeats, cBeat))),
+      chord: cSym,
+    });
+  }
+  chordLabels.sort((a, b) => a.beat - b.beat);
+
+  // Compute timestamped events & Waterfall noteBlocks
+  const msPerBeat = 60000 / bpm;
+  const noteBlocks = [];
+  const events = [];
+  for (const n of notes) {
+    const startMs = Math.round(n.beat * msPerBeat);
+    const durMs = Math.max(90, Math.round(n.dur * msPerBeat));
+    const endMs = startMs + durMs;
+    noteBlocks.push({
+      midi: n.midi,
+      startMs,
+      endMs,
+      durMs,
+      vel: n.vel,
+      hand: n.hand,
+    });
+    events.push({ type: 'noteOn', midi: n.midi, vel: n.vel, ms: startMs, t: startMs, hand: n.hand });
+    events.push({ type: 'noteOff', midi: n.midi, vel: 0, ms: endMs, t: endMs, hand: n.hand });
+  }
+  events.sort((a, b) => (a.ms - b.ms) || (a.type === b.type ? 0 : (a.type === 'noteOff' ? -1 : 1)) || (a.midi - b.midi));
+
+  return {
+    id: `ai_drill_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    isAiDrill: true,
+    source: 'ai-drill',
+    title,
+    composer: 'Gemini 4 Hydrogen Coach',
+    goal,
+    audiateCue: goal,
+    key,
+    keyEstimate,
+    bpm,
+    beatsPerMeasure,
+    totalBars,
+    sections,
+    notes,
+    pedal,
+    pedalEvents: pedal,
+    chordLabels,
+    events,
+    noteBlocks,
+  };
+}
+
+// ----------------------------------------------------------------------------
+// 5. DETERMINISTIC OFFLINE LEVEL-MATCHED SONG SIMPLIFIER (F16)
+// ----------------------------------------------------------------------------
+
+const COACH_SIMPLIFY_CHORD_RE = /^([A-G][#b]?)(maj13|maj11|maj9|maj7|maj|min\(maj7\)|min\(Maj7\)|minmaj7|minMaj7|min13|min11|min9|min7|min6|min|m\(maj7\)|m\(Maj7\)|mmaj7|mMaj7|madd9|add11|add9|m7b5|dim7|dim|aug|13sus4|9sus4|7sus4|sus4|sus2|m13|m11|m9|m7|m6|m|M9|M7|Δ9|Δ7|Δ|°7|°|ø7|ø|13|11|9|7(?:b9|#9|b5|#5|#11|alt)|7|6|5|\+|-7|-)?(?:\/([A-G][#b]?))?$/;
+
+const COACH_SECTION_HEADER_RE = /^\[(Intro|Verse|Pre-Chorus|Chorus|Bridge|Outro|Solo|Interlude|Instrumental|Refrain|Hook|Coda|Turnaround|Part|Section|Main|Loop|A Section|B Section)[^\]]*\]$/i;
+
+function coachSimplifyChordSymbol(rawChord, targetLevel) {
+  const m = String(rawChord || '').trim().match(COACH_SIMPLIFY_CHORD_RE);
+  if (!m) return null;
+  const root = m[1];
+  const q = m[2] || '';
+  const bass = m[3] || '';
+  const slash = bass ? `/${bass}` : '';
+
+  if (targetLevel === 1) {
+    // Level 1: Beginner Triads — strip 7ths/9ths/11ths/13ths/sus/add/alt tensions & slash bass
+    if (/^(?:dim7|dim|°7|°|m7b5|ø7|ø)$/.test(q)) return `${root}dim`;
+    if (/^(?:min|m(?!aj)|-)/.test(q)) return `${root}m`;
+    return root;
+  }
+
+  if (targetLevel === 2) {
+    // Level 2: Smooth Bass & Basic 7ths — keep slash bass, m7, dom7; simplify upper extensions & maj7/sus/aug
+    let nextQ = '';
+    if (/^(?:dim7|dim|°7|°|m7b5|ø7|ø)$/.test(q)) nextQ = 'dim';
+    else if (/^(?:m\(maj7\)|m\(Maj7\)|min\(maj7\)|min\(Maj7\)|mmaj7|mMaj7|minmaj7|minMaj7|m13|m11|m9|m7|min13|min11|min9|min7|-7)$/.test(q)) nextQ = 'm7';
+    else if (/^(?:m6|madd9|min6|min|m|-)$/.test(q)) nextQ = 'm';
+    else if (/^(?:13sus4|9sus4|7sus4|13|11|9|7(?:b9|#9|b5|#5|#11|alt)|7)$/.test(q)) nextQ = '7';
+    else nextQ = '';
+    return `${root}${nextQ}${slash}`;
+  }
+
+  // Level 3: Warm 7ths & Sus Colors — keep triads, slash, maj7, m7, 7, sus4, sus2, add9, dim, m7b5, 6, aug;
+  // simplify denser 9/11/13/altered jazz extensions
+  let nextQ = q;
+  if (/^(?:maj13|maj11|maj9|M9|M7|Δ9|Δ7|Δ)$/.test(q)) nextQ = 'maj7';
+  else if (/^(?:13sus4|9sus4|7sus4)$/.test(q)) nextQ = 'sus4';
+  else if (/^(?:m\(maj7\)|m\(Maj7\)|min\(maj7\)|min\(Maj7\)|mmaj7|mMaj7|minmaj7|minMaj7|m13|m11|m9|min13|min11|min9|min7|-7)$/.test(q)) nextQ = 'm7';
+  else if (/^(?:madd9|min|-)$/.test(q)) nextQ = 'm';
+  else if (q === 'min6') nextQ = 'm6';
+  else if (q === 'add11') nextQ = 'add9';
+  else if (/^(?:13|11|9|7(?:b9|#9|b5|#5|#11|alt))$/.test(q)) nextQ = '7';
+  else if (q === 'ø7' || q === 'ø') nextQ = 'm7b5';
+  else if (q === '°7') nextQ = 'dim7';
+  else if (q === '°') nextQ = 'dim';
+  else if (q === '+') nextQ = 'aug';
+  else if (q === 'maj') nextQ = '';
+  return `${root}${nextQ}${slash}`;
+}
+
+function coachExtractSongChordPro(song) {
+  if (typeof song === 'string') return song;
+  if (!song || typeof song !== 'object') return '';
+  if (typeof song.chordPro === 'string' && song.chordPro.trim()) return song.chordPro;
+  if (typeof song.sheet === 'string' && song.sheet.trim()) return song.sheet;
+
+  const lines = [];
+  if (song.title) lines.push(`{title: ${song.title}}`);
+  if (song.artist) lines.push(`{artist: ${song.artist}}`);
+  if (song.bpm) lines.push(`{tempo: ${Math.round(song.bpm)}}`);
+  if (song.beatsPerMeasure && song.beatsPerMeasure !== 4) {
+    lines.push(`{time: ${song.beatsPerMeasure}/4}`);
+  }
+  const sections = Array.isArray(song.sections) && song.sections.length
+    ? song.sections
+    : (Array.isArray(song.bars) && song.bars.length ? [{ name: 'Main', bars: song.bars }] : []);
+
+  for (const sec of sections) {
+    const secBars = Array.isArray(sec.bars) ? sec.bars : [];
+    if (!secBars.length) continue;
+    if (sec.name) lines.push(`[${sec.name}]`);
+    const hasLyrics = secBars.some(b => typeof b.lyric === 'string' && b.lyric.trim());
+    if (hasLyrics) {
+      lines.push(secBars.map(b => {
+        const sym = b.symbol || b.baseSymbol || 'C';
+        const beatTag = b.beats ? `:${b.beats}` : '';
+        return `[${sym}${beatTag}]${b.lyric ? b.lyric : ''}`;
+      }).join(' '));
+    } else {
+      for (let i = 0; i < secBars.length; i += 4) {
+        const chunk = secBars.slice(i, i + 4).map(b => b.symbol || b.baseSymbol || 'C');
+        lines.push(`| ${chunk.join(' | ')} |`);
+      }
+    }
+  }
+  return lines.join('\n');
+}
+
+function coachSplitChordBeats(token) {
+  const m = String(token || '').match(/^(.+?)(:\d+(?:\.\d+)?)$/);
+  if (m) return { chord: m[1], beatsSuffix: m[2] };
+  return { chord: String(token || ''), beatsSuffix: '' };
+}
+
+function simplifySongForLevel(song, level = 'original') {
+  const originalChordPro = coachExtractSongChordPro(song);
+  let targetLevel = 'original';
+  if (
+    level !== 'original' &&
+    level !== null &&
+    level !== undefined &&
+    typeof level !== 'boolean' &&
+    !(typeof level === 'string' && !level.trim())
+  ) {
+    const num = Number(level);
+    if (Number.isFinite(num) && num >= 1 && num < 4) {
+      targetLevel = Math.max(1, Math.min(3, Math.round(num)));
+    }
+  }
+
+  const levelLabels = {
+    original: 'Original',
+    1: 'Level 1 — Beginner Triads',
+    2: 'Level 2 — Smooth Bass & Basic 7ths',
+    3: 'Level 3 — Warm 7ths & Sus Colors',
+  };
+
+  if (targetLevel === 'original') {
+    return {
+      level: 'original',
+      label: levelLabels.original,
+      chordPro: originalChordPro,
+      changesCount: 0,
+      summary: 'Original chord chart preserved.',
+    };
+  }
+
+  let changesCount = 0;
+  const outLines = originalChordPro.replace(/\r\n/g, '\n').split('\n').map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+    // Never touch ChordPro directives {title:...}, {key:...}, {tempo:...}, {time:...}, {c:...}
+    if (/^\{[^}]+\}$/.test(trimmed)) return line;
+    // Never touch section headers like [Verse], [Chorus 2], [A Section], Verse:
+    if (COACH_SECTION_HEADER_RE.test(trimmed)) return line;
+    if (/^(Intro|Verse|Pre-Chorus|Chorus|Bridge|Outro|Solo|Interlude|Instrumental|Refrain|Hook|Coda)\s*\d*\s*:$/i.test(trimmed)) {
+      return line;
+    }
+
+    // 1. Inline ChordPro tokens [Chord] or [Chord:beats] (preserving all lyrics outside [...]!)
+    if (/\[[^\]]+\]/.test(line)) {
+      return line.replace(/\[([^\]]+)\]/g, (full, inner) => {
+        const innerTrim = inner.trim();
+        const { chord, beatsSuffix } = coachSplitChordBeats(innerTrim);
+        const simplified = coachSimplifyChordSymbol(chord, targetLevel);
+        if (!simplified) return full;
+        if (simplified !== chord) changesCount += 1;
+        return `[${simplified}${beatsSuffix}]`;
+      });
+    }
+
+    // 2. Bar-line chord notation: | Bbaug D7 | Eb Ebm/Gb | F7 | Bb |
+    if (line.includes('|')) {
+      const nonPipeTokens = line.replace(/\|/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const chordCandidates = nonPipeTokens.filter(t => t !== '.' && t !== '-' && t !== '/');
+      const validCount = chordCandidates.filter(t => {
+        const { chord } = coachSplitChordBeats(t);
+        return coachSimplifyChordSymbol(chord, targetLevel) !== null;
+      }).length;
+      if (chordCandidates.length > 0 && validCount / chordCandidates.length >= 0.65) {
+        return line.replace(/([^\s|]+)/g, (tok) => {
+          if (tok === '.' || tok === '-' || tok === '/') return tok;
+          const { chord, beatsSuffix } = coachSplitChordBeats(tok);
+          const simplified = coachSimplifyChordSymbol(chord, targetLevel);
+          if (!simplified) return tok;
+          if (simplified !== chord) changesCount += 1;
+          return `${simplified}${beatsSuffix}`;
+        });
+      }
+      return line;
+    }
+
+    // 3. Plain chord-only lines (e.g. "Am7  D7  Gmaj7  Cmaj7"), guarded against English lyric lines
+    const tokens = trimmed.split(/\s+/).filter(Boolean);
+    if (!tokens.length || tokens.every(t => /^[-=_*]+$/.test(t))) return line;
+    const validToks = tokens.filter(t => coachSimplifyChordSymbol(coachSplitChordBeats(t).chord, targetLevel) !== null);
+    const ratio = validToks.length / tokens.length;
+    const allAmbiguous = validToks.every(t => t === 'A' || t === 'Am');
+    const isChordLine = validToks.length >= 1
+      && ratio >= 0.65
+      && !(allAmbiguous && tokens.length > 1 && validToks.length < tokens.length)
+      && !(tokens.length === 1 && (tokens[0] === 'A' || tokens[0] === 'Am'));
+
+    if (isChordLine) {
+      return line.replace(/(\S+)/g, (tok) => {
+        const { chord, beatsSuffix } = coachSplitChordBeats(tok);
+        const simplified = coachSimplifyChordSymbol(chord, targetLevel);
+        if (!simplified) return tok;
+        if (simplified !== chord) changesCount += 1;
+        return `${simplified}${beatsSuffix}`;
+      });
+    }
+
+    return line;
+  });
+
+  const chordPro = outLines.join('\n');
+  const summary = changesCount > 0
+    ? `${levelLabels[targetLevel]}: simplified ${changesCount} chord${changesCount === 1 ? '' : 's'} while preserving rhythm & lyrics.`
+    : `${levelLabels[targetLevel]}: all chords already fit this level.`;
+
+  return {
+    level: targetLevel,
+    label: levelLabels[targetLevel],
+    chordPro,
+    changesCount,
+    summary,
+  };
+}
+
+
 
 // ----- skill_profile.js -----
 // ============================================================================
@@ -8711,6 +9288,211 @@ function summarizeProfileForAi(profile) {
   ].join('\n');
 }
 
+const SP_MAX_SAVED_DRILLS_PER_PROFILE = 12;
+
+function spFiniteNum(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function spSanitizeText(val, maxLen, fallback) {
+  if (typeof val !== 'string') return fallback;
+  const clean = val.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen).trim();
+  return clean || fallback;
+}
+
+function spRound4(val) {
+  return Math.round(val * 10000) / 10000;
+}
+
+function spBuildDefaultDrillSections(totalBars) {
+  const secs = [];
+  for (let start = 1; start <= totalBars; start += 4) {
+    const end = Math.min(totalBars, start + 3);
+    secs.push({
+      id: `bars-${start}-${end}`,
+      label: start === end ? `Bar ${start}` : `Bars ${start}–${end}`,
+      startBar: start,
+      endBar: end,
+    });
+  }
+  return secs;
+}
+
+function spNormalizeKeyEstimate(rawEstimate, keyLabel) {
+  if (rawEstimate && typeof rawEstimate === 'object' && !Array.isArray(rawEstimate)) {
+    const rootNum = spFiniteNum(rawEstimate.root);
+    const mode = rawEstimate.mode === 'min' ? 'min' : (rawEstimate.mode === 'maj' ? 'maj' : null);
+    if (rootNum !== null && mode) {
+      const root = spClamp(Math.round(rootNum), 0, 11);
+      return {
+        root,
+        mode,
+        label: spSanitizeText(rawEstimate.label, 40, keyLabel || 'C Major'),
+      };
+    }
+  }
+  return { root: 0, mode: 'maj', label: keyLabel || 'C Major' };
+}
+
+function sanitizeSavedDrills(rawDrills) {
+  if (!Array.isArray(rawDrills)) return [];
+  const out = [];
+  const counts = { adult: 0, kid: 0 };
+  const seen = { adult: new Set(), kid: new Set() };
+
+  for (let idx = 0; idx < rawDrills.length; idx++) {
+    const item = rawDrills[idx];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const cleanId = typeof item.id === 'string'
+      ? item.id.replace(/[<>]/g, '').trim().slice(0, 80)
+      : '';
+    if (!cleanId) continue;
+
+    const profileId = item.profileId === 'kid' ? 'kid' : 'adult';
+    if (counts[profileId] >= SP_MAX_SAVED_DRILLS_PER_PROFILE) continue;
+    if (seen[profileId].has(cleanId)) continue;
+    if (!Array.isArray(item.notes)) continue;
+
+    const rawBpm = spFiniteNum(item.bpm);
+    const bpm = rawBpm !== null ? spClamp(Math.round(rawBpm), 48, 160) : 84;
+    const rawMeter = spFiniteNum(item.beatsPerMeasure);
+    const beatsPerMeasure = rawMeter !== null ? spClamp(Math.round(rawMeter), 2, 6) : 4;
+    const maxTotalBeats = 8 * beatsPerMeasure;
+
+    const validatedNotes = [];
+    for (let i = 0; i < item.notes.length && validatedNotes.length < 256; i++) {
+      const entry = item.notes[i];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const midiNum = spFiniteNum(entry.midi);
+      const beatNum = spFiniteNum(entry.beat);
+      if (midiNum === null || beatNum === null) continue;
+
+      const midi = spClamp(Math.round(midiNum), 21, 108);
+      const beat = spRound4(spClamp(beatNum, 0, maxTotalBeats - 0.125));
+      const rawDur = spFiniteNum(entry.dur);
+      const dur = spRound4(rawDur !== null ? spClamp(rawDur, 0.125, 8) : 1);
+      const rawVel = spFiniteNum(entry.vel);
+      const vel = rawVel !== null ? spClamp(Math.round(rawVel), 24, 118) : 76;
+      const rawHand = typeof entry.hand === 'string' ? entry.hand.trim().toLowerCase() : '';
+      const hand = rawHand === 'lh' || rawHand === 'rh' ? rawHand : (midi < 60 ? 'lh' : 'rh');
+
+      validatedNotes.push({
+        midi,
+        beat,
+        dur,
+        vel,
+        hand,
+        bar: spClamp(Math.floor(beat / beatsPerMeasure) + 1, 1, 8),
+        _origIdx: i,
+      });
+    }
+
+    if (validatedNotes.length === 0) continue;
+
+    validatedNotes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi) || (a._origIdx - b._origIdx));
+    const maxEndBeat = validatedNotes.reduce((m, n) => Math.max(m, n.beat + n.dur), beatsPerMeasure);
+    const totalBars = spClamp(Math.ceil(maxEndBeat / beatsPerMeasure), 1, 8);
+    const notes = validatedNotes.map(({ _origIdx, ...n }) => ({
+      ...n,
+      bar: spClamp(Math.floor(n.beat / beatsPerMeasure) + 1, 1, totalBars),
+    }));
+
+    let sections = [];
+    if (Array.isArray(item.sections)) {
+      for (let i = 0; i < item.sections.length && sections.length < 8; i++) {
+        const s = item.sections[i];
+        if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
+        const sStart = spFiniteNum(s.startBar);
+        const sEnd = spFiniteNum(s.endBar);
+        if (sStart === null || sEnd === null) continue;
+        const startBar = spClamp(Math.round(sStart), 1, totalBars);
+        const endBar = spClamp(Math.round(sEnd), startBar, totalBars);
+        const fallbackLabel = startBar === endBar ? `Bar ${startBar}` : `Bars ${startBar}–${endBar}`;
+        sections.push({
+          id: spSanitizeText(s.id, 40, `bars-${startBar}-${endBar}`),
+          label: spSanitizeText(s.label, 40, fallbackLabel),
+          startBar,
+          endBar,
+        });
+      }
+    }
+    if (sections.length === 0) {
+      sections = spBuildDefaultDrillSections(totalBars);
+    }
+
+    const rawPedal = Array.isArray(item.pedalEvents)
+      ? item.pedalEvents
+      : (Array.isArray(item.pedal) ? item.pedal : []);
+    const pedal = [];
+    for (let i = 0; i < rawPedal.length && pedal.length < 64; i++) {
+      const p = rawPedal[i];
+      if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+      const pBeat = spFiniteNum(p.beat);
+      const pVal = spFiniteNum(p.value);
+      if (pBeat === null || pVal === null) continue;
+      pedal.push({
+        beat: spRound4(spClamp(pBeat, 0, maxTotalBeats)),
+        value: spClamp(Math.round(pVal), 0, 127),
+      });
+    }
+    pedal.sort((a, b) => a.beat - b.beat);
+
+    const rawChords = Array.isArray(item.chordLabels) ? item.chordLabels : [];
+    const chordLabels = [];
+    for (let i = 0; i < rawChords.length && chordLabels.length < 32; i++) {
+      const c = rawChords[i];
+      if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+      const cBeat = spFiniteNum(c.beat);
+      const cSym = spSanitizeText(c.chord, 24, '');
+      if (cBeat === null || !cSym) continue;
+      chordLabels.push({
+        beat: spRound4(spClamp(cBeat, 0, maxTotalBeats)),
+        chord: cSym,
+      });
+    }
+    chordLabels.sort((a, b) => a.beat - b.beat);
+
+    const title = spSanitizeText(item.title, 80, 'Custom 4-Bar Micro-Etude');
+    const goal = spSanitizeText(item.goal !== undefined ? item.goal : item.audiateCue, 160, '');
+    const audiateCue = spSanitizeText(item.audiateCue !== undefined ? item.audiateCue : item.goal, 160, goal);
+    const rawKey = typeof item.key === 'string'
+      ? item.key
+      : (typeof item.key?.label === 'string' ? item.key.label : '');
+    const key = spSanitizeText(rawKey, 40, 'C Major');
+    const composer = spSanitizeText(item.composer, 60, 'Gemini 4 Hydrogen Coach');
+
+    out.push({
+      id: cleanId,
+      isAiDrill: true,
+      source: 'ai-drill',
+      profileId,
+      title,
+      composer,
+      goal,
+      audiateCue,
+      key,
+      keyEstimate: spNormalizeKeyEstimate(item.keyEstimate, key),
+      bpm,
+      beatsPerMeasure,
+      totalBars,
+      sections,
+      notes,
+      pedal,
+      pedalEvents: pedal,
+      chordLabels,
+    });
+    seen[profileId].add(cleanId);
+    counts[profileId] += 1;
+  }
+
+  return out;
+}
+
 function migrateSavedProfileStore(saved, units = []) {
   const raw = saved && typeof saved === 'object' ? saved : {};
   const safeUnits = Array.isArray(units) ? units : [];
@@ -8778,7 +9560,7 @@ function migrateSavedProfileStore(saved, units = []) {
       adult: adultProfile,
       kid: kidProfile,
     },
-    savedDrills: Array.isArray(raw.savedDrills) ? raw.savedDrills.slice(0, 12) : [],
+    savedDrills: sanitizeSavedDrills(raw.savedDrills),
     cueFadingMode: ['full', 'ghost', 'memory'].includes(raw.cueFadingMode) ? raw.cueFadingMode : 'full',
   };
 }
@@ -9407,6 +10189,7 @@ function createPieceSession(piece, opts = {}) {
   // Slice & rebase section notes
   const sectionNotes = piece.notes
     .filter(n => {
+      if (!n || typeof n !== 'object' || !Number.isFinite(n.midi) || !Number.isFinite(n.beat)) return false;
       const b = n.bar !== undefined ? n.bar : (Math.floor(n.beat / beatsPerMeasure) + 1);
       return b >= startBar && b <= endBar;
     })
@@ -9429,8 +10212,8 @@ function createPieceSession(piece, opts = {}) {
     })
     .sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
 
-  const sectionPedalEvents = (piece.pedalEvents || [])
-    .filter(p => p.beat >= baseBeat - 0.001 && p.beat <= endBeatLimit + 0.001)
+  const sectionPedalEvents = (Array.isArray(piece.pedalEvents) ? piece.pedalEvents : [])
+    .filter(p => p && typeof p === 'object' && Number.isFinite(p.beat) && p.beat >= baseBeat - 0.001 && p.beat <= endBeatLimit + 0.001)
     .map(p => ({
       beat: repRound(Math.max(0, p.beat - baseBeat), 4),
       tMs: Math.round(Math.max(0, p.beat - baseBeat) * msPerBeat),
@@ -9771,7 +10554,8 @@ function createPieceSession(piece, opts = {}) {
           : 'Try a 4-bar loop in Wait-Mode or at 75% speed until every note feels effortless.',
       },
       telemetry: {
-        keyEstimate: piece.key || { root: 0, mode: 'maj', label: 'C Major' },
+        keyEstimate: piece.keyEstimate
+          || (piece.key && typeof piece.key === 'object' ? piece.key : { root: 0, mode: 'maj', label: typeof piece.key === 'string' && piece.key ? piece.key : 'C Major' }),
         uniqueChordsCount: Math.max(2, Math.min(8, Math.round((endBar - startBar + 1) / 2) + 1)),
         usesBothHands,
         usesSustainPedal: flowUsedPedal,
@@ -9947,6 +10731,10 @@ function initApp() {
     placementStartMs: 0,
     placementResult: null,
     sessionCardOpen: true,
+    aiSessionPlanByProfile: { adult: '', kid: '' },
+    aiSessionPlanOpen: false,
+    aiSessionLoading: false,
+    aiDrillLoading: false,
     activeGutFeel: null,
     gutFeedback: '',
     audiatedUnits: new Set(),
@@ -10013,6 +10801,11 @@ function initApp() {
     songStyle: 'auto',
     songSpeed: 1.0,
     songEditorOpen: false,
+    songOriginalChordPro: '',
+    songOriginalMeta: null,
+    songSimplifyLevel: 'original',
+    songSimplifyStatus: '',
+    songAiSimplifying: false,
 
     // MIDI Recorder & Positive Live Coach state
     recPlaying: false,
@@ -10060,6 +10853,15 @@ function initApp() {
   // Preload Let It Be as the default song lesson so Song Builder is rich immediately
   const starterSong = SONG_LIBRARY[0];
   state.activeSong = buildLessonFromSong({ ...parseChordSheet(starterSong.sheet, starterSong.title), bpm: starterSong.bpm, source: 'library' });
+  state.songOriginalChordPro = starterSong.sheet;
+  state.songOriginalMeta = {
+    title: starterSong.title,
+    artist: starterSong.artist,
+    bpm: starterSong.bpm,
+    beatsPerMeasure: 4,
+    source: 'library',
+  };
+  state.activeSong.originalChordPro = starterSong.sheet;
 
   function getEffectiveProfileId() {
     if (state.tab === 'handel' || state.activeProfile === 'kid') return 'kid';
@@ -10109,7 +10911,7 @@ function initApp() {
       aiKey: state.aiKey,
       activeProfile: state.activeProfile,
       skillProfiles: state.skillProfiles,
-      savedDrills: state.savedDrills.slice(0, 12),
+      savedDrills: sanitizeSavedDrills(state.savedDrills),
       cueFadingMode: state.cueFadingMode,
       repPassCounts: state.repPassCounts,
     });
@@ -10806,7 +11608,7 @@ function initApp() {
           const libSong = SONG_LIBRARY.find(s => s.title === block.songTitle);
           if (libSong) {
             const parsed = parseChordSheet(libSong.sheet, libSong.title);
-            openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: libSong.bpm, source: 'library' }));
+            openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: libSong.bpm, source: 'library' }), { rawSheet: libSong.sheet });
             return;
           }
         }
@@ -10827,6 +11629,247 @@ function initApp() {
       });
       grid.appendChild(btn);
     });
+
+    renderAiSessionPlanBox();
+    renderSavedDrills();
+  }
+
+  function renderAiSessionPlanBox() {
+    const box = $('aiSessionPlanBox');
+    const textEl = $('aiSessionPlanText');
+    if (!box || !textEl) return;
+    const planText = state.aiSessionPlanByProfile[state.activeProfile] || '';
+    if (!state.aiSessionPlanOpen || !planText) {
+      box.classList.add('hidden');
+      textEl.textContent = '';
+      return;
+    }
+    box.classList.remove('hidden');
+    setInteractiveMusicText(textEl, planText);
+  }
+
+  function renderSavedDrills() {
+    const row = $('savedDrillsRow');
+    const chips = $('savedDrillsChips');
+    if (!row || !chips) return;
+    const pid = state.activeProfile;
+    const list = (state.savedDrills || []).filter(d => d && typeof d === 'object' && d.id && Array.isArray(d.notes) && d.notes.length > 0 && (d.profileId || 'adult') === pid);
+    chips.innerHTML = '';
+    if (!list.length) {
+      row.classList.add('hidden');
+      return;
+    }
+    row.classList.remove('hidden');
+    list.forEach(drill => {
+      const wrap = document.createElement('div');
+      wrap.className = 'inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden max-w-full';
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.dataset.savedDrillId = drill.id;
+      loadBtn.className = 'px-2.5 py-1 text-xs font-semibold text-[var(--foreground)] cursor-pointer truncate max-w-[200px]';
+      loadBtn.textContent = `🎹 ${drill.title}`;
+      loadBtn.addEventListener('click', () => {
+        stopPiecePlayback(true);
+        stopArrangedSong();
+        stopMidiPlayback();
+        state.repImportedPiece = { ...drill, isAiDrill: true, profileId: drill.profileId || pid };
+        state.repShowPrepSteps = false;
+        state.repSectionIdx = -1;
+        state.repMode = 'wait';
+        state.repError = '';
+        state.repLiveStatus = `Loaded saved 4-bar drill: ${drill.goal || drill.title} — Tap ▶ Audiate / Demo or ▶ Practice!`;
+        renderCoachTab();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.setAttribute('aria-label', `Delete ${drill.title}`);
+      delBtn.className = 'px-2 py-1 text-xs text-[var(--muted-foreground)] border-l border-[var(--card-border)] cursor-pointer';
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', () => {
+        state.savedDrills = (state.savedDrills || []).filter(
+          d => d && typeof d === 'object' && !(d.id === drill.id && (d.profileId || 'adult') === pid)
+        );
+        persist();
+        renderSavedDrills();
+        if (isRepertoirePanelVisible()) renderRepertoirePanel();
+      });
+
+      wrap.appendChild(loadBtn);
+      wrap.appendChild(delBtn);
+      chips.appendChild(wrap);
+    });
+  }
+
+  async function requestAiTodaySessionPlan() {
+    if (state.aiSessionLoading) return;
+    const pid = state.activeProfile;
+    state.sessionCardOpen = true;
+    state.aiSessionPlanOpen = true;
+
+    if (!state.aiKey) {
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to unlock personalized 15-minute AI session plans. Your 4-block offline interleaved session above is always ready at $0!';
+      renderTodaySessionCard();
+      return;
+    }
+
+    const btn = $('aiSessionPlanBtn');
+    const profile = getActiveSkillProfile(pid);
+    const unit = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    const songTitle = state.activeSong?.title || 'Let It Be';
+    const summary = summarizeProfileForAi(profile);
+
+    state.aiSessionLoading = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Thinking…';
+    }
+    state.aiSessionPlanByProfile[pid] = 'Crafting your custom 15-minute session with Gemini 4 Hydrogen…';
+    renderTodaySessionCard();
+
+    try {
+      const reply = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        thinkingLevel: 'LOW',
+        useSearch: false,
+        responseMimeType: null,
+        systemInstruction: 'You are a warm, master piano coach grounded in motor-learning science. Write exclusively in External Focus of Attention language (describe desired sound, bell-like top melody, velvet bass, breath, resonance, and phrase shape — never stiff finger anatomy). Give a crisp 15-minute 3-step interleaved session plan (1. Warmup 3 min, 2. Core Skill 6 min, 3. Musical Apply & Cold Retrieval 6 min). Include concrete chord symbols (e.g. F/C → C7, Dm7 → G7) and pitch voicings (e.g. E3–G3–Bb3–C4, C4) so the app turns them into 1-tap playable pills.',
+        prompt: `Create Today's Custom 15-Minute Piano Session for this student:
+${summary}
+Current Course Unit: ${unit.id} — ${unit.title} (${unit.tag})
+Active Practice Song: ${songTitle}
+Keep it under 150 words, warm, musical, and immediately playable at the piano.`,
+      });
+      state.aiSessionPlanByProfile[pid] = (reply || '').trim() || 'No plan returned — try tapping ✨ AI Plan again.';
+    } catch (err) {
+      state.aiSessionPlanByProfile[pid] = `Could not generate AI session plan: ${err?.message || 'network error'}. Your offline 4-block session above is ready anytime!`;
+    } finally {
+      state.aiSessionLoading = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '✨ AI Plan';
+      }
+      renderTodaySessionCard();
+    }
+  }
+
+  async function requestAiCustomFourBarDrill() {
+    if (state.aiDrillLoading) return;
+    const pid = state.activeProfile;
+    state.sessionCardOpen = true;
+
+    if (!state.aiKey) {
+      state.aiSessionPlanOpen = true;
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to compose custom 4-bar playable micro-etudes for your exact weak spots.';
+      renderTodaySessionCard();
+      return;
+    }
+
+    const btn = $('aiCustomDrillBtn');
+    const profile = getActiveSkillProfile(pid);
+    const unit = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    const summary = summarizeProfileForAi(profile);
+
+    state.aiDrillLoading = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Composing…';
+    }
+
+    try {
+      const rawJson = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        thinkingLevel: 'MEDIUM',
+        useSearch: false,
+        responseMimeType: 'application/json',
+        systemInstruction: 'You are a concert-level piano etude composer. Return ONLY valid JSON matching the exact schema requested, with zero markdown or prose outside the JSON object. Compose musical, idiomatic 4-bar two-hand piano micro-etudes in comfortable ranges (LH MIDI 40..59, RH MIDI 60..79) with External Focus musical goal copy.',
+        prompt: `Compose a playable 4-bar two-hand piano micro-etude targeting this student's weakest skill or slowest transition:
+${summary}
+Current Course Unit: ${unit.id} — ${unit.title}
+
+Return ONLY a JSON object with this exact schema:
+{
+  "title": "Short musical drill title (max 60 chars)",
+  "goal": "1-sentence External Focus sound goal (max 140 chars)",
+  "key": "e.g. C Major or F Major",
+  "bpm": 80,
+  "beatsPerMeasure": 4,
+  "notes": [
+    { "midi": 48, "beat": 0, "dur": 2, "vel": 62, "hand": "lh" },
+    { "midi": 64, "beat": 0, "dur": 1, "vel": 84, "hand": "rh" }
+  ],
+  "pedal": [
+    { "beat": 0, "value": 127 },
+    { "beat": 3.8, "value": 0 }
+  ],
+  "chordLabels": [
+    { "beat": 0, "chord": "C" }
+  ]
+}
+Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced across both "lh" and "rh".`,
+      });
+
+      const etude = parseAndValidateAiEtude(rawJson);
+      etude.profileId = pid;
+      if (state.activeProfile !== pid) return;
+      stopPiecePlayback(true);
+      stopArrangedSong();
+      stopMidiPlayback();
+      state.repImportedPiece = etude;
+      state.repShowPrepSteps = false;
+      state.repSectionIdx = -1;
+      state.repMode = 'wait';
+      state.repError = '';
+      state.repLiveStatus = `✨ 4-Bar AI Drill ready: ${etude.goal} — Tap ▶ Audiate / Demo or ▶ Practice!`;
+      renderCoachTab();
+    } catch (err) {
+      state.aiSessionPlanByProfile[pid] = `Could not compose 4-bar drill: ${err?.message || 'invalid AI response'}. Try again or practice any built-in classical piece below.`;
+      if (state.activeProfile === pid) {
+        state.aiSessionPlanOpen = true;
+        renderTodaySessionCard();
+      }
+    } finally {
+      state.aiDrillLoading = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🎹 4-Bar Drill';
+      }
+    }
+  }
+
+  function saveActiveAiDrill() {
+    const piece = getActiveRepertoirePiece();
+    if (!piece || !piece.isAiDrill) return;
+    const pid = state.activeProfile;
+    const already = (state.savedDrills || []).some(d => d && typeof d === 'object' && d.id === piece.id && (d.profileId || 'adult') === pid);
+    if (!already) {
+      const compactDrill = {
+        id: piece.id,
+        isAiDrill: true,
+        source: 'ai-drill',
+        profileId: pid,
+        title: piece.title,
+        composer: piece.composer || 'Gemini 4 Hydrogen Coach',
+        goal: piece.goal || piece.audiateCue || '',
+        audiateCue: piece.audiateCue || piece.goal || '',
+        key: piece.key || 'C Major',
+        keyEstimate: piece.keyEstimate || { root: 0, mode: 'maj', label: 'C Major' },
+        bpm: piece.bpm || 84,
+        beatsPerMeasure: piece.beatsPerMeasure || 4,
+        totalBars: piece.totalBars || 4,
+        sections: piece.sections || [],
+        notes: piece.notes || [],
+        pedal: piece.pedal || piece.pedalEvents || [],
+        pedalEvents: piece.pedalEvents || piece.pedal || [],
+        chordLabels: piece.chordLabels || [],
+      };
+      state.savedDrills = sanitizeSavedDrills([compactDrill, ...(state.savedDrills || [])]);
+      persist();
+    }
+    renderSavedDrills();
+    renderRepertoirePanel();
   }
 
   function renderPlacementPanel() {
@@ -11202,9 +12245,21 @@ function initApp() {
     const sec = getActiveRepSectionBounds(piece);
     const meterLabel = `${piece.beatsPerMeasure || 4}/4`;
     const effectiveBpm = Math.round((piece.bpm || 100) * state.repSpeed);
+    const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'Classical');
     $('repPieceTitle').textContent = piece.title;
-    $('repPieceMeta').textContent = `${piece.composer} · ${piece.key?.label || 'Classical'} · ${meterLabel} · ${effectiveBpm} BPM · ${piece.totalBars} bars`;
-    $('repAudiateCue').textContent = piece.audiateCue ? `🎧 ${piece.audiateCue}` : '';
+    $('repPieceMeta').textContent = `${piece.composer} · ${keyLabel} · ${meterLabel} · ${effectiveBpm} BPM · ${piece.totalBars} bars`;
+    const cueText = piece.audiateCue || piece.goal || '';
+    $('repAudiateCue').textContent = cueText ? `🎧 ${cueText}` : '';
+
+    const saveDrillBtn = $('repSaveDrillBtn');
+    if (saveDrillBtn) {
+      const showSave = !!piece.isAiDrill;
+      saveDrillBtn.classList.toggle('hidden', !showSave);
+      if (showSave) {
+        const isSaved = (state.savedDrills || []).some(d => d && typeof d === 'object' && d.id === piece.id && (d.profileId || 'adult') === state.activeProfile);
+        saveDrillBtn.textContent = isSaved ? '✓ Saved Drill' : '★ Save Drill';
+      }
+    }
 
     const errEl = $('repErrorMsg');
     if (errEl) {
@@ -11250,7 +12305,7 @@ function initApp() {
     if (chipsWrap) {
       chipsWrap.innerHTML = '';
       const allOptions = [{ idx: -1, label: 'Full Piece' }].concat(
-        (piece.sections || []).map((s, idx) => ({ idx, label: s.label }))
+        (Array.isArray(piece.sections) ? piece.sections : []).map((s, idx) => ({ idx, label: s?.label || `Section ${idx + 1}` }))
       );
       allOptions.forEach(opt => {
         const chip = document.createElement('button');
@@ -11744,7 +12799,19 @@ function initApp() {
         chip.className = 'px-2.5 py-1 rounded-md text-xs border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer';
         chip.textContent = `★ ${s.title}`;
         chip.addEventListener('click', () => {
+          stopArrangedSong();
+          stopPiecePlayback();
           state.activeSong = s;
+          state.songOriginalChordPro = s.originalChordPro || simplifySongForLevel(s, 'original').chordPro;
+          state.songOriginalMeta = {
+            title: s.title,
+            artist: s.artist || '',
+            bpm: s.bpm || 96,
+            beatsPerMeasure: s.beatsPerMeasure || 4,
+            source: s.source || 'saved',
+          };
+          state.songSimplifyLevel = 'original';
+          state.songSimplifyStatus = '';
           state.songStage = 'palette';
           state.songBarIdx = 0;
           state.songPaletteDone.clear();
@@ -11762,6 +12829,23 @@ function initApp() {
 
     $('songHeaderTitle').textContent = song.title;
     $('songHeaderMeta').textContent = `${song.artist ? song.artist + ' · ' : ''}Key: ${song.keyLabel} · ${song.palette.length} Chords · ${song.bars.length} Bars`;
+
+    // Sync Level-Matched Song Simplifier controls
+    const simplifySel = $('songLevelSimplifySelect');
+    if (simplifySel) simplifySel.value = state.songSimplifyLevel || 'original';
+    const restoreBtn = $('songRestoreOriginalBtn');
+    const isSimplifiedActive = state.songSimplifyLevel !== 'original';
+    if (restoreBtn) restoreBtn.classList.toggle('hidden', !isSimplifiedActive);
+    const simplifyBadge = $('songSimplifyBadge');
+    if (simplifyBadge) {
+      if (state.songSimplifyStatus) {
+        simplifyBadge.textContent = state.songSimplifyStatus;
+        simplifyBadge.classList.remove('hidden');
+      } else {
+        simplifyBadge.textContent = '';
+        simplifyBadge.classList.add('hidden');
+      }
+    }
 
     document.querySelectorAll('.song-stage-btn').forEach(b => {
       const active = b.dataset.stage === state.songStage;
@@ -11904,8 +12988,8 @@ function initApp() {
         ? `<span class="ml-1 text-[10px] font-mono opacity-65">${bCount}b</span>`
         : '';
       b.innerHTML = `
-        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${bar.symbol}${beatBadge}</div>
-        ${bar.lyric ? `<div class="text-xs opacity-75 truncate max-w-[140px]">${bar.lyric}</div>` : ''}
+        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${escapeHtml(bar.symbol)}${beatBadge}</div>
+        ${bar.lyric ? `<div class="text-xs opacity-75 truncate max-w-[140px]">${escapeHtml(bar.lyric)}</div>` : ''}
       `;
       b.addEventListener('click', () => {
         state.songBarIdx = idx;
@@ -12194,7 +13278,7 @@ function initApp() {
     `;
     $('openAiSongBtn').addEventListener('click', () => {
       if (sheetText) $('sheetTextarea').value = sheetText;
-      openGeneratedSongLesson(lesson);
+      openGeneratedSongLesson(lesson, { rawSheet: sheetText || null });
     });
   }
 
@@ -12241,7 +13325,7 @@ function initApp() {
       `;
       $('openMatchedSongBtn').addEventListener('click', () => {
         $('sheetTextarea').value = match.sheet;
-        openGeneratedSongLesson(lesson);
+        openGeneratedSongLesson(lesson, { rawSheet: match.sheet });
       });
       return;
     }
@@ -12390,7 +13474,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
 
       if (autoOpen) {
         out.classList.add('hidden');
-        openGeneratedSongLesson(lesson);
+        openGeneratedSongLesson(lesson, { rawSheet: finalSheet });
         return;
       }
 
@@ -12579,7 +13663,29 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     });
   }
 
-  function openGeneratedSongLesson(lesson) {
+  function openGeneratedSongLesson(lesson, opts = {}) {
+    stopArrangedSong();
+    stopPiecePlayback();
+    if (!opts.isSimplified) {
+      const origSheet = opts.rawSheet
+        || lesson.originalChordPro
+        || simplifySongForLevel(lesson, 'original').chordPro;
+      state.songOriginalChordPro = origSheet;
+      state.songOriginalMeta = {
+        title: lesson.title,
+        artist: lesson.artist || '',
+        bpm: lesson.bpm || 96,
+        beatsPerMeasure: lesson.beatsPerMeasure || 4,
+        source: lesson.source || 'sheet',
+      };
+      lesson.originalChordPro = origSheet;
+      state.songSimplifyLevel = 'original';
+      state.songSimplifyStatus = '';
+    } else {
+      lesson.originalChordPro = state.songOriginalChordPro;
+      state.songSimplifyLevel = String(opts.simplifyLevel || '1');
+      state.songSimplifyStatus = opts.simplifyBadge || '';
+    }
     state.activeSong = lesson;
     state.songStage = 'palette';
     state.songBarIdx = 0;
@@ -12589,6 +13695,143 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.drillReps = 0;
     state.songEditorOpen = false;
     switchTab('sheet');
+  }
+
+  function restoreOriginalSongSheet() {
+    if (!state.songOriginalChordPro || !state.activeSong) return;
+    stopArrangedSong();
+    stopPiecePlayback();
+    const meta = state.songOriginalMeta || state.activeSong;
+    const parsed = parseChordSheet(state.songOriginalChordPro, meta.title || 'Song');
+    if (!parsed.bars.length) return;
+    const restored = buildLessonFromSong({
+      ...parsed,
+      title: parsed.title || meta.title,
+      artist: parsed.artist || meta.artist || '',
+      bpm: parsed.bpm || meta.bpm || 96,
+      beatsPerMeasure: parsed.beatsPerMeasure || meta.beatsPerMeasure || 4,
+      source: meta.source || 'library',
+    });
+    if ($('sheetTextarea')) $('sheetTextarea').value = state.songOriginalChordPro;
+    openGeneratedSongLesson(restored, { rawSheet: state.songOriginalChordPro, isSimplified: false });
+  }
+
+  function applyOfflineSongSimplification(levelVal) {
+    if (!state.activeSong) return;
+    stopArrangedSong();
+    stopPiecePlayback();
+    if (levelVal === 'original' || Number(levelVal) >= 4) {
+      restoreOriginalSongSheet();
+      return;
+    }
+    const baseSource = state.songOriginalChordPro || state.activeSong;
+    const res = simplifySongForLevel(baseSource, Number(levelVal));
+    const meta = state.songOriginalMeta || state.activeSong;
+    const parsed = parseChordSheet(res.chordPro, meta.title || 'Song');
+    if (!parsed.bars.length) {
+      state.songSimplifyStatus = 'Could not simplify this chart — original kept.';
+      renderSongTab();
+      return;
+    }
+    const simplifiedLesson = buildLessonFromSong({
+      ...parsed,
+      title: parsed.title || meta.title,
+      artist: parsed.artist || meta.artist || '',
+      bpm: parsed.bpm || meta.bpm || 96,
+      beatsPerMeasure: parsed.beatsPerMeasure || meta.beatsPerMeasure || 4,
+      source: meta.source || 'library',
+    });
+    if ($('sheetTextarea')) $('sheetTextarea').value = res.chordPro;
+    const badge = res.changesCount > 0
+      ? `Level ${res.level} (${res.changesCount} simplified)`
+      : `Level ${res.level} (already clean)`;
+    openGeneratedSongLesson(simplifiedLesson, {
+      isSimplified: true,
+      simplifyLevel: String(res.level),
+      simplifyBadge: badge,
+    });
+  }
+
+  async function requestAiSongSimplification() {
+    if (state.songAiSimplifying || !state.activeSong) return;
+    stopArrangedSong();
+    stopPiecePlayback();
+
+    const selVal = $('songLevelSimplifySelect')?.value || state.songSimplifyLevel;
+    const prof = getActiveSkillProfile(state.activeProfile);
+    const targetLevel = ['1', '2', '3'].includes(selVal)
+      ? Number(selVal)
+      : Math.max(1, Math.min(3, prof.placedLevel || 1));
+
+    if (!state.aiKey) {
+      state.songSimplifyStatus = 'Add a Gemini 4 Hydrogen key in Tools ▾ → AI Key for AI re-harmonization (offline Level dropdown works at $0!).';
+      renderSongTab();
+      return;
+    }
+
+    const btn = $('songAiSimplifyBtn');
+    const meta = state.songOriginalMeta || state.activeSong;
+    const baseChart = state.songOriginalChordPro || simplifySongForLevel(state.activeSong, 'original').chordPro;
+    const levelDescriptions = {
+      1: 'Level 1 Beginner Triads (strip 7ths/9ths/extensions and slash bass; use clean major/minor/dim triads)',
+      2: 'Level 2 Smooth Bass & Basic 7ths (preserve smooth slash bass and basic dom7/m7; simplify complex jazz extensions)',
+      3: 'Level 3 Warm 7ths & Sus Colors (keep lush maj7, m7, 7, sus4, add9, and slash bass; simplify dense 9/11/13/alt tensions)',
+    };
+
+    state.songAiSimplifying = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Simplifying…';
+    }
+    state.songSimplifyStatus = `Re-harmonizing for Level ${targetLevel} with Gemini 4 Hydrogen…`;
+    renderSongTab();
+
+    try {
+      const reply = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        thinkingLevel: 'LOW',
+        useSearch: false,
+        responseMimeType: null,
+        systemInstruction: 'You are a master piano arranger. Re-harmonize the provided ChordPro chart for the requested student level while preserving the song title, key, tempo, beat durations, section headers, and lyrics. Return ONLY the updated ChordPro chart inside a ```chordpro ... ``` fence, followed optionally by COACH_NOTE: with 1 short External Focus sentence.',
+        prompt: `Simplify this piano chord chart to ${levelDescriptions[targetLevel]}:
+
+${baseChart}`,
+      });
+      const { sheetText, coachNote } = extractChordSheetFromAiReply(reply);
+      if (state.songOriginalChordPro !== baseChart) return;
+      const parsed = parseChordSheet(sheetText || reply, meta.title || 'Song');
+      if (!parsed.bars.length) {
+        throw new Error('AI returned no parseable chords');
+      }
+      const simplifiedLesson = buildLessonFromSong({
+        ...parsed,
+        title: parsed.title || meta.title,
+        artist: parsed.artist || meta.artist || '',
+        bpm: parsed.bpm || meta.bpm || 96,
+        beatsPerMeasure: parsed.beatsPerMeasure || meta.beatsPerMeasure || 4,
+        source: meta.source || 'library',
+      });
+      if ($('sheetTextarea')) $('sheetTextarea').value = sheetText || reply;
+      const badgeText = coachNote
+        ? `✨ AI Level ${targetLevel} · ${coachNote.slice(0, 72)}`
+        : `✨ AI Level ${targetLevel} re-harmonized`;
+      openGeneratedSongLesson(simplifiedLesson, {
+        isSimplified: true,
+        simplifyLevel: String(targetLevel),
+        simplifyBadge: badgeText,
+      });
+    } catch (err) {
+      if (state.songOriginalChordPro !== baseChart) return;
+      state.songSimplifyStatus = `AI simplify hiccup: ${err?.message || 'network error'} (offline Level dropdown still works!).`;
+      renderSongTab();
+    } finally {
+      state.songAiSimplifying = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '✨ AI Simplify';
+      }
+    }
   }
 
   // ==========================================================================
@@ -13030,7 +14273,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       card.querySelector('.handel-play-song').addEventListener('click', () => {
         const parsed = parseChordSheet(s.sheet, s.title);
         const lesson = buildLessonFromSong({ ...parsed, bpm: s.bpm, source: 'handel' });
-        openGeneratedSongLesson(lesson);
+        openGeneratedSongLesson(lesson, { rawSheet: s.sheet });
       });
       grid.appendChild(card);
     });
@@ -13742,6 +14985,13 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('profileToggleBtn').addEventListener('click', () => {
     stopPiecePlayback();
     state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
+    if (state.repImportedPiece?.profileId && state.repImportedPiece.profileId !== state.activeProfile) {
+      state.repImportedPiece = null;
+      state.repShowPrepSteps = false;
+      state.repSectionIdx = -1;
+      state.repLiveStatus = '';
+    }
+    state.aiSessionPlanOpen = !!(state.aiSessionPlanByProfile[state.activeProfile]);
     persist();
     updateTopBadges();
     if (state.tab === 'coach') renderCoachTab();
@@ -13950,7 +15200,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       addSparkle: false,
     });
     const parsed = parseChordSheet(comp.sheetText, 'My Handel Composition');
-    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: 88, source: 'handel-composer' }));
+    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: 88, source: 'handel-composer' }), { rawSheet: comp.sheetText });
   });
 
   // Coach Buttons
@@ -14062,6 +15312,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       renderRepertoirePanel();
     });
   });
+  $('repSaveDrillBtn').addEventListener('click', saveActiveAiDrill);
   $('repDemoBtn').addEventListener('click', startPieceDemo);
   $('repStartBtn').addEventListener('click', startPiecePractice);
   $('repUploadMidInput').addEventListener('change', (e) => {
@@ -14132,12 +15383,23 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     state.sessionCardOpen = !state.sessionCardOpen;
     renderTodaySessionCard();
   });
+  $('aiSessionPlanBtn').addEventListener('click', requestAiTodaySessionPlan);
+  $('aiSessionPlanCloseBtn').addEventListener('click', () => {
+    state.aiSessionPlanOpen = false;
+    renderAiSessionPlanBox();
+  });
+  $('aiCustomDrillBtn').addEventListener('click', requestAiCustomFourBarDrill);
 
   // Song Builder Buttons
   $('toggleEditorBtn').addEventListener('click', () => {
     state.songEditorOpen = !state.songEditorOpen;
     renderSongTab();
   });
+  $('songLevelSimplifySelect').addEventListener('change', (e) => {
+    applyOfflineSongSimplification(e.target.value);
+  });
+  $('songAiSimplifyBtn').addEventListener('click', requestAiSongSimplification);
+  $('songRestoreOriginalBtn').addEventListener('click', restoreOriginalSongSheet);
   libSel.addEventListener('change', () => {
     const idx = parseInt(libSel.value, 10);
     if (!isNaN(idx) && ALL_LIBRARY_SONGS[idx]) {
@@ -14148,7 +15410,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
         bpm: s.bpm,
         source: idx < HANDEL_SONGS.length ? 'handel' : 'library',
       });
-      openGeneratedSongLesson(lesson);
+      openGeneratedSongLesson(lesson, { rawSheet: s.sheet });
     }
   });
   $('sheetFileInput').addEventListener('change', async (e) => {
@@ -14159,7 +15421,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     const title = file.name.replace(/\.[^.]+$/, '');
     const parsed = parseChordSheet(text, title);
     if (parsed.bars.length) {
-      openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'file' }));
+      openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'file' }), { rawSheet: text });
     }
     e.target.value = '';
   });
@@ -14179,7 +15441,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       return;
     }
     $('sheetErrorMsg').classList.add('hidden');
-    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'paste' }));
+    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'paste' }), { rawSheet: text });
   });
   $('saveSongBtn').addEventListener('click', () => {
     if (!state.activeSong) return;
@@ -14523,6 +15785,9 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     Object.keys(state.repPassCounts || {}).forEach(k => {
       if (k.startsWith(`${state.activeProfile}:`)) delete state.repPassCounts[k];
     });
+    state.savedDrills = (state.savedDrills || []).filter(d => d && typeof d === 'object' && (d.profileId || 'adult') !== state.activeProfile);
+    state.aiSessionPlanByProfile[state.activeProfile] = '';
+    state.aiSessionPlanOpen = false;
     state.cueFadingMode = 'full';
     state.repImportedPiece = null;
     state.repShowPrepSteps = false;

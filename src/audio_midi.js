@@ -981,10 +981,14 @@ export function buildGeminiRequestPayload({
   useSearch = false,
   thinkingLevel = 'LOW',
   systemInstruction = DEFAULT_COACH_SYSTEM,
+  responseMimeType = null,
 }) {
   const level = VALID_GEMINI_THINKING_LEVELS.has(String(thinkingLevel || '').toUpperCase())
     ? String(thinkingLevel).toUpperCase()
     : 'LOW';
+  const cleanMime = typeof responseMimeType === 'string' && responseMimeType.trim()
+    ? responseMimeType.trim()
+    : null;
 
   const parts = [];
   if (Array.isArray(attachments)) {
@@ -1001,19 +1005,25 @@ export function buildGeminiRequestPayload({
   }
   parts.push({ text: prompt || '' });
 
+  const generationConfig = {
+    thinkingConfig: {
+      thinkingLevel: level,
+    },
+  };
+  if (cleanMime) {
+    generationConfig.responseMimeType = cleanMime;
+  }
+
   const payload = {
     systemInstruction: {
       parts: [{ text: systemInstruction || DEFAULT_COACH_SYSTEM }],
     },
     contents: [{ role: 'user', parts }],
-    generationConfig: {
-      thinkingConfig: {
-        thinkingLevel: level,
-      },
-    },
+    generationConfig,
   };
 
-  if (useSearch) {
+  // Gemini API rejects combining Google Search tools with responseMimeType (e.g. application/json)
+  if (useSearch && !cleanMime) {
     payload.tools = [{ google_search: {} }];
   }
   return payload;
@@ -1096,11 +1106,15 @@ export async function callOptionalAiTutor({
   thinkingLevel = 'LOW',
   systemInstruction = DEFAULT_COACH_SYSTEM,
   returnMeta = false,
+  responseMimeType = null,
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('No API key configured');
   }
   const key = apiKey.trim();
+  const cleanMime = typeof responseMimeType === 'string' && responseMimeType.trim()
+    ? responseMimeType.trim()
+    : null;
 
   if (provider === 'openai') {
     const hasPdf = Array.isArray(attachments) && attachments.some(a => a?.mimeType === 'application/pdf');
@@ -1116,20 +1130,24 @@ export async function callOptionalAiTutor({
           })),
         ]
       : prompt;
+    const openaiBody = {
+      model: 'gpt-4o-mini',
+      temperature: 0.4,
+      messages: [
+        { role: 'system', content: systemInstruction || DEFAULT_COACH_SYSTEM },
+        { role: 'user', content: userContent },
+      ],
+    };
+    if (cleanMime && cleanMime.toLowerCase() === 'application/json') {
+      openaiBody.response_format = { type: 'json_object' };
+    }
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${key}`,
       },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        temperature: 0.4,
-        messages: [
-          { role: 'system', content: systemInstruction || DEFAULT_COACH_SYSTEM },
-          { role: 'user', content: userContent },
-        ],
-      }),
+      body: JSON.stringify(openaiBody),
     });
     if (!res.ok) {
       let detail = '';
@@ -1151,6 +1169,7 @@ export async function callOptionalAiTutor({
         useSearch: withSearch,
         thinkingLevel,
         systemInstruction,
+        responseMimeType: cleanMime,
       });
       const res = await fetch(url, {
         method: 'POST',
@@ -1161,7 +1180,7 @@ export async function callOptionalAiTutor({
       return { ok: res.ok, status: res.status, data };
     };
 
-    let grounded = Boolean(useSearch);
+    let grounded = Boolean(useSearch && !cleanMime);
     let result = await sendGemini(grounded);
 
     // If Search Grounding isn't enabled on this key/tier, gracefully retry without tools

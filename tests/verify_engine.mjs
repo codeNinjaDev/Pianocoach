@@ -18,6 +18,7 @@ import {
   evaluatePlacementTake,
   buildOfflineTodaySession,
   summarizeProfileForAi,
+  sanitizeSavedDrills,
   migrateSavedProfileStore,
 } from '../src/skill_profile.js';
 import {
@@ -41,12 +42,24 @@ import {
   buildGeminiRequestPayload,
   extractGeminiResponseText,
   extractGeminiGroundingSources,
+  callOptionalAiTutor,
 } from '../src/audio_midi.js';
 
 let passed = 0;
 function test(name, fn) {
   try {
     fn();
+    console.log(`  PASS  ${name}`);
+    passed++;
+  } catch (err) {
+    console.error(`  FAIL  ${name}\n   -> ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
+async function testAsync(name, fn) {
+  try {
+    await fn();
     console.log(`  PASS  ${name}`);
     passed++;
   } catch (err) {
@@ -1383,4 +1396,398 @@ test('Phase 2 Hardening: rejects hostile uint32/VLQ .mid buffers, fixes Arabesqu
   assert.equal(rtParsed.notes[0].midi, 60);
 });
 
+// ============================================================================
+// 13. Phase 3: Gemini 4 Hydrogen JSON Mode, 4-Bar Micro-Etude & Song Simplifier
+// ============================================================================
+import {
+  parseAndValidateAiEtude,
+  simplifySongForLevel,
+} from '../src/coach.js';
+
+console.log('\n13. Phase 3: Gemini 4 Hydrogen JSON Mode, 4-Bar Micro-Etude & Song Simplifier');
+
+test('buildGeminiRequestPayload supports responseMimeType JSON mode, blocks google_search+JSON conflict, and enforces valid thinkingLevel', () => {
+  assert.equal(GEMINI_DEFAULT_MODEL, 'gemini-4-hydrogen');
+  assert.equal(resolveGeminiModel('gemini'), 'gemini-4-hydrogen');
+
+  // JSON mode with useSearch: true MUST omit tools (Gemini rejects tools + application/json)
+  const jsonPayload = buildGeminiRequestPayload({
+    prompt: 'Compose a 4-bar drill',
+    useSearch: true,
+    thinkingLevel: 'MEDIUM',
+    responseMimeType: 'application/json',
+  });
+  assert.equal(jsonPayload.generationConfig.responseMimeType, 'application/json');
+  assert.equal(jsonPayload.generationConfig.thinkingConfig.thinkingLevel, 'MEDIUM');
+  assert.equal(jsonPayload.generationConfig.thinkingConfig.thinkingBudget, undefined);
+  assert.equal(jsonPayload.tools, undefined, 'tools must NOT be sent when responseMimeType is set');
+
+  // Text mode with useSearch: true MUST still include google_search tool
+  const searchPayload = buildGeminiRequestPayload({
+    prompt: 'Look up Hey Jude chords',
+    useSearch: true,
+    thinkingLevel: 'MINIMAL', // invalid -> clamped to LOW
+    responseMimeType: null,
+  });
+  assert.equal(searchPayload.generationConfig.responseMimeType, undefined);
+  assert.equal(searchPayload.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
+  assert.deepEqual(searchPayload.tools, [{ google_search: {} }]);
+
+  // HIGH and XHIGH pass through cleanly
+  const highPayload = buildGeminiRequestPayload({ prompt: 'Deep check', thinkingLevel: 'HIGH' });
+  const xhighPayload = buildGeminiRequestPayload({ prompt: 'Deepest check', thinkingLevel: 'XHIGH' });
+  assert.equal(highPayload.generationConfig.thinkingConfig.thinkingLevel, 'HIGH');
+  assert.equal(xhighPayload.generationConfig.thinkingConfig.thinkingLevel, 'XHIGH');
+
+  // Thought parts filtered out cleanly even when JSON is returned
+  const extracted = extractGeminiResponseText({
+    candidates: [{
+      content: {
+        parts: [
+          { thought: true, text: 'Internal chain of thought about voice leading' },
+          { text: '{"title":"Smooth F to Bb","notes":[]}' },
+        ],
+      },
+    }],
+  });
+  assert.equal(extracted, '{"title":"Smooth F to Bb","notes":[]}');
+  assert.ok(!extracted.includes('Internal chain of thought'));
+});
+
+test('parseAndValidateAiEtude validates, clamps, strips fences/HTML, rejects bad payloads & plugs directly into createPieceSession + PianoWaterfall', () => {
+  const fencedJson = [
+    'Here is your custom micro-etude:',
+    '```json',
+    JSON.stringify({
+      title: '<b>Smooth F/C to C7 Glide</b>',
+      goal: 'Let the top <i>C5</i> sing like a bell while bass shifts warmly.',
+      key: 'F Major',
+      bpm: 86,
+      beatsPerMeasure: 4,
+      notes: [
+        { midi: 48, beat: 0, dur: 2, vel: 60, hand: 'lh' },
+        { midi: 65, beat: 0, dur: 1, vel: 84, hand: 'rh' },
+        { midi: 69, beat: 1, dur: 1, vel: 86, hand: 'rh' },
+        { midi: 72, beat: 2, dur: 2, vel: 90, hand: 'rh' },
+        { midi: 48, beat: 4, dur: 4, vel: 62, hand: 'lh' },
+        { midi: 64, beat: 4, dur: 2, vel: 82, hand: 'rh' },
+        { midi: 70, beat: 6, dur: 2, vel: 86, hand: 'rh' },
+      ],
+      pedal: [
+        { beat: 0, value: 127 },
+        { beat: 3.9, value: 0 },
+        { beat: 4.1, value: 127 },
+        { beat: 7.9, value: 0 },
+      ],
+      chordLabels: [
+        { beat: 0, chord: 'F/C' },
+        { beat: 4, chord: 'C7' },
+      ],
+    }),
+    '```',
+  ].join('\n');
+
+  const etude = parseAndValidateAiEtude(fencedJson);
+  assert.equal(etude.isAiDrill, true);
+  assert.ok(etude.id.startsWith('ai_drill_'));
+  assert.equal(etude.title, 'Smooth F/C to C7 Glide', 'HTML tags must be stripped from title');
+  assert.ok(!etude.goal.includes('<i>'), 'HTML tags must be stripped from goal');
+  assert.equal(etude.key, 'F Major');
+  assert.equal(etude.bpm, 86);
+  assert.equal(etude.beatsPerMeasure, 4);
+  assert.equal(etude.totalBars, 2);
+  assert.equal(etude.notes.length, 7);
+  assert.equal(etude.pedal.length, 4);
+  assert.equal(etude.chordLabels.length, 2);
+  assert.equal(etude.noteBlocks.length, 7);
+  assert.equal(etude.events.length, 14); // 7 noteOn + 7 noteOff
+
+  // Direct interoperability with createPieceSession (RH Wait-Mode + LH auto-accompaniment)
+  const sess = createPieceSession(etude, { hand: 'rh', mode: 'wait', speed: 1.0 });
+  assert.equal(sess.slices.length, 5, 'Should create 5 RH Wait-Mode slices');
+  assert.deepEqual(sess.getCurrentSlice().targetMidis, [65]);
+  const hit = sess.handleNoteOn(65, 84);
+  assert.equal(hit.matched, true);
+  assert.equal(hit.sliceCompleted, true);
+  const accomp0 = sess.getAccompanimentForSlice(0);
+  assert.equal(accomp0.length, 1);
+  assert.equal(accomp0[0].midi, 48);
+
+  // Direct interoperability with PianoWaterfall
+  const wf = new PianoWaterfall(null);
+  wf.scheduleFallingNotes(etude.noteBlocks, 0, 1000);
+  assert.equal(wf.fallingNotes.length, 7);
+
+  // Out-of-range clamping & 256-note cap
+  const extremeNotes = [];
+  for (let i = 0; i < 310; i++) {
+    extremeNotes.push({
+      midi: i === 0 ? 5 : (i === 1 ? 127 : 60 + (i % 12)),
+      beat: i === 0 ? -4 : (i === 1 ? 99 : (i % 16) * 0.5),
+      dur: i === 0 ? 0.01 : (i === 1 ? 25 : 0.5),
+      vel: i === 0 ? 2 : (i === 1 ? 200 : 80),
+    });
+  }
+  const clampedLow = parseAndValidateAiEtude({ bpm: 10, beatsPerMeasure: 1, notes: extremeNotes });
+  assert.equal(clampedLow.bpm, 48, 'BPM below 48 must clamp to 48');
+  assert.equal(clampedLow.beatsPerMeasure, 2, 'beatsPerMeasure below 2 must clamp to 2');
+  assert.equal(clampedLow.notes.length, 256, 'Must cap notes at 256 max');
+  assert.ok(clampedLow.notes.every(n => n.midi >= 21 && n.midi <= 108));
+  assert.ok(clampedLow.notes.every(n => n.vel >= 24 && n.vel <= 118));
+  assert.ok(clampedLow.notes.every(n => n.dur >= 0.125 && n.dur <= 8));
+  assert.ok(clampedLow.notes.every(n => n.beat >= 0 && n.beat <= 32));
+  assert.ok(clampedLow.notes.some(n => n.midi === 21), 'MIDI 5 must clamp to 21');
+  assert.ok(clampedLow.notes.some(n => n.midi === 108), 'MIDI 127 must clamp to 108');
+
+  const clampedHigh = parseAndValidateAiEtude({ bpm: 300, beatsPerMeasure: 9, notes: [{ midi: 60, beat: 0 }] });
+  assert.equal(clampedHigh.bpm, 160, 'BPM above 160 must clamp to 160');
+  assert.equal(clampedHigh.beatsPerMeasure, 6, 'beatsPerMeasure above 6 must clamp to 6');
+
+  // Clean rejection of malformed/empty payloads
+  assert.throws(() => parseAndValidateAiEtude(null), /Invalid AI micro-etude/i);
+  assert.throws(() => parseAndValidateAiEtude('not json at all'), /Invalid AI micro-etude/i);
+  assert.throws(() => parseAndValidateAiEtude('[]'), /Invalid AI micro-etude/i);
+  assert.throws(() => parseAndValidateAiEtude('{"title":"Empty","notes":[]}'), /missing or empty notes/i);
+  assert.throws(() => parseAndValidateAiEtude('{"notes":[{"midi":"bad","beat":"bad"}]}'), /no valid notes/i);
+});
+
+test('simplifySongForLevel simplifies chords accurately across Levels 1-3 + Original without mutating source songs or lyrics', () => {
+  const letItBe = SONG_LIBRARY.find(s => /let it be/i.test(s.title));
+  const vienna = SONG_LIBRARY.find(s => /vienna/i.test(s.title));
+  const autumn = SONG_LIBRARY.find(s => /autumn leaves/i.test(s.title));
+  const viennaSnapshot = JSON.stringify(vienna);
+  const autumnSnapshot = JSON.stringify(autumn);
+
+  // Let It Be (pure triads already) -> Level 1 preserves lyrics, directives, and :2 beats untouched
+  const libL1 = simplifySongForLevel(letItBe, 1);
+  assert.equal(libL1.changesCount, 0);
+  assert.equal(libL1.chordPro, letItBe.sheet);
+
+  // Vienna: Level 1 strips slash bass, 7ths, aug, and 9sus4 while preserving directives, lyrics, and :beats
+  const vL1 = simplifySongForLevel(vienna, 1);
+  assert.ok(vL1.changesCount >= 12, `Expected >= 12 simplified chords on Vienna L1, got ${vL1.changesCount}`);
+  assert.ok(vL1.chordPro.includes('{title: Vienna}') && vL1.chordPro.includes('{key: Bb}') && vL1.chordPro.includes('{tempo: 64}'));
+  assert.ok(vL1.chordPro.includes('[D:1]afraid [D:1]'), 'D9sus4:1 must simplify to D:1 keeping exact :1 suffix and lyric');
+  assert.ok(vL1.chordPro.includes('[Dm:2]what you want'), 'Dm/A:2 must strip slash bass to Dm:2');
+  assert.ok(vL1.chordPro.includes('[Bb:2]just get old'), 'Bb/F:2 must strip slash bass to Bb:2');
+  assert.ok(!vL1.chordPro.includes('D9sus4') && !vL1.chordPro.includes('Dm/A') && !vL1.chordPro.includes('Am7'));
+
+  // Vienna: Level 2 preserves slash bass (Dm/A, Bb/F, Ebm/Gb) and dom7/m7 while simplifying D9sus4 -> D7 & Bbaug -> Bb
+  const vL2 = simplifySongForLevel(vienna, 2);
+  assert.ok(vL2.chordPro.includes('[Dm/A:2]what you want'), 'Level 2 must preserve slash bass Dm/A');
+  assert.ok(vL2.chordPro.includes('[Bb/F:2]just get old'), 'Level 2 must preserve slash bass Bb/F');
+  assert.ok(vL2.chordPro.includes('[Am7:1]even get [D7:1]'), 'Level 2 must preserve m7 and dom7');
+  assert.ok(vL2.chordPro.includes('[D7:1]afraid'), 'Level 2 must simplify D9sus4 -> D7');
+  assert.ok(vL2.chordPro.includes('| Bb D7 | Eb Ebm/Gb |'), 'Level 2 must simplify Bbaug -> Bb while keeping Ebm/Gb');
+
+  // Vienna: Level 3 preserves slash bass & 7ths and simplifies D9sus4 -> Dsus4
+  const vL3 = simplifySongForLevel(vienna, 3);
+  assert.ok(vL3.chordPro.includes('[Dsus4:1]afraid'), 'Level 3 must simplify D9sus4 -> Dsus4');
+  assert.ok(vL3.chordPro.includes('[Dm/A:2]') && vL3.chordPro.includes('[Am7:1]'));
+
+  // Original / Level 4 returns exact untouched original
+  const vOrig = simplifySongForLevel(vienna, 'original');
+  const vL4 = simplifySongForLevel(vienna, 4);
+  assert.equal(vOrig.chordPro, vienna.sheet);
+  assert.equal(vOrig.changesCount, 0);
+  assert.equal(vL4.chordPro, vienna.sheet);
+
+  // Autumn Leaves: Level 1 -> triads, Level 2 -> keeps m7/7 and simplifies maj7/m7b5, Level 3 -> preserves all 7ths
+  const aL1 = simplifySongForLevel(autumn, 1);
+  assert.ok(aL1.chordPro.includes('| Am | D | G | C |') && aL1.chordPro.includes('| F#dim | B | Em | Em |'));
+  const aL2 = simplifySongForLevel(autumn, 2);
+  assert.ok(aL2.chordPro.includes('| Am7 | D7 | G | C |') && aL2.chordPro.includes('| F#dim | B7 | Em7 | Em7 |'));
+  const aL3 = simplifySongForLevel(autumn, 3);
+  assert.equal(aL3.chordPro, autumn.sheet);
+
+  // Extended jazz tensions test: G13 -> G7, Cmaj9 -> Cmaj7, D9sus4 -> Dsus4, Dm11 -> Dm7, E7b9 -> E7
+  const jazzSheet = '{title: Jazz Test}\n{c: Chorus}\n[Cmaj9:2]Fly [Dm11:2]me [G13:2]to [E7b9:2]the [D9sus4:2]moon [G/B:2]tonight [Fmaj7:2]now';
+  const jL1 = simplifySongForLevel({ chordPro: jazzSheet }, 1);
+  assert.ok(jL1.chordPro.includes('[C:2]Fly [Dm:2]me [G:2]to [E:2]the [D:2]moon [G:2]tonight [F:2]now'));
+  const jL3 = simplifySongForLevel({ chordPro: jazzSheet }, 3);
+  assert.ok(jL3.chordPro.includes('[Cmaj7:2]Fly [Dm7:2]me [G7:2]to [E7:2]the [Dsus4:2]moon [G/B:2]tonight [Fmaj7:2]now'));
+
+  // Strict immutability check on SONG_LIBRARY entries
+  assert.equal(JSON.stringify(vienna), viennaSnapshot, 'simplifySongForLevel must NEVER mutate source song');
+  assert.equal(JSON.stringify(autumn), autumnSnapshot, 'simplifySongForLevel must NEVER mutate source song');
+});
+
+test('Phase 3 Hardening: multi-fence/brace JSON extraction, meter-aware beat ceiling, unclosed tag strip, invalid simplify levels, Cm(maj7) & per-profile savedDrills sanitization', () => {
+  // 1a. Non-JSON fence before ```json block
+  const multiFence = parseAndValidateAiEtude(
+    'Pulse:\n```text\n1 2 3 4\n```\nEtude:\n```json\n{"title":"SecondFence","notes":[{"midi":64,"beat":0,"dur":1}]}\n```'
+  );
+  assert.equal(multiFence.title, 'SecondFence');
+  assert.equal(multiFence.notes.length, 1);
+
+  // 1b. Prose containing {C} -> {G} braces before JSON
+  const afterBraces = parseAndValidateAiEtude(
+    'Here is a drill for {C} -> {G}:\n{"title":"AfterBraces","notes":[{"midi":60,"beat":0,"dur":1}]}'
+  );
+  assert.equal(afterBraces.title, 'AfterBraces');
+  assert.equal(afterBraces.notes[0].midi, 60);
+
+  // 1c. Small JSON snippet without notes before real etude JSON
+  const multiJson = parseAndValidateAiEtude(
+    'Profile: {"weak":"smooth"}\nEtude: {"title":"RealEtude","notes":[{"midi":67,"beat":0,"dur":1}]}'
+  );
+  assert.equal(multiJson.title, 'RealEtude');
+  assert.equal(multiJson.notes[0].midi, 67);
+
+  // 1c2. Empty {"notes":[]} example in prose before real populated etude JSON must not short-circuit
+  const emptyBeforeReal = parseAndValidateAiEtude(
+    'Example: {"notes":[]}\nReal: {"title":"Real","notes":[{"midi":60,"beat":0,"dur":1}]}'
+  );
+  assert.equal(emptyBeforeReal.title, 'Real');
+  assert.equal(emptyBeforeReal.notes.length, 1);
+  assert.equal(emptyBeforeReal.notes[0].midi, 60);
+  assert.throws(() => parseAndValidateAiEtude('{"notes":[]}'), /missing or empty notes/i);
+
+  // 1d. 2/4 beat overflow stays strictly within 8 * beatsPerMeasure (16 beats) and preserves pedal in createPieceSession
+  const meter24 = parseAndValidateAiEtude({
+    title: '2/4 Beat Overflow',
+    bpm: 80,
+    beatsPerMeasure: 2,
+    notes: [
+      { midi: 48, beat: 0, dur: 1, hand: 'lh' },
+      { midi: 60, beat: 32, dur: 1, hand: 'rh' },
+    ],
+    pedal: [
+      { beat: 0, value: 127 },
+      { beat: 32, value: 0 },
+    ],
+  });
+  assert.equal(meter24.totalBars, 8);
+  assert.ok(meter24.notes.every(n => n.beat >= 0 && n.beat <= 15.875 && n.bar >= 1 && n.bar <= 8));
+  assert.equal(meter24.pedal[1].beat, 16, 'Pedal beat must clamp to 8 * beatsPerMeasure = 16');
+  const sess24 = createPieceSession(meter24, { startBar: 1, endBar: meter24.totalBars });
+  assert.equal(sess24.sectionNotes.length, 2);
+  assert.equal(sess24.sectionPedalEvents.length, 2, 'Clamped pedal event at beat 16 must be preserved by createPieceSession');
+
+  // 1e. Unclosed HTML tags / stray angle brackets stripped cleanly
+  const unclosedHtml = parseAndValidateAiEtude({
+    title: 'Hello <script>alert(1)',
+    goal: 'Play <img src=x onerror=alert(1)',
+    notes: [{ midi: 60, beat: 0, dur: 1 }],
+  });
+  assert.ok(!unclosedHtml.title.includes('<') && !unclosedHtml.title.includes('>'));
+  assert.ok(!unclosedHtml.goal.includes('<') && !unclosedHtml.goal.includes('>'));
+
+  // 2a. simplifySongForLevel invalid levels fall back to 'original' with changesCount === 0
+  const vienna = SONG_LIBRARY.find(s => /vienna/i.test(s.title));
+  for (const badLevel of [0, -1, '   ', false, 99, null, 'abc']) {
+    const res = simplifySongForLevel(vienna, badLevel);
+    assert.equal(res.level, 'original', `Expected level ${JSON.stringify(badLevel)} to fall back to original`);
+    assert.equal(res.changesCount, 0, `Expected changesCount 0 for invalid level ${JSON.stringify(badLevel)}`);
+    assert.equal(res.chordPro, vienna.sheet);
+  }
+
+  // 2b. Parenthesized & lowercase minor-major-7th chords simplify cleanly across L1/L2/L3
+  const minMajSheet = '[Cm(maj7):2]one [Cm(Maj7):2]two [Cmin(maj7):2]three [Cmmaj7:2]four';
+  assert.equal(simplifySongForLevel(minMajSheet, 1).chordPro, '[Cm:2]one [Cm:2]two [Cm:2]three [Cm:2]four');
+  assert.equal(simplifySongForLevel(minMajSheet, 2).chordPro, '[Cm7:2]one [Cm7:2]two [Cm7:2]three [Cm7:2]four');
+  assert.equal(simplifySongForLevel(minMajSheet, 3).chordPro, '[Cm7:2]one [Cm7:2]two [Cm7:2]three [Cm7:2]four');
+
+  // 3a. Corrupt savedDrills hydration sanitization in migrateSavedProfileStore & sanitizeSavedDrills
+  const corruptStore = migrateSavedProfileStore({
+    schemaVersion: 2,
+    savedDrills: [
+      null,
+      'not-an-object',
+      ['array-item'],
+      { id: '', notes: [{ midi: 60, beat: 0 }] },
+      { id: 'bad_null_notes', profileId: 'adult', title: 'Bad', notes: [null, { midi: 'NaN', beat: 0 }], sections: 'bad' },
+      {
+        id: 'recoverable_drill',
+        profileId: 'adult',
+        title: 'Clean <img src=x onerror=alert(1)',
+        goal: '<b>Sing</b> <svg onload=1',
+        bpm: 999,
+        beatsPerMeasure: 1,
+        sections: 'not-an-array',
+        notes: [null, { midi: 120, beat: 50, dur: 0.01, vel: 999 }, { midi: 50, beat: 0, dur: 1 }],
+        pedal: [null, { beat: 50, value: 200 }],
+      },
+    ],
+  }, COURSE_UNITS);
+  assert.equal(corruptStore.savedDrills.length, 1, 'Corrupt and 0-valid-note drills must be discarded');
+  const recovered = corruptStore.savedDrills[0];
+  assert.equal(recovered.id, 'recoverable_drill');
+  assert.equal(recovered.bpm, 160);
+  assert.equal(recovered.beatsPerMeasure, 2);
+  assert.ok(!recovered.title.includes('<') && !recovered.goal.includes('<'));
+  assert.ok(Array.isArray(recovered.sections) && recovered.sections.length > 0, 'Malformed sections must rebuild to valid array');
+  assert.equal(recovered.notes.length, 2, 'Null note entry must be filtered out while keeping valid notes');
+  assert.ok(recovered.notes.every(n => n.midi >= 21 && n.midi <= 108 && n.beat <= 15.875));
+  const recoveredSess = createPieceSession(recovered, { startBar: 1, endBar: recovered.totalBars });
+  assert.equal(recoveredSess.sectionNotes.length, 2);
+
+  // 3b. Per-profile 12-drill cap preserves 12 Adult + 12 Kid drills (24 total) without cross-profile eviction
+  const mixedRaw = [];
+  for (let i = 1; i <= 15; i++) {
+    mixedRaw.push({ id: `adult_${i}`, profileId: 'adult', title: `Adult ${i}`, notes: [{ midi: 60, beat: 0, dur: 1 }] });
+  }
+  for (let i = 1; i <= 15; i++) {
+    mixedRaw.push({ id: `kid_${i}`, profileId: 'kid', title: `Kid ${i}`, notes: [{ midi: 64, beat: 0, dur: 1 }] });
+  }
+  const capped = sanitizeSavedDrills(mixedRaw);
+  const adultCapped = capped.filter(d => d.profileId === 'adult');
+  const kidCapped = capped.filter(d => d.profileId === 'kid');
+  assert.equal(capped.length, 24, 'Per-profile cap must keep 12 adult + 12 kid = 24 total');
+  assert.equal(adultCapped.length, 12);
+  assert.equal(kidCapped.length, 12);
+  assert.deepEqual(adultCapped.map(d => d.id), Array.from({ length: 12 }, (_, i) => `adult_${i + 1}`));
+  assert.deepEqual(kidCapped.map(d => d.id), Array.from({ length: 12 }, (_, i) => `kid_${i + 1}`));
+});
+
+await testAsync('callOptionalAiTutor OpenAI path handles null/omitted responseMimeType cleanly and enables JSON mode case-insensitively', async () => {
+  const origFetch = globalThis.fetch;
+  const captured = [];
+  globalThis.fetch = async (url, init) => {
+    captured.push({ url, body: JSON.parse(init.body) });
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'openai-ok' } }] }),
+    };
+  };
+  try {
+    // a. Explicit null responseMimeType must succeed without throwing and omit response_format
+    const resNull = await callOptionalAiTutor({
+      provider: 'openai',
+      apiKey: 'unit-test-openai-key',
+      prompt: 'Give one short piano coaching tip.',
+      responseMimeType: null,
+    });
+    assert.equal(resNull, 'openai-ok');
+    assert.equal(captured[0].url, 'https://api.openai.com/v1/chat/completions');
+    assert.equal(captured[0].body.response_format, undefined, 'null responseMimeType must omit response_format');
+
+    // b. Omitted responseMimeType (default) must also succeed and omit response_format
+    const resOmitted = await callOptionalAiTutor({
+      provider: 'openai',
+      apiKey: 'unit-test-openai-key',
+      prompt: 'Give another tip.',
+    });
+    assert.equal(resOmitted, 'openai-ok');
+    assert.equal(captured[1].body.response_format, undefined, 'omitted responseMimeType must omit response_format');
+
+    // c. Case-insensitive APPLICATION/JSON must set response_format: { type: 'json_object' }
+    const resJson = await callOptionalAiTutor({
+      provider: 'openai',
+      apiKey: 'unit-test-openai-key',
+      prompt: 'Return JSON only.',
+      responseMimeType: 'APPLICATION/JSON',
+    });
+    assert.equal(resJson, 'openai-ok');
+    assert.deepEqual(
+      captured[2].body.response_format,
+      { type: 'json_object' },
+      'APPLICATION/JSON must set OpenAI response_format to json_object'
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);
+

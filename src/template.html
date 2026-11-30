@@ -520,15 +520,30 @@
       <!-- Today's 15-Min Interleaved 3-Rep Session Runner -->
       <div id="todaySessionCard" class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
             <span class="font-bold text-[var(--foreground)]">Today’s 15-Min Session</span>
             <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-mono">Interleaved 3-Rep</span>
-            <span id="todaySessionSubtitle" class="text-[var(--muted-foreground)] truncate"></span>
+            <span id="todaySessionSubtitle" class="text-[var(--muted-foreground)] truncate max-w-full"></span>
           </div>
-          <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Hide ▴</button>
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
+            <button id="aiSessionPlanBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">✨ AI Plan</button>
+            <button id="aiCustomDrillBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">🎹 4-Bar Drill</button>
+            <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Hide ▴</button>
+          </div>
         </div>
         <div id="todaySessionBody" class="space-y-2">
           <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
+          <div id="aiSessionPlanBox" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--primary)] space-y-1.5 min-w-0 max-w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-[var(--primary)]">✨ Gemini 4 Hydrogen Coach</span>
+              <button id="aiSessionPlanCloseBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
+            </div>
+            <div id="aiSessionPlanText" class="text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line break-words min-w-0 max-w-full"></div>
+          </div>
+          <div id="savedDrillsRow" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1">
+            <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">Saved 4-Bar AI Drills:</div>
+            <div id="savedDrillsChips" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
         </div>
       </div>
 
@@ -544,6 +559,7 @@
             <div id="repPieceMeta" class="text-xs font-mono text-[var(--muted-foreground)] break-words"></div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="repSaveDrillBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">★ Save Drill</button>
             <button id="repCueFadeBadge" type="button" title="Adaptive Cue Fading: Full -> Ghost -> Memory (auto-advances after clean passes, or tap to cycle)" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full (0/2)</button>
             <label class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">
               Upload .mid
@@ -651,6 +667,20 @@
             <button id="saveSongBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">★ Save</button>
             <button id="toggleEditorBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">Change Song / Paste ▾</button>
           </div>
+        </div>
+
+        <!-- Phase 3: Level-Matched Song Simplifier -->
+        <div id="songSimplifyRow" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--card-border)] text-xs min-w-0 max-w-full">
+          <label for="songLevelSimplifySelect" class="text-[var(--muted-foreground)] font-medium shrink-0">Level:</label>
+          <select id="songLevelSimplifySelect" aria-label="Simplify Song for Level" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-lg px-2 py-1 text-xs min-w-0 max-w-full">
+            <option value="original">Original</option>
+            <option value="1">Level 1 · Triads</option>
+            <option value="2">Level 2 · Bass &amp; 7ths</option>
+            <option value="3">Level 3 · 7ths &amp; Sus</option>
+          </select>
+          <button id="songAiSimplifyBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">✨ AI Simplify</button>
+          <button id="songRestoreOriginalBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-semibold cursor-pointer">↺ Original</button>
+          <span id="songSimplifyBadge" class="hidden px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] font-mono break-words min-w-0 max-w-full"></span>
         </div>
 
         <div id="savedSongsRow" class="hidden flex flex-wrap items-center gap-1.5"></div>

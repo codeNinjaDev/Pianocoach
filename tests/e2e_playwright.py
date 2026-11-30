@@ -579,7 +579,192 @@ def run_tests():
         assert "Scanned Ballad" in page.locator("#songHeaderTitle").inner_text()
         print("  PASS  Gemini 4 Hydrogen grounded Song Lookup & Photo/PDF Vision Scanner")
 
-        # 5. Verify iPhone 16e Mobile Viewport (390x844) has no horizontal overflow across Handel, Course (incl. drawers), and Songs
+        # 4c. Phase 3 E2E: AI Today's Custom Session, 4-Bar Micro-Etude JSON Generator & Saved Drills, Level-Matched Song Simplifier
+        p3_page = browser.new_page(viewport={"width": 1280, "height": 900})
+        p3_page.on("console", lambda msg: errors.append(f"P3 CONSOLE {msg.type}: {msg.text}") if msg.type == "error" else None)
+        p3_page.on("pageerror", lambda err: errors.append(f"P3 PAGEERROR: {err}"))
+        p3_page.goto(url, wait_until="domcontentloaded")
+        p3_page.wait_for_selector("#pianoKeys button")
+
+        # 4c-1: AI Plan without API key shows friendly inline tip (never crashes)
+        p3_page.locator('.main-tab-btn[data-tab="coach"]').click()
+        p3_page.locator("#aiSessionPlanBtn").click()
+        assert p3_page.locator("#aiSessionPlanBox").is_visible()
+        no_key_tip = p3_page.locator("#aiSessionPlanText").inner_text()
+        assert "Tools" in no_key_tip and "AI Key" in no_key_tip, f"Expected friendly AI Key tip, got: {no_key_tip}"
+        p3_page.locator("#aiSessionPlanCloseBtn").click()
+        assert p3_page.locator("#aiSessionPlanBox").is_hidden()
+
+        # Configure mocked Gemini 4 Hydrogen route & test API key
+        p3_requests = []
+        def mock_p3_gemini(route):
+            req = route.request
+            body = json.loads(req.post_data or "{}")
+            p3_requests.append({"url": req.url, "body": body})
+            gen_cfg = body.get("generationConfig", {})
+            user_text = body.get("contents", [{}])[0].get("parts", [{}])[-1].get("text", "")
+            if gen_cfg.get("responseMimeType") == "application/json":
+                drill_json = {
+                    "title": "Velvet C to G Glide",
+                    "goal": "Let the top E4 sing cleanly over a warm C3 bass floor.",
+                    "key": "C Major",
+                    "bpm": 84,
+                    "beatsPerMeasure": 4,
+                    "notes": [
+                        {"midi": 48, "beat": 0, "dur": 2, "vel": 62, "hand": "lh"},
+                        {"midi": 64, "beat": 0, "dur": 1, "vel": 84, "hand": "rh"},
+                        {"midi": 67, "beat": 1, "dur": 1, "vel": 86, "hand": "rh"},
+                        {"midi": 65, "beat": 2, "dur": 2, "vel": 84, "hand": "rh"},
+                        {"midi": 55, "beat": 4, "dur": 4, "vel": 64, "hand": "lh"},
+                        {"midi": 62, "beat": 4, "dur": 2, "vel": 82, "hand": "rh"},
+                        {"midi": 60, "beat": 6, "dur": 2, "vel": 84, "hand": "rh"},
+                    ],
+                    "pedal": [{"beat": 0, "value": 127}, {"beat": 3.8, "value": 0}],
+                    "chordLabels": [{"beat": 0, "chord": "C"}, {"beat": 4, "chord": "G7"}],
+                }
+                resp = {
+                    "candidates": [{
+                        "content": {
+                            "parts": [
+                                {"thought": True, "text": "SECRET_THOUGHT_DRILL"},
+                                {"text": json.dumps(drill_json)},
+                            ]
+                        }
+                    }]
+                }
+            elif "Simplify this piano chord chart" in user_text:
+                simp_reply = "```chordpro\n{title: Autumn Leaves (AI Easy)}\n{artist: Jazz Standard}\n[A Section]\n| Am | D | G | C |\n| F#dim | B | Em | Em |\n```\n\nCOACH_NOTE:\nLet each clean triad ring warmly before stepping to the next root."
+                resp = {
+                    "candidates": [{
+                        "content": {
+                            "parts": [
+                                {"thought": True, "text": "SECRET_THOUGHT_SIMPLIFY"},
+                                {"text": simp_reply},
+                            ]
+                        }
+                    }]
+                }
+            else:
+                plan_reply = "1. Warmup (3 min): Hear F/C → C7 bloom smoothly using voicing E3–G3–Bb3–C4.\n2. Core Skill (6 min): Let C4 ring softly under a singing melody.\n3. Cold Retrieval (6 min): Play Am7 → D7 from ear with calm pulse."
+                resp = {
+                    "candidates": [{
+                        "content": {
+                            "parts": [
+                                {"thought": True, "text": "SECRET_THOUGHT_PLAN"},
+                                {"text": plan_reply},
+                            ]
+                        }
+                    }]
+                }
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(resp))
+
+        p3_page.route("**/generativelanguage.googleapis.com/**", mock_p3_gemini)
+
+        p3_page.locator("#toggleToolsBarBtn").click()
+        p3_page.locator("#settingsBtn").click()
+        p3_page.locator("#aiKeyInput").fill("test-p3-gemini-key")
+        p3_page.locator("#saveSettingsBtn").click()
+
+        # 4c-2: AI Plan with mocked Gemini 4 Hydrogen -> filters thought, renders interactive music pills
+        p3_page.locator("#aiSessionPlanBtn").click()
+        p3_page.wait_for_selector('#aiSessionPlanText button[data-pill-type="chord"]', timeout=5000)
+        plan_dom_text = p3_page.locator("#aiSessionPlanText").inner_text()
+        assert "SECRET_THOUGHT_PLAN" not in plan_dom_text, "Thought parts must never render in AI Plan"
+        assert p3_page.locator('#aiSessionPlanText button[data-pill-type="voicing"]').count() >= 1
+        assert "/models/gemini-4-hydrogen:generateContent" in p3_requests[0]["url"]
+        assert p3_requests[0]["body"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW"
+        assert "tools" not in p3_requests[0]["body"]
+        p3_page.locator('#aiSessionPlanText button[data-pill-type="chord"]').first.click()
+        assert "highlighted on piano" in p3_page.locator("#pianoStatus").inner_text()
+
+        # 4c-3: 4-Bar Micro-Etude JSON Generator -> Wait-Mode + Save Drill + Reload + Kid/Adult Isolation
+        p3_page.locator("#aiCustomDrillBtn").click()
+        p3_page.wait_for_selector("#repertoirePanel:not(.hidden)", timeout=5000)
+        assert "Velvet C to G Glide" in p3_page.locator("#repPieceTitle").inner_text()
+        assert "E4 sing cleanly" in p3_page.locator("#repAudiateCue").inner_text()
+        drill_req = p3_requests[1]
+        assert "/models/gemini-4-hydrogen:generateContent" in drill_req["url"]
+        assert drill_req["body"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "MEDIUM"
+        assert drill_req["body"]["generationConfig"].get("responseMimeType") == "application/json"
+        assert "tools" not in drill_req["body"], "JSON mode must NEVER send google_search tools"
+
+        # Practice generated 4-bar drill in RH Wait-Mode & verify slice advancement
+        p3_page.locator('.rep-hand-btn[data-hand="rh"]').click()
+        p3_page.locator("#repStartBtn").click()
+        assert "Slice 1/" in p3_page.locator("#repLivePrompt").inner_text()
+        p3_page.locator('#pianoKeys button[data-midi="64"]').click()
+        assert "Slice 2/" in p3_page.locator("#repLivePrompt").inner_text(), "Wait-Mode should advance to Slice 2 on E4 hit"
+        p3_page.locator("#repStartBtn").click()
+
+        # Save drill -> persists across reload -> isolated from Kid profile Reset Progress
+        assert p3_page.locator("#repSaveDrillBtn").is_visible()
+        p3_page.locator("#repSaveDrillBtn").click()
+        assert "Saved" in p3_page.locator("#repSaveDrillBtn").inner_text()
+        assert p3_page.locator("#savedDrillsRow").is_visible()
+        assert "Velvet C to G Glide" in p3_page.locator("#savedDrillsChips").inner_text()
+
+        p3_page.reload(wait_until="domcontentloaded")
+        p3_page.wait_for_selector("#pianoKeys button")
+        p3_page.locator('.main-tab-btn[data-tab="coach"]').click()
+        assert p3_page.locator("#savedDrillsRow").is_visible(), "Saved AI drill must persist across reload"
+        assert "Velvet C to G Glide" in p3_page.locator("#savedDrillsChips").inner_text()
+        p3_page.locator('#savedDrillsChips button[data-saved-drill-id]').first.click()
+        assert p3_page.locator("#repertoirePanel").is_visible()
+        assert "Velvet C to G Glide" in p3_page.locator("#repPieceTitle").inner_text()
+
+        # Switch to Kid profile -> Adult drill hidden; Kid Reset Progress must NOT delete Adult saved drill
+        p3_page.locator("#toggleToolsBarBtn").click()
+        p3_page.locator("#profileToggleBtn").click()
+        assert "Kid" in p3_page.locator("#profileToggleBtn").inner_text()
+        assert p3_page.locator("#savedDrillsRow").is_hidden(), "Adult saved drills must stay isolated from Kid profile"
+        p3_page.locator("#settingsBtn").click()
+        p3_page.locator("#resetProgressBtn").click()
+        p3_page.locator("#profileToggleBtn").click()
+        assert "Adult" in p3_page.locator("#profileToggleBtn").inner_text()
+        assert p3_page.locator("#savedDrillsRow").is_visible(), "Kid Reset Progress must NEVER delete Adult saved drills"
+        assert "Velvet C to G Glide" in p3_page.locator("#savedDrillsChips").inner_text()
+
+        # 4c-4: Level-Matched Song Simplifier (Offline dropdown + 1-tap Original restore + AI Simplify)
+        p3_page.locator('.main-tab-btn[data-tab="sheet"]').click()
+        p3_page.locator("#toggleEditorBtn").click()
+        autumn_opt_val = p3_page.evaluate("""() => {
+            const sel = document.getElementById('librarySelect');
+            const opt = [...sel.options].find(o => o.textContent.includes('Autumn Leaves'));
+            return opt ? opt.value : '';
+        }""")
+        assert autumn_opt_val != "", "Autumn Leaves must exist in librarySelect"
+        p3_page.locator("#librarySelect").select_option(autumn_opt_val)
+        orig_palette_text = p3_page.locator("#songPaletteGrid").inner_text()
+        assert "Gmaj7" in orig_palette_text and "F#m7b5" in orig_palette_text
+
+        # Simplify offline to Level 1 Triads
+        p3_page.locator("#songLevelSimplifySelect").select_option("1")
+        l1_palette_text = p3_page.locator("#songPaletteGrid").inner_text()
+        assert "Gmaj7" not in l1_palette_text and "F#m7b5" not in l1_palette_text, f"Expected Level 1 triads, got: {l1_palette_text}"
+        assert "F#dim" in l1_palette_text
+        assert p3_page.locator("#songRestoreOriginalBtn").is_visible()
+        assert "Level 1" in p3_page.locator("#songSimplifyBadge").inner_text()
+
+        # 1-tap restore to exact Original
+        p3_page.locator("#songRestoreOriginalBtn").click()
+        restored_palette_text = p3_page.locator("#songPaletteGrid").inner_text()
+        assert "Gmaj7" in restored_palette_text and "F#m7b5" in restored_palette_text
+        assert p3_page.locator("#songRestoreOriginalBtn").is_hidden()
+
+        # Mocked AI Simplify -> updates lesson + restores cleanly
+        p3_page.locator("#songAiSimplifyBtn").click()
+        p3_page.wait_for_function("document.querySelector('#songSimplifyBadge')?.innerText?.includes('AI Level')", timeout=5000)
+        ai_palette_text = p3_page.locator("#songPaletteGrid").inner_text()
+        assert "F#dim" in ai_palette_text and "Gmaj7" not in ai_palette_text
+        assert "SECRET_THOUGHT_SIMPLIFY" not in p3_page.locator("#songSimplifyBadge").inner_text()
+        assert p3_page.locator("#songRestoreOriginalBtn").is_visible()
+        p3_page.locator("#songRestoreOriginalBtn").click()
+        assert "Gmaj7" in p3_page.locator("#songPaletteGrid").inner_text()
+
+        p3_page.close()
+        print("  PASS  Phase 3: Gemini 4 Hydrogen AI Plan, 4-Bar Micro-Etude Wait-Mode/Saved Drills & Level-Matched Song Simplifier")
+
+        # 5. Verify iPhone 16e Mobile Viewport (390x844) has no horizontal overflow across Handel, Course (incl. drawers & Phase 3), and Songs (incl. Simplifier)
         mobile_page = browser.new_page(viewport={"width": 390, "height": 844})
         mobile_page.on("pageerror", lambda err: errors.append(f"MOBILE PAGEERROR: {err}"))
         mobile_page.goto(url, wait_until="domcontentloaded")
@@ -592,9 +777,10 @@ def run_tests():
         mobile_page.locator("#toggleRoadmapBtn").click()
         mobile_page.locator("#toggleSkillProfileBtn").click()
         mobile_page.locator("#placementCheckBtn").click()
+        mobile_page.locator("#aiSessionPlanBtn").click()
         mobile_page.wait_for_timeout(100)
         overflow_coach = mobile_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-        assert overflow_coach <= 2, f"Mobile horizontal overflow on Course (open drawers): {overflow_coach}px"
+        assert overflow_coach <= 2, f"Mobile horizontal overflow on Course (open drawers + AI plan): {overflow_coach}px"
         mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/05_iphone16e_mobile.png", full_page=False)
 
         # Open Repertoire Unit (L2U6 Bach Minuet in G) on 390x844 and assert <=2px overflow
@@ -607,9 +793,10 @@ def run_tests():
         assert overflow_rep <= 2, f"Mobile horizontal overflow on Repertoire Panel: {overflow_rep}px"
 
         mobile_page.locator('.main-tab-btn[data-tab="sheet"]').click()
+        mobile_page.locator("#songLevelSimplifySelect").select_option("1")
         mobile_page.wait_for_timeout(100)
         overflow_sheet = mobile_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-        assert overflow_sheet <= 2, f"Mobile horizontal overflow on Songs: {overflow_sheet}px"
+        assert overflow_sheet <= 2, f"Mobile horizontal overflow on Songs (with Simplifier active): {overflow_sheet}px"
 
         print(f"  PASS  iPhone 16e mobile viewport (390x844) zero overflow (handel={overflow_handel}px, course={overflow_coach}px, repertoire={overflow_rep}px, songs={overflow_sheet}px)")
 

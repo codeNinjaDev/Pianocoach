@@ -620,6 +620,7 @@ export function createPieceSession(piece, opts = {}) {
   // Slice & rebase section notes
   const sectionNotes = piece.notes
     .filter(n => {
+      if (!n || typeof n !== 'object' || !Number.isFinite(n.midi) || !Number.isFinite(n.beat)) return false;
       const b = n.bar !== undefined ? n.bar : (Math.floor(n.beat / beatsPerMeasure) + 1);
       return b >= startBar && b <= endBar;
     })
@@ -642,8 +643,8 @@ export function createPieceSession(piece, opts = {}) {
     })
     .sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
 
-  const sectionPedalEvents = (piece.pedalEvents || [])
-    .filter(p => p.beat >= baseBeat - 0.001 && p.beat <= endBeatLimit + 0.001)
+  const sectionPedalEvents = (Array.isArray(piece.pedalEvents) ? piece.pedalEvents : [])
+    .filter(p => p && typeof p === 'object' && Number.isFinite(p.beat) && p.beat >= baseBeat - 0.001 && p.beat <= endBeatLimit + 0.001)
     .map(p => ({
       beat: repRound(Math.max(0, p.beat - baseBeat), 4),
       tMs: Math.round(Math.max(0, p.beat - baseBeat) * msPerBeat),
@@ -984,7 +985,8 @@ export function createPieceSession(piece, opts = {}) {
           : 'Try a 4-bar loop in Wait-Mode or at 75% speed until every note feels effortless.',
       },
       telemetry: {
-        keyEstimate: piece.key || { root: 0, mode: 'maj', label: 'C Major' },
+        keyEstimate: piece.keyEstimate
+          || (piece.key && typeof piece.key === 'object' ? piece.key : { root: 0, mode: 'maj', label: typeof piece.key === 'string' && piece.key ? piece.key : 'C Major' }),
         uniqueChordsCount: Math.max(2, Math.min(8, Math.round((endBar - startBar + 1) / 2) + 1)),
         usesBothHands,
         usesSustainPedal: flowUsedPedal,

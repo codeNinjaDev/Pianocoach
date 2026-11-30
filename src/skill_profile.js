@@ -640,6 +640,211 @@ export function summarizeProfileForAi(profile) {
   ].join('\n');
 }
 
+const SP_MAX_SAVED_DRILLS_PER_PROFILE = 12;
+
+function spFiniteNum(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function spSanitizeText(val, maxLen, fallback) {
+  if (typeof val !== 'string') return fallback;
+  const clean = val.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen).trim();
+  return clean || fallback;
+}
+
+function spRound4(val) {
+  return Math.round(val * 10000) / 10000;
+}
+
+function spBuildDefaultDrillSections(totalBars) {
+  const secs = [];
+  for (let start = 1; start <= totalBars; start += 4) {
+    const end = Math.min(totalBars, start + 3);
+    secs.push({
+      id: `bars-${start}-${end}`,
+      label: start === end ? `Bar ${start}` : `Bars ${start}–${end}`,
+      startBar: start,
+      endBar: end,
+    });
+  }
+  return secs;
+}
+
+function spNormalizeKeyEstimate(rawEstimate, keyLabel) {
+  if (rawEstimate && typeof rawEstimate === 'object' && !Array.isArray(rawEstimate)) {
+    const rootNum = spFiniteNum(rawEstimate.root);
+    const mode = rawEstimate.mode === 'min' ? 'min' : (rawEstimate.mode === 'maj' ? 'maj' : null);
+    if (rootNum !== null && mode) {
+      const root = spClamp(Math.round(rootNum), 0, 11);
+      return {
+        root,
+        mode,
+        label: spSanitizeText(rawEstimate.label, 40, keyLabel || 'C Major'),
+      };
+    }
+  }
+  return { root: 0, mode: 'maj', label: keyLabel || 'C Major' };
+}
+
+export function sanitizeSavedDrills(rawDrills) {
+  if (!Array.isArray(rawDrills)) return [];
+  const out = [];
+  const counts = { adult: 0, kid: 0 };
+  const seen = { adult: new Set(), kid: new Set() };
+
+  for (let idx = 0; idx < rawDrills.length; idx++) {
+    const item = rawDrills[idx];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const cleanId = typeof item.id === 'string'
+      ? item.id.replace(/[<>]/g, '').trim().slice(0, 80)
+      : '';
+    if (!cleanId) continue;
+
+    const profileId = item.profileId === 'kid' ? 'kid' : 'adult';
+    if (counts[profileId] >= SP_MAX_SAVED_DRILLS_PER_PROFILE) continue;
+    if (seen[profileId].has(cleanId)) continue;
+    if (!Array.isArray(item.notes)) continue;
+
+    const rawBpm = spFiniteNum(item.bpm);
+    const bpm = rawBpm !== null ? spClamp(Math.round(rawBpm), 48, 160) : 84;
+    const rawMeter = spFiniteNum(item.beatsPerMeasure);
+    const beatsPerMeasure = rawMeter !== null ? spClamp(Math.round(rawMeter), 2, 6) : 4;
+    const maxTotalBeats = 8 * beatsPerMeasure;
+
+    const validatedNotes = [];
+    for (let i = 0; i < item.notes.length && validatedNotes.length < 256; i++) {
+      const entry = item.notes[i];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const midiNum = spFiniteNum(entry.midi);
+      const beatNum = spFiniteNum(entry.beat);
+      if (midiNum === null || beatNum === null) continue;
+
+      const midi = spClamp(Math.round(midiNum), 21, 108);
+      const beat = spRound4(spClamp(beatNum, 0, maxTotalBeats - 0.125));
+      const rawDur = spFiniteNum(entry.dur);
+      const dur = spRound4(rawDur !== null ? spClamp(rawDur, 0.125, 8) : 1);
+      const rawVel = spFiniteNum(entry.vel);
+      const vel = rawVel !== null ? spClamp(Math.round(rawVel), 24, 118) : 76;
+      const rawHand = typeof entry.hand === 'string' ? entry.hand.trim().toLowerCase() : '';
+      const hand = rawHand === 'lh' || rawHand === 'rh' ? rawHand : (midi < 60 ? 'lh' : 'rh');
+
+      validatedNotes.push({
+        midi,
+        beat,
+        dur,
+        vel,
+        hand,
+        bar: spClamp(Math.floor(beat / beatsPerMeasure) + 1, 1, 8),
+        _origIdx: i,
+      });
+    }
+
+    if (validatedNotes.length === 0) continue;
+
+    validatedNotes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi) || (a._origIdx - b._origIdx));
+    const maxEndBeat = validatedNotes.reduce((m, n) => Math.max(m, n.beat + n.dur), beatsPerMeasure);
+    const totalBars = spClamp(Math.ceil(maxEndBeat / beatsPerMeasure), 1, 8);
+    const notes = validatedNotes.map(({ _origIdx, ...n }) => ({
+      ...n,
+      bar: spClamp(Math.floor(n.beat / beatsPerMeasure) + 1, 1, totalBars),
+    }));
+
+    let sections = [];
+    if (Array.isArray(item.sections)) {
+      for (let i = 0; i < item.sections.length && sections.length < 8; i++) {
+        const s = item.sections[i];
+        if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
+        const sStart = spFiniteNum(s.startBar);
+        const sEnd = spFiniteNum(s.endBar);
+        if (sStart === null || sEnd === null) continue;
+        const startBar = spClamp(Math.round(sStart), 1, totalBars);
+        const endBar = spClamp(Math.round(sEnd), startBar, totalBars);
+        const fallbackLabel = startBar === endBar ? `Bar ${startBar}` : `Bars ${startBar}–${endBar}`;
+        sections.push({
+          id: spSanitizeText(s.id, 40, `bars-${startBar}-${endBar}`),
+          label: spSanitizeText(s.label, 40, fallbackLabel),
+          startBar,
+          endBar,
+        });
+      }
+    }
+    if (sections.length === 0) {
+      sections = spBuildDefaultDrillSections(totalBars);
+    }
+
+    const rawPedal = Array.isArray(item.pedalEvents)
+      ? item.pedalEvents
+      : (Array.isArray(item.pedal) ? item.pedal : []);
+    const pedal = [];
+    for (let i = 0; i < rawPedal.length && pedal.length < 64; i++) {
+      const p = rawPedal[i];
+      if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+      const pBeat = spFiniteNum(p.beat);
+      const pVal = spFiniteNum(p.value);
+      if (pBeat === null || pVal === null) continue;
+      pedal.push({
+        beat: spRound4(spClamp(pBeat, 0, maxTotalBeats)),
+        value: spClamp(Math.round(pVal), 0, 127),
+      });
+    }
+    pedal.sort((a, b) => a.beat - b.beat);
+
+    const rawChords = Array.isArray(item.chordLabels) ? item.chordLabels : [];
+    const chordLabels = [];
+    for (let i = 0; i < rawChords.length && chordLabels.length < 32; i++) {
+      const c = rawChords[i];
+      if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+      const cBeat = spFiniteNum(c.beat);
+      const cSym = spSanitizeText(c.chord, 24, '');
+      if (cBeat === null || !cSym) continue;
+      chordLabels.push({
+        beat: spRound4(spClamp(cBeat, 0, maxTotalBeats)),
+        chord: cSym,
+      });
+    }
+    chordLabels.sort((a, b) => a.beat - b.beat);
+
+    const title = spSanitizeText(item.title, 80, 'Custom 4-Bar Micro-Etude');
+    const goal = spSanitizeText(item.goal !== undefined ? item.goal : item.audiateCue, 160, '');
+    const audiateCue = spSanitizeText(item.audiateCue !== undefined ? item.audiateCue : item.goal, 160, goal);
+    const rawKey = typeof item.key === 'string'
+      ? item.key
+      : (typeof item.key?.label === 'string' ? item.key.label : '');
+    const key = spSanitizeText(rawKey, 40, 'C Major');
+    const composer = spSanitizeText(item.composer, 60, 'Gemini 4 Hydrogen Coach');
+
+    out.push({
+      id: cleanId,
+      isAiDrill: true,
+      source: 'ai-drill',
+      profileId,
+      title,
+      composer,
+      goal,
+      audiateCue,
+      key,
+      keyEstimate: spNormalizeKeyEstimate(item.keyEstimate, key),
+      bpm,
+      beatsPerMeasure,
+      totalBars,
+      sections,
+      notes,
+      pedal,
+      pedalEvents: pedal,
+      chordLabels,
+    });
+    seen[profileId].add(cleanId);
+    counts[profileId] += 1;
+  }
+
+  return out;
+}
+
 export function migrateSavedProfileStore(saved, units = []) {
   const raw = saved && typeof saved === 'object' ? saved : {};
   const safeUnits = Array.isArray(units) ? units : [];
@@ -707,7 +912,7 @@ export function migrateSavedProfileStore(saved, units = []) {
       adult: adultProfile,
       kid: kidProfile,
     },
-    savedDrills: Array.isArray(raw.savedDrills) ? raw.savedDrills.slice(0, 12) : [],
+    savedDrills: sanitizeSavedDrills(raw.savedDrills),
     cueFadingMode: ['full', 'ghost', 'memory'].includes(raw.cueFadingMode) ? raw.cueFadingMode : 'full',
   };
 }
