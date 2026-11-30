@@ -1789,5 +1789,93 @@ await testAsync('callOptionalAiTutor OpenAI path handles null/omitted responseMi
   }
 });
 
+// ============================================================================
+// 14. Grand Staff Sheet Music Engraving Engine (src/notation.js)
+// ============================================================================
+import {
+  parseKeySignature,
+  midiToStaffNote,
+  classifyNoteDuration,
+  buildSheetScoreFromSong,
+  buildGrandStaffLayout,
+  renderGrandStaffSvg,
+} from '../src/notation.js';
+
+console.log('\n14. Grand Staff Sheet Music Engraving Engine');
+
+test('parseKeySignature & midiToStaffNote spell sharps, flats & Middle C accurately', () => {
+  const gMaj = parseKeySignature('G Major');
+  assert.equal(gMaj.sharps, 1);
+  assert.equal(gMaj.flats, 0);
+  assert.equal(gMaj.accByLetter.F, 1);
+
+  const ebMaj = parseKeySignature('Eb Major');
+  assert.equal(ebMaj.flats, 3);
+  assert.equal(ebMaj.preferFlats, true);
+  assert.equal(ebMaj.accByLetter.B, -1);
+  assert.equal(ebMaj.accByLetter.E, -1);
+  assert.equal(ebMaj.accByLetter.A, -1);
+
+  const midC = midiToStaffNote(60, gMaj);
+  assert.equal(midC.letter, 'C');
+  assert.equal(midC.octave, 4);
+  assert.equal(midC.diatonicStep, 28);
+
+  const fSharpInG = midiToStaffNote(66, gMaj);
+  assert.equal(fSharpInG.letter, 'F');
+  assert.equal(fSharpInG.accidental, 1);
+
+  const bFlatInEb = midiToStaffNote(70, ebMaj);
+  assert.equal(bFlatInEb.letter, 'B');
+  assert.equal(bFlatInEb.accidental, -1);
+
+  assert.equal(classifyNoteDuration(4).kind, 'whole');
+  assert.equal(classifyNoteDuration(3).kind, 'dotted-half');
+  assert.equal(classifyNoteDuration(2).kind, 'half');
+  assert.equal(classifyNoteDuration(1).kind, 'quarter');
+  assert.equal(classifyNoteDuration(0.5).kind, 'eighth');
+});
+
+test('buildGrandStaffLayout & renderGrandStaffSvg engrave Bach Minuet in G with 4 bars/system, vector clefs & Cue Fading', () => {
+  const bach = getRepertoirePiece('bach_minuet_g');
+  assert.ok(bach);
+
+  // Full 16-bar piece -> 4 systems of 4 bars
+  const fullLayout = buildGrandStaffLayout(bach, { startBar: 1, endBar: 16, barsPerSystem: 4, cueMode: 'full' });
+  assert.equal(fullLayout.systems.length, 4, '16-bar piece should lay out as 4 systems of 4 bars');
+  assert.equal(fullLayout.keySig.sharps, 1, 'Minuet in G must have 1 sharp in key signature');
+
+  // 4-bar loop -> 1 crisp system
+  const svgFull = renderGrandStaffSvg(bach, { startBar: 1, endBar: 4, barsPerSystem: 4, cueMode: 'full' });
+  assert.ok(svgFull.includes('data-sheet-system="0"'));
+  assert.ok(!svgFull.includes('data-sheet-system="1"'), 'Bars 1-4 should fit in 1 system');
+  assert.ok(svgFull.includes('sheet-note-label'), 'Full cue mode must render note letter labels');
+  assert.ok(svgFull.includes('class="sheet-clef"'), 'Must use vector SVG clefs (not fragile Plane-1 Unicode)');
+  assert.ok(!svgFull.includes('𝄞') && !svgFull.includes('𝄢'), 'Must never rely on Plane-1 Unicode clef glyphs');
+
+  // Memory cue mode -> pure sight-reading with ZERO note letters
+  const svgMem = renderGrandStaffSvg(bach, { startBar: 1, endBar: 4, barsPerSystem: 4, cueMode: 'memory' });
+  assert.ok(!svgMem.includes('sheet-note-label'), 'Memory cue mode must hide all note letter labels');
+});
+
+test('buildSheetScoreFromSong converts Song Builder two-hand arrangement (Let It Be) into Grand Staff SVG with chord symbols', () => {
+  const letItBe = SONG_LIBRARY.find(s => /let it be/i.test(s.title));
+  assert.ok(letItBe);
+  const parsed = parseChordSheet(letItBe.sheet, letItBe.title);
+  const song = buildLessonFromSong({ ...parsed, bpm: letItBe.bpm, source: 'library' });
+  const arr = arrangeSongForPiano(song, { startBar: 0, style: 'auto', speed: 1.0 });
+  const score = buildSheetScoreFromSong(song, arr);
+
+  assert.ok(score.notes.length >= 24, 'Song sheet score must contain quantized two-hand notes');
+  assert.ok(score.notes.some(n => n.hand === 'rh'), 'Must include RH treble notes');
+  assert.ok(score.notes.some(n => n.hand === 'lh'), 'Must include LH bass notes');
+  assert.equal(score.chordMarkers.length, song.bars.length, 'Chord markers must align 1-to-1 with song bars');
+
+  const svg = renderGrandStaffSvg(score, { startBar: 1, endBar: Math.min(8, score.totalBars), barsPerSystem: 4, cueMode: 'full' });
+  assert.ok(svg.includes('data-sheet-bar-hit="1"'));
+  assert.ok(svg.includes('>C<') && svg.includes('>G<') && svg.includes('>Am<'), 'Song sheet SVG must display chord symbols above staff');
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);
+
 

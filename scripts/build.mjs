@@ -18,6 +18,7 @@ const moduleOrder = [
   'coach.js',
   'skill_profile.js',
   'repertoire.js',
+  'notation.js',
   'app.js',
 ];
 

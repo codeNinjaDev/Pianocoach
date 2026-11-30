@@ -274,14 +274,19 @@ def run_tests():
         assert "Minuet in G Major" in page.locator("#repPieceTitle").inner_text()
         assert "3/4" in page.locator("#repPieceMeta").inner_text()
         assert page.locator("#repLoopChips button").count() == 5, "Should show Full Piece + 4 four-bar loop chips"
+        assert page.locator("#repSheetMusicWrap").is_visible(), "Grand Staff Sheet Music should be visible by default in Both mode"
+        assert page.locator('#repSheetMusicBody [data-sheet-system]').count() == 4, "Full 16-bar Bach Minuet should render 4 systems"
 
         # Toggle RH, Wait, 75%, Bars 1-4 loop -> Start Wait-Mode Practice
         page.locator('.rep-hand-btn[data-hand="rh"]').click()
         page.locator('.rep-mode-btn[data-mode="wait"]').click()
         page.locator('.rep-speed-btn[data-speed="0.75"]').click()
         page.locator('#repLoopChips button[data-rep-section="0"]').click()
+        assert page.locator('#repSheetMusicBody [data-sheet-system]').count() == 1, "Bars 1-4 loop should render 1 clean system"
+        assert page.locator('#repSheetMusicBody .sheet-note-label').count() > 0, "Full cue mode should show note letters on sheet music"
         page.locator("#repStartBtn").click()
-        assert page.locator("#waterfallWrap").is_visible(), "Wait-Mode Practice should auto-open Waterfall"
+        assert page.locator("#waterfallWrap").is_visible(), "Wait-Mode Practice should auto-open Waterfall in Both mode"
+        assert page.locator('#repSheetMusicBody [data-note-state="active"]').count() >= 1, "Wait-Mode should highlight active target note on staff"
         prompt0 = page.locator("#repLivePrompt").inner_text()
         assert "Slice 1/" in prompt0 and "D5" in prompt0, f"Expected Slice 1 targeting D5, got: {prompt0}"
 
@@ -289,19 +294,31 @@ def run_tests():
         page.locator('#pianoKeys button[data-midi="74"]').click()
         prompt1 = page.locator("#repLivePrompt").inner_text()
         assert "Slice 2/" in prompt1 and "G4" in prompt1, f"Expected Slice 2 targeting G4 after D5 hit, got: {prompt1}"
+        assert page.locator('#repSheetMusicBody [data-note-state="done"]').count() >= 1, "Played note should turn green (done) on staff"
         page.locator('#pianoKeys button[data-midi="67"]').click()
         prompt2 = page.locator("#repLivePrompt").inner_text()
         assert "Slice 3/" in prompt2 and "A4" in prompt2, f"Expected Slice 3 targeting A4 after G4 hit, got: {prompt2}"
 
-        # Verify Adaptive Cue Fading badge cycling (Full -> Ghost -> Memory -> Full) & CSS classes on #pianoKeys
+        # Verify Adaptive Cue Fading badge cycling (Full -> Ghost -> Memory -> Full) on both piano & sheet music
         page.locator("#repCueFadeBadge").click()
         assert "Ghost" in page.locator("#repCueFadeBadge").inner_text()
         assert "cue-ghost" in (page.locator("#pianoKeys").get_attribute("class") or "")
         page.locator("#repCueFadeBadge").click()
         assert "Memory" in page.locator("#repCueFadeBadge").inner_text()
         assert "cue-memory" in (page.locator("#pianoKeys").get_attribute("class") or "")
+        assert page.locator('#repSheetMusicBody .sheet-note-label').count() == 0, "Memory mode should hide all note letters on sheet music"
         page.locator("#repCueFadeBadge").click()
         assert "Full" in page.locator("#repCueFadeBadge").inner_text()
+        assert page.locator('#repSheetMusicBody .sheet-note-label').count() > 0, "Full mode should restore note letters on sheet music"
+
+        # Verify Sheet / Waterfall / Both view toggle
+        page.locator('.rep-view-btn[data-view="waterfall"]').click()
+        assert page.locator("#repSheetMusicWrap").is_hidden(), "Waterfall-only view should hide sheet music"
+        page.locator('.rep-view-btn[data-view="sheet"]').click()
+        assert page.locator("#repSheetMusicWrap").is_visible(), "Sheet-only view should show sheet music"
+        assert page.locator("#waterfallWrap").is_hidden(), "Sheet-only view should close Waterfall"
+        page.locator('.rep-view-btn[data-view="both"]').click()
+        assert page.locator("#repSheetMusicWrap").is_visible() and page.locator("#waterfallWrap").is_visible()
         page.locator("#repStartBtn").click()  # stop practice
 
         # Verify .mid upload (#repUploadMidInput) with a valid generated SMF Format 0 buffer
@@ -440,9 +457,17 @@ def run_tests():
         page.locator("#waterfallCloseBtn").click()
         print("  PASS  MIDI Recorder & Positive Coach Review (record, Coach Note, Waterfall Replay, copy, clear)")
 
-        # 2b-song. Verify Expressive Two-Hand Song Player & Gapped Metronome in Stage 4
+        # 2b-song. Verify Expressive Two-Hand Song Player, Grand Staff Sheet Music & Gapped Metronome in Stage 4
         page.locator('.song-stage-btn[data-stage="play"]').click()
+        assert page.locator("#songSheetMusicWrap").is_visible(), "Song Builder Stage 4 should show Grand Staff Sheet Music"
+        assert page.locator('#songSheetMusicBody [data-sheet-system]').count() >= 1
         page.locator("#songStyleSelect").select_option("arpeggio")
+        assert "Arpeggio" in page.locator("#songSheetMeta").inner_text(), "Changing style to Arpeggio should update sheet music header"
+        page.locator("#songCueFadeBadge").click()  # Full -> Ghost
+        page.locator("#songCueFadeBadge").click()  # Ghost -> Memory
+        assert page.locator('#songSheetMusicBody .sheet-note-label').count() == 0, "Memory mode must hide note letters in Song sheet music"
+        page.locator("#songCueFadeBadge").click()  # Memory -> Full
+        assert page.locator('#songSheetMusicBody .sheet-note-label').count() > 0
         page.locator("#songSpeedBtn").click()
         assert "75%" in page.locator("#songSpeedBtn").inner_text()
         page.locator("#songMetronomeBtn").click()
@@ -458,7 +483,7 @@ def run_tests():
         assert "Stop Song" in page.locator("#songPreviewBtn").inner_text()
         page.locator("#songPreviewBtn").click()
         assert "Play Song" in page.locator("#songPreviewBtn").inner_text()
-        print("  PASS  Expressive Two-Hand Song Player (styles, 75% speed, Play/Stop) & Gapped Metronome")
+        print("  PASS  Expressive Two-Hand Song Player, Grand Staff Sheet Music (styles, Cue Fade, 75% speed) & Gapped Metronome")
 
         # 2c. Verify Piano Waterfall View, Full-Screen Waterfall & 61/88-Key Full Keyboard View
         assert page.locator("#waterfallWrap").is_hidden(), "Waterfall should start closed by default"
