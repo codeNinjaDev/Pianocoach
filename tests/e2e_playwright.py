@@ -104,6 +104,7 @@ def run_tests():
 
         # 2. Verify Song Builder (Custom Chord Sheet -> 4-Stage Lesson)
         page.locator('.main-tab-btn[data-tab="sheet"]').click()
+        page.locator("#toggleEditorBtn").click()
         custom_sheet = """{title: My Bittersweet Ballad}
 [Verse]
 [C]Walking in the [G]morning sun
@@ -128,6 +129,26 @@ def run_tests():
         page.locator('.song-stage-btn[data-stage="play"]').click()
         assert page.locator("#songPlayBars button").count() == 9
         print("  PASS  Song Builder custom ChordPro upload & 4-stage lesson generation")
+
+        # 2b. Verify MIDI Recorder (Record -> Play Back -> Copy MIDI -> Clear)
+        page.locator("#clearBtn").click()
+        page.locator("#recBtn").click()
+        page.locator('#pianoKeys button[data-midi="60"]').click()
+        page.wait_for_timeout(120)
+        page.locator('#pianoKeys button[data-midi="64"]').click()
+        page.wait_for_timeout(120)
+        page.locator('#pianoKeys button[data-midi="67"]').click()
+        page.wait_for_timeout(120)
+        page.locator("#recBtn").click()
+        assert page.locator("#recActions").is_visible(), "MIDI Recorder actions should appear after stopping"
+        assert "Play (3)" in page.locator("#recPlayBtn").inner_text()
+        page.locator("#recPlayBtn").click()
+        page.wait_for_timeout(200)
+        page.locator("#recCopyBtn").click()
+        page.wait_for_timeout(100)
+        page.locator("#recClearBtn").click()
+        assert page.locator("#recActions").is_hidden(), "MIDI Recorder actions should hide after Clear"
+        print("  PASS  MIDI Recorder (record, play back, copy MIDI, clear)")
 
         # 3. Verify Real DSP Audio Analyzer (Demo Track -> Key + Chords -> Lesson)
         page.locator('.main-tab-btn[data-tab="audio"]').click()

@@ -1,7 +1,9 @@
 // ============================================================================
 // KeySense Audio Synth (Web Audio + iOS AudioSession + WAV Fallback),
-// Web MIDI Controller & Optional BYO AI Tutor
+// Web MIDI Controller, MIDI Recorder/Exporter & Optional BYO AI Tutor
 // ============================================================================
+
+import { midiName } from './theory.js';
 
 export class SoundEngine {
   constructor() {
@@ -532,3 +534,174 @@ export async function callOptionalAiTutor({ provider, apiKey, prompt }) {
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
   }
 }
+
+// ============================================================================
+// Real-Time MIDI Recorder, Playback Engine & Standard MIDI File (.mid) Encoder
+// ============================================================================
+export class MidiRecorder {
+  constructor() {
+    this.recording = false;
+    this.startMs = 0;
+    this.events = [];      // [{ t, type: 'noteOn'|'noteOff'|'cc', midi?, vel?, controller?, value? }]
+    this.activeNotes = new Set();
+    this.lastTake = null;  // { events, durationMs, noteCount }
+  }
+
+  start(nowMs = Date.now()) {
+    this.recording = true;
+    this.startMs = nowMs;
+    this.events = [];
+    this.activeNotes.clear();
+  }
+
+  recordNoteOn(midi, velocity = 0.82, nowMs = Date.now()) {
+    if (!this.recording) return;
+    const t = Math.max(0, Math.round(nowMs - this.startMs));
+    const vel = Math.max(1, Math.min(127, Math.round(velocity <= 1 ? velocity * 127 : velocity)));
+    this.activeNotes.add(midi);
+    this.events.push({ t, type: 'noteOn', midi, vel });
+  }
+
+  recordNoteOff(midi, nowMs = Date.now()) {
+    if (!this.recording) return;
+    const t = Math.max(0, Math.round(nowMs - this.startMs));
+    this.activeNotes.delete(midi);
+    this.events.push({ t, type: 'noteOff', midi, vel: 0 });
+  }
+
+  recordSustain(isDown, nowMs = Date.now()) {
+    if (!this.recording) return;
+    const t = Math.max(0, Math.round(nowMs - this.startMs));
+    this.events.push({ t, type: 'cc', controller: 64, value: isDown ? 127 : 0 });
+  }
+
+  stop(nowMs = Date.now()) {
+    if (!this.recording) return this.lastTake;
+    this.recording = false;
+    const endT = Math.max(0, Math.round(nowMs - this.startMs));
+    // Close any notes still held when Stop was pressed
+    for (const midi of this.activeNotes) {
+      this.events.push({ t: endT, type: 'noteOff', midi, vel: 0 });
+    }
+    this.activeNotes.clear();
+
+    if (!this.events.length) {
+      this.lastTake = null;
+      return null;
+    }
+
+    // Trim leading silence so playback starts immediately on note 1
+    const firstT = this.events[0].t;
+    const trimmed = this.events.map(e => ({ ...e, t: Math.max(0, e.t - firstT) }));
+    const durationMs = trimmed.length ? trimmed[trimmed.length - 1].t : 0;
+    const noteCount = trimmed.filter(e => e.type === 'noteOn').length;
+    this.lastTake = { events: trimmed, durationMs, noteCount };
+    return this.lastTake;
+  }
+
+  clear() {
+    this.recording = false;
+    this.events = [];
+    this.activeNotes.clear();
+    this.lastTake = null;
+  }
+}
+
+function writeVlq(val) {
+  let v = Math.max(0, Math.round(val));
+  const bytes = [v & 0x7f];
+  v >>= 7;
+  while (v > 0) {
+    bytes.unshift((v & 0x7f) | 0x80);
+    v >>= 7;
+  }
+  return bytes;
+}
+
+// Encodes recorded MIDI events into a standard SMF Format 0 binary .mid file (120 BPM, 480 TPQ)
+export function encodeStandardMidiFile(events, bpm = 120) {
+  const tpq = 480;
+  const usPerBeat = Math.round(60000000 / Math.max(30, Math.min(240, bpm)));
+  const msPerTick = 60000 / (Math.max(30, Math.min(240, bpm)) * tpq);
+
+  const track = [];
+  // Meta event: Set Tempo (FF 51 03 tt tt tt)
+  track.push(0x00, 0xff, 0x51, 0x03, (usPerBeat >> 16) & 0xff, (usPerBeat >> 8) & 0xff, usPerBeat & 0xff);
+
+  const sorted = [...(events || [])].sort((a, b) => a.t - b.t);
+  let lastTick = 0;
+  for (const ev of sorted) {
+    const tick = Math.max(lastTick, Math.round((ev.t || 0) / msPerTick));
+    const delta = tick - lastTick;
+    lastTick = tick;
+
+    if (ev.type === 'noteOn') {
+      const vel = Math.max(1, Math.min(127, ev.vel || 96));
+      track.push(...writeVlq(delta), 0x90, ev.midi & 0x7f, vel);
+    } else if (ev.type === 'noteOff') {
+      track.push(...writeVlq(delta), 0x80, ev.midi & 0x7f, 0x00);
+    } else if (ev.type === 'cc') {
+      track.push(...writeVlq(delta), 0xb0, (ev.controller ?? 64) & 0x7f, (ev.value ?? 0) & 0x7f);
+    }
+  }
+
+  // Meta event: End of Track (FF 2F 00)
+  track.push(0x00, 0xff, 0x2f, 0x00);
+
+  const trackLen = track.length;
+  const out = new Uint8Array(14 + 8 + trackLen);
+  // Header chunk: MThd, len=6, format=0, ntrks=1, division=tpq
+  out.set([
+    0x4d, 0x54, 0x68, 0x64,
+    0x00, 0x00, 0x00, 0x06,
+    0x00, 0x00,
+    0x00, 0x01,
+    (tpq >> 8) & 0xff, tpq & 0xff,
+    // Track chunk: MTrk, len
+    0x4d, 0x54, 0x72, 0x6b,
+    (trackLen >>> 24) & 0xff, (trackLen >>> 16) & 0xff, (trackLen >>> 8) & 0xff, trackLen & 0xff,
+  ], 0);
+  out.set(track, 22);
+  return out;
+}
+
+export function formatMidiTakeForCopy(take, flat = false) {
+  if (!take || !take.events || !take.events.length) return '';
+  const notes = [];
+  const open = new Map();
+  for (const ev of take.events) {
+    if (ev.type === 'noteOn') {
+      open.set(ev.midi, { t: ev.t, midi: ev.midi, vel: ev.vel });
+    } else if (ev.type === 'noteOff' && open.has(ev.midi)) {
+      const start = open.get(ev.midi);
+      open.delete(ev.midi);
+      notes.push({
+        tSec: Number((start.t / 1000).toFixed(2)),
+        durSec: Number((Math.max(40, ev.t - start.t) / 1000).toFixed(2)),
+        midi: start.midi,
+        note: midiName(start.midi, flat),
+        vel: start.vel,
+      });
+    }
+  }
+  for (const [, start] of open) {
+    notes.push({
+      tSec: Number((start.t / 1000).toFixed(2)),
+      durSec: 0.5,
+      midi: start.midi,
+      note: midiName(start.midi, flat),
+      vel: start.vel,
+    });
+  }
+  notes.sort((a, b) => a.tSec - b.tSec || a.midi - b.midi);
+
+  const lines = [
+    `# KeySense MIDI Recording (${(take.durationMs / 1000).toFixed(1)}s · ${notes.length} notes)`,
+    ...notes.map(n => `${n.tSec.toFixed(2)}s\t${n.note} (${n.midi})\tdur:${n.durSec.toFixed(2)}s\tvel:${n.vel}`),
+    '',
+    'JSON:',
+    JSON.stringify({ format: 'keysense-midi-v1', durationMs: take.durationMs, notes, events: take.events }),
+  ];
+  return lines.join('\n');
+}
+

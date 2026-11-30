@@ -43,7 +43,13 @@ import {
   synthesizeProgressionPcm,
   encodePcmToWavBuffer,
 } from './audio_dsp.js';
-import { SoundEngine, callOptionalAiTutor } from './audio_midi.js';
+import {
+  SoundEngine,
+  MidiRecorder,
+  encodeStandardMidiFile,
+  formatMidiTakeForCopy,
+  callOptionalAiTutor,
+} from './audio_midi.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
 
@@ -94,11 +100,13 @@ function saveData(store) {
 export function initApp() {
   const sound = new SoundEngine();
   sound.timbre = 'harpsichord';
+  const recorder = new MidiRecorder();
   const saved = loadSavedData();
 
   const state = {
     tab: 'handel', // 'handel' | 'coach' | 'sheet' | 'audio' | 'jam'
     toolsBarOpen: false,
+    showQwerty: false,
     octaveShift: 0, // -12, 0, +12
     latch: true,
     plainOnly: !!saved.plainOnly,
@@ -115,6 +123,8 @@ export function initApp() {
     handelFactIdx: 0,
     handelTrickIdx: 0,
     handelStepIdx: 0,
+    handelTricksOpen: false,
+    handelWhyOpen: false,
     handelDoneTricks: new Set(),
     handelBanner: '',
     handelBricks: ['palace', 'trumpet', 'castle', 'magnet'],
@@ -123,6 +133,7 @@ export function initApp() {
     completedDays: new Set(saved.completedDays || []),
     currentDay: saved.currentDay || 1,
     lessonStepIdx: 0,
+    coachWhyOpen: false,
     lessonBanner: '',
 
     // Song Builder state
@@ -136,7 +147,12 @@ export function initApp() {
     songBarIdx: 0,
     songShowHint: true,
     songMetronomeOn: false,
-    songEditorOpen: true,
+    songEditorOpen: false,
+
+    // MIDI Recorder playback state
+    recPlaying: false,
+    recPlayTimers: [],
+    recTickTimer: null,
 
     // Audio / MP3 & Links state
     audioAnalysis: null, // { title, duration, bpm, key, keyLabel, peaks, segments }
@@ -263,11 +279,14 @@ export function initApp() {
         replayCurrentTargetHandsFree();
         return;
       }
+      const vel = Math.max(0.25, d2 / 127);
+      recorder.recordNoteOn(d1, vel);
       state.sustainedNotes.delete(d1);
       state.activeNotes.add(d1);
-      sound.noteOn(d1, Math.max(0.25, d2 / 127));
+      sound.noteOn(d1, vel);
       onNotesChanged(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+      recorder.recordNoteOff(d1);
       sound.noteOff(d1);
       if (state.sustainPedal) {
         state.sustainedNotes.add(d1);
@@ -277,6 +296,7 @@ export function initApp() {
       }
     } else if (cmd === 0xb0 && d1 === 64) {
       state.sustainPedal = d2 >= 64;
+      recorder.recordSustain(state.sustainPedal);
       sound.setSustain(state.sustainPedal);
       const badge = $('pedalBadge');
       if (badge) badge.classList.toggle('hidden', !state.sustainPedal);
@@ -306,14 +326,15 @@ export function initApp() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.midi = midi;
-      btn.className = 'piano-white absolute top-0 bottom-0 flex flex-col justify-end items-center pb-1.5 rounded-b-md cursor-pointer focus:outline-none';
+      btn.className = 'piano-white absolute top-0 bottom-0 flex flex-col justify-end items-center pb-2 rounded-b-md cursor-pointer focus:outline-none';
       btn.style.left = `${idx * whiteW}%`;
       btn.style.width = `${whiteW}%`;
       const kb = OFF_TO_KB[off] || '';
       const isC = midi % 12 === 0;
+      const kbHtml = state.showQwerty ? `<span class="text-xs font-mono opacity-55 leading-none mb-0.5">${kb}</span>` : '';
       btn.innerHTML = `
-        <span class="text-xs font-mono opacity-55 leading-none mb-0.5 hidden sm:inline">${kb}</span>
-        <span class="text-xs ${isC ? 'font-bold' : 'opacity-75'} leading-none">${isC ? midiName(midi) : pcName(midi % 12)}</span>
+        ${kbHtml}
+        <span class="text-xs ${isC ? 'font-extrabold' : 'font-semibold opacity-80'} leading-none">${isC ? midiName(midi) : pcName(midi % 12)}</span>
       `;
       bindKeyButton(btn, midi);
       el.appendChild(btn);
@@ -325,11 +346,13 @@ export function initApp() {
       btn.type = 'button';
       btn.dataset.midi = midi;
       const bkW = whiteW * 0.64;
-      btn.className = 'piano-black absolute top-0 h-[60%] z-10 flex flex-col justify-end items-center pb-1 rounded-b-md cursor-pointer focus:outline-none';
+      btn.className = 'piano-black absolute top-0 h-[60%] z-10 flex flex-col justify-end items-center pb-1.5 rounded-b-md cursor-pointer focus:outline-none';
       btn.style.left = `${(afterWhite + 1) * whiteW - bkW / 2}%`;
       btn.style.width = `${bkW}%`;
       const kb = OFF_TO_KB[off] || '';
-      btn.innerHTML = `<span class="text-xs font-mono opacity-75 leading-none hidden sm:inline">${kb}</span>`;
+      btn.innerHTML = state.showQwerty
+        ? `<span class="text-xs font-mono opacity-80 leading-none">${kb}</span>`
+        : '';
       bindKeyButton(btn, midi);
       el.appendChild(btn);
     });
@@ -340,9 +363,12 @@ export function initApp() {
   function bindKeyButton(el, midi) {
     el.addEventListener('click', () => {
       if (!state.latch) return;
-      if (state.activeNotes.has(midi)) state.activeNotes.delete(midi);
-      else {
+      if (state.activeNotes.has(midi)) {
+        state.activeNotes.delete(midi);
+        recorder.recordNoteOff(midi);
+      } else {
         state.activeNotes.add(midi);
+        recorder.recordNoteOn(midi, 0.86);
         sound.playNote(midi, 0.86);
       }
       onNotesChanged(true);
@@ -350,11 +376,13 @@ export function initApp() {
     el.addEventListener('pointerdown', () => {
       if (state.latch) return;
       state.activeNotes.add(midi);
+      recorder.recordNoteOn(midi, 0.86);
       sound.noteOn(midi, 0.86);
       onNotesChanged(true);
     });
     const releaseKey = () => {
       if (!state.latch && state.activeNotes.has(midi)) {
+        recorder.recordNoteOff(midi);
         sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);
@@ -439,7 +467,7 @@ export function initApp() {
     if (!chord) {
       chordEl.textContent = 'Ready';
       jobEl.classList.add('hidden');
-      notesEl.textContent = 'Click keys, type A–K, or play your MIDI keyboard';
+      notesEl.textContent = 'Tap keys or play your MIDI keyboard';
     } else {
       chordEl.textContent = chord.symbol;
       const job = getChordJob(chord, activeKey);
@@ -479,7 +507,7 @@ export function initApp() {
       chip.type = 'button';
       chip.className = `px-2 py-0.5 rounded font-mono text-xs border transition-colors ${
         idx === state.history.length - 1
-          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-semibold'
+          ? 'bg-[var(--background)] text-[var(--primary)] border-[var(--primary)] font-semibold'
           : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
       }`;
       chip.textContent = ch.baseSymbol || ch.symbol;
@@ -499,7 +527,7 @@ export function initApp() {
 
   function renderCoachTab() {
     const doneCount = state.completedDays.size;
-    $('coachProgressText').textContent = `${doneCount} / 14 Days Complete`;
+    $('coachProgressText').textContent = `${doneCount} / 14`;
     $('coachProgressBar').style.width = `${Math.round((doneCount / 14) * 100)}%`;
 
     // Render 14-day compact grid split into Week 1 & Week 2
@@ -513,7 +541,7 @@ export function initApp() {
         btn.type = 'button';
         btn.className = `text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
           isCurrent
-            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+            ? 'bg-[var(--background)] text-[var(--primary)] border-[var(--primary)] font-bold'
             : isDone
             ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
             : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
@@ -523,13 +551,15 @@ export function initApp() {
             <span>Day ${lesson.day}</span>
             <span>${isDone ? '✓' : lesson.duration}</span>
           </div>
-          <div class="text-xs font-semibold truncate mt-0.5">${lesson.title}</div>
+          <div class="text-xs font-semibold mt-0.5">${lesson.title}</div>
         `;
         btn.addEventListener('click', () => {
           state.currentDay = lesson.day;
           state.lessonStepIdx = 0;
           state.lessonBanner = '';
           state.activeNotes.clear();
+          $('roadmapGridsWrap').classList.add('hidden');
+          $('toggleRoadmapBtn').textContent = 'All 14 Days ▾';
           persist();
           renderCoachTab();
           updatePianoVisuals();
@@ -637,7 +667,7 @@ export function initApp() {
   function renderSongTab() {
     const editorPanel = $('songEditorPanel');
     editorPanel.classList.toggle('hidden', !state.songEditorOpen);
-    $('toggleEditorBtn').textContent = state.songEditorOpen ? 'Hide Uploader' : '+ Upload / Change Song';
+    $('toggleEditorBtn').textContent = state.songEditorOpen ? 'Close ▴' : 'Change Song / Paste ▾';
 
     // Populate Library dropdown & Saved Songs chips
     const savedWrap = $('savedSongsRow');
@@ -1527,6 +1557,8 @@ export function initApp() {
 
   function renderHandelTricks() {
     const grid = $('handelTricksGrid');
+    grid.classList.toggle('hidden', !state.handelTricksOpen);
+    $('handelTrickCaret').textContent = state.handelTricksOpen ? '▴ Close' : '▾ Switch';
     grid.innerHTML = '';
     HANDEL_SECRETS.forEach((tr, idx) => {
       const isCur = idx === state.handelTrickIdx;
@@ -1535,7 +1567,7 @@ export function initApp() {
       b.type = 'button';
       b.className = `text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
         isCur
-          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+          ? 'bg-[var(--background)] text-[var(--primary)] border-[var(--primary)] font-bold'
           : isDone
           ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
           : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
@@ -1545,11 +1577,12 @@ export function initApp() {
           <span>Trick ${tr.num}</span>
           <span>${isDone ? '✓' : `${tr.steps.length} steps`}</span>
         </div>
-        <div class="text-xs font-semibold truncate mt-0.5">${tr.badge.replace(/^Trick #\d+\s*·\s*/, '')}</div>
+        <div class="text-xs font-semibold mt-0.5">${tr.badge.replace(/^Trick #\d+\s*·\s*/, '')}</div>
       `;
       b.addEventListener('click', () => {
         state.handelTrickIdx = idx;
         state.handelStepIdx = 0;
+        state.handelTricksOpen = false;
         state.handelBanner = '';
         state.activeNotes.clear();
         renderHandelTricks();
@@ -1736,10 +1769,174 @@ export function initApp() {
   function updateLatchUI() {
     const btn = $('latchBtn');
     btn.textContent = `Hold: ${state.latch ? 'On' : 'Off'}`;
-    btn.classList.toggle('bg-[var(--primary)]', state.latch);
-    btn.classList.toggle('text-[var(--primary-foreground)]', state.latch);
-    btn.classList.toggle('bg-[var(--card)]', !state.latch);
-    btn.classList.toggle('text-[var(--foreground)]', !state.latch);
+    btn.classList.toggle('border-[var(--primary)]', state.latch);
+    btn.classList.toggle('text-[var(--primary)]', state.latch);
+    btn.classList.toggle('border-[var(--card-border)]', !state.latch);
+    btn.classList.toggle('text-[var(--muted-foreground)]', !state.latch);
+  }
+
+  // ==========================================================================
+  // MIDI RECORDER: RECORD, PLAY BACK, COPY MIDI & DOWNLOAD .MID
+  // ==========================================================================
+  function stopMidiPlayback() {
+    state.recPlayTimers.forEach(t => clearTimeout(t));
+    state.recPlayTimers = [];
+    if (state.recPlaying) {
+      state.recPlaying = false;
+      sound.setSustain(false);
+      sound.allNotesOff();
+      state.activeNotes.clear();
+      state.sustainedNotes.clear();
+      state.sustainPedal = false;
+      $('pedalBadge')?.classList.add('hidden');
+      onNotesChanged(false);
+      updateRecUI();
+    }
+  }
+
+  function updateRecUI() {
+    const recBtn = $('recBtn');
+    const actions = $('recActions');
+    const playBtn = $('recPlayBtn');
+    if (recorder.recording) {
+      const sec = Math.floor((Date.now() - recorder.startMs) / 1000);
+      const mins = Math.floor(sec / 60);
+      const rem = String(sec % 60).padStart(2, '0');
+      const count = recorder.events.filter(e => e.type === 'noteOn').length;
+      recBtn.textContent = `■ Stop ${mins}:${rem}${count ? ` (${count})` : ''}`;
+      recBtn.classList.add('border-[var(--error)]', 'text-[var(--error)]');
+      recBtn.classList.remove('border-[var(--card-border)]', 'text-[var(--foreground)]');
+      actions.classList.add('hidden');
+      return;
+    }
+
+    recBtn.textContent = '● Rec';
+    recBtn.classList.remove('border-[var(--error)]', 'text-[var(--error)]');
+    recBtn.classList.add('border-[var(--card-border)]', 'text-[var(--foreground)]');
+
+    const take = recorder.lastTake;
+    if (take && take.noteCount > 0) {
+      actions.classList.remove('hidden');
+      playBtn.textContent = state.recPlaying ? '■ Stop' : `▶ Play (${take.noteCount})`;
+    } else {
+      actions.classList.add('hidden');
+    }
+  }
+
+  function toggleMidiRecording() {
+    stopMidiPlayback();
+    if (recorder.recording) {
+      clearInterval(state.recTickTimer);
+      state.recTickTimer = null;
+      recorder.stop();
+      updateRecUI();
+      return;
+    }
+    recorder.start();
+    updateRecUI();
+    state.recTickTimer = setInterval(updateRecUI, 400);
+  }
+
+  function toggleMidiPlayback() {
+    if (state.recPlaying) {
+      stopMidiPlayback();
+      return;
+    }
+    const take = recorder.lastTake;
+    if (!take || !take.events.length) return;
+    if (recorder.recording) toggleMidiRecording();
+
+    state.recPlaying = true;
+    state.activeNotes.clear();
+    state.sustainedNotes.clear();
+    sound.allNotesOff();
+    updateRecUI();
+
+    take.events.forEach(ev => {
+      const tid = setTimeout(() => {
+        if (!state.recPlaying) return;
+        if (ev.type === 'noteOn') {
+          state.sustainedNotes.delete(ev.midi);
+          state.activeNotes.add(ev.midi);
+          sound.noteOn(ev.midi, Math.max(0.25, (ev.vel || 96) / 127));
+          onNotesChanged(false);
+        } else if (ev.type === 'noteOff') {
+          sound.noteOff(ev.midi);
+          if (state.sustainPedal) {
+            state.sustainedNotes.add(ev.midi);
+          } else {
+            state.activeNotes.delete(ev.midi);
+            onNotesChanged(false);
+          }
+        } else if (ev.type === 'cc' && ev.controller === 64) {
+          state.sustainPedal = ev.value >= 64;
+          sound.setSustain(state.sustainPedal);
+          $('pedalBadge')?.classList.toggle('hidden', !state.sustainPedal);
+          if (!state.sustainPedal) {
+            state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
+            state.sustainedNotes.clear();
+            onNotesChanged(false);
+          }
+        }
+      }, ev.t);
+      state.recPlayTimers.push(tid);
+    });
+
+    const endTid = setTimeout(() => {
+      stopMidiPlayback();
+    }, take.durationMs + 500);
+    state.recPlayTimers.push(endTid);
+  }
+
+  async function copyRecordedMidi() {
+    const take = recorder.lastTake;
+    if (!take || !take.noteCount) return;
+    const text = formatMidiTakeForCopy(take, false);
+    const btn = $('recCopyBtn');
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch (_) {}
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (_) {}
+    }
+    btn.textContent = ok ? 'Copied ✓' : 'Copy Failed';
+    setTimeout(() => { btn.textContent = 'Copy MIDI'; }, 1800);
+  }
+
+  function downloadRecordedMidi() {
+    const take = recorder.lastTake;
+    if (!take || !take.noteCount) return;
+    const bytes = encodeStandardMidiFile(take.events, 120);
+    const blob = new Blob([bytes], { type: 'audio/midi' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `keysense-take-${new Date().toISOString().slice(11, 19).replace(/:/g, '-')}.mid`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function clearRecordedMidi() {
+    stopMidiPlayback();
+    clearInterval(state.recTickTimer);
+    state.recTickTimer = null;
+    recorder.clear();
+    updateRecUI();
   }
 
   function updateTopBadges() {
@@ -1762,7 +1959,7 @@ export function initApp() {
     }
   }
 
-  // Populate Song Library Dropdown (Handel Classics + 16 Iconic Songs)
+  // Populate Song Library Dropdown (Handel Classics + Iconic Songs)
   const ALL_LIBRARY_SONGS = [...HANDEL_SONGS, ...SONG_LIBRARY];
   const libSel = $('librarySelect');
   ALL_LIBRARY_SONGS.forEach((s, idx) => {
@@ -1778,6 +1975,17 @@ export function initApp() {
     $('toolsBar').classList.toggle('hidden', !state.toolsBarOpen);
     $('toggleToolsBarBtn').textContent = state.toolsBarOpen ? 'Tools ▴' : 'Tools ▾';
   });
+  $('showQwertyChk').addEventListener('change', (e) => {
+    state.showQwerty = !!e.target.checked;
+    buildPiano();
+  });
+
+  // MIDI Recorder Buttons
+  $('recBtn').addEventListener('click', toggleMidiRecording);
+  $('recPlayBtn').addEventListener('click', toggleMidiPlayback);
+  $('recCopyBtn').addEventListener('click', copyRecordedMidi);
+  $('recDownloadBtn').addEventListener('click', downloadRecordedMidi);
+  $('recClearBtn').addEventListener('click', clearRecordedMidi);
 
   document.querySelectorAll('.main-tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
   document.querySelectorAll('.song-stage-btn').forEach(b => b.addEventListener('click', () => {
@@ -1792,6 +2000,20 @@ export function initApp() {
   }));
 
   // Handel Studio Controls
+  $('toggleHandelTricksBtn').addEventListener('click', () => {
+    state.handelTricksOpen = !state.handelTricksOpen;
+    renderHandelTricks();
+  });
+  $('toggleHandelWhyBtn').addEventListener('click', () => {
+    state.handelWhyOpen = !state.handelWhyOpen;
+    $('handelDetailsPanel').classList.toggle('hidden', !state.handelWhyOpen);
+    $('toggleHandelWhyBtn').textContent = state.handelWhyOpen ? 'Hide Story ▴' : 'Story & Demos ▾';
+  });
+  $('toggleCoachWhyBtn').addEventListener('click', () => {
+    state.coachWhyOpen = !state.coachWhyOpen;
+    $('coachDetailsPanel').classList.toggle('hidden', !state.coachWhyOpen);
+    $('toggleCoachWhyBtn').textContent = state.coachWhyOpen ? 'Hide Idea ▴' : 'Idea & Ear Compare ▾';
+  });
   $('handelHarpsichordBtn').addEventListener('click', () => {
     sound.timbre = sound.timbre === 'harpsichord' ? 'rhodes' : 'harpsichord';
     updateTopBadges();
@@ -1800,6 +2022,7 @@ export function initApp() {
   $('handelFactBtn').addEventListener('click', () => {
     state.handelFactIdx = (state.handelFactIdx + 1) % HANDEL_FACTS.length;
     $('handelFactText').textContent = HANDEL_FACTS[state.handelFactIdx];
+    $('handelFactText').classList.remove('hidden');
   });
   $('handelDemoBtnA').addEventListener('click', () => {
     const tr = HANDEL_SECRETS[state.handelTrickIdx];
@@ -1908,7 +2131,7 @@ export function initApp() {
   $('toggleRoadmapBtn').addEventListener('click', () => {
     const wrap = $('roadmapGridsWrap');
     const hidden = wrap.classList.toggle('hidden');
-    $('toggleRoadmapBtn').textContent = hidden ? 'Show All 14 Days' : 'Hide Roadmap';
+    $('toggleRoadmapBtn').textContent = hidden ? 'All 14 Days ▾' : 'Close ▴';
   });
 
   // Song Builder Buttons
@@ -2155,10 +2378,17 @@ export function initApp() {
       heldKb.add(k);
       const midi = getBaseMidi() + KB_MAP[k];
       if (state.latch) {
-        if (state.activeNotes.has(midi)) state.activeNotes.delete(midi);
-        else { state.activeNotes.add(midi); sound.playNote(midi, 0.85); }
+        if (state.activeNotes.has(midi)) {
+          state.activeNotes.delete(midi);
+          recorder.recordNoteOff(midi);
+        } else {
+          state.activeNotes.add(midi);
+          recorder.recordNoteOn(midi, 0.85);
+          sound.playNote(midi, 0.85);
+        }
       } else {
         state.activeNotes.add(midi);
+        recorder.recordNoteOn(midi, 0.85);
         sound.noteOn(midi, 0.85);
       }
       onNotesChanged(true);
@@ -2170,6 +2400,7 @@ export function initApp() {
       heldKb.delete(k);
       if (!state.latch) {
         const midi = getBaseMidi() + KB_MAP[k];
+        recorder.recordNoteOff(midi);
         sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);

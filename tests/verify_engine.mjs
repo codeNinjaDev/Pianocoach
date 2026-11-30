@@ -262,9 +262,14 @@ test('Generates Musical Stairs, Copycat 2-voice canon, Loud/Whisper echo, and 4-
   assert.equal(comp.chords[comp.chords.length - 1], 'C');
 });
 
-import { SoundEngine } from '../src/audio_midi.js';
+import {
+  SoundEngine,
+  MidiRecorder,
+  encodeStandardMidiFile,
+  formatMidiTakeForCopy,
+} from '../src/audio_midi.js';
 
-console.log('\n6. Sustain Pedal Voice Manager');
+console.log('\n6. Sustain Pedal Voice Manager & MIDI Recorder');
 test('Holds released notes while sustain pedal is down and damps them on pedal release', () => {
   const se = new SoundEngine();
   se.enabled = false; // test voice state machine cleanly without Web Audio context
@@ -288,6 +293,30 @@ test('Holds released notes while sustain pedal is down and damps them on pedal r
   // Lift E4 -> now E4 damps!
   se.noteOff(64);
   assert.deepEqual(damped, [60, 64]);
+});
+
+test('Records MIDI notes & sustain, trims leading silence, formats copy text, and encodes valid .mid binary', () => {
+  const rec = new MidiRecorder();
+  rec.start(1000);
+  rec.recordNoteOn(60, 0.8, 1500);
+  rec.recordNoteOn(64, 0.75, 1520);
+  rec.recordSustain(true, 1600);
+  rec.recordNoteOff(60, 2000);
+  rec.recordSustain(false, 2200);
+  const take = rec.stop(2300);
+
+  assert.equal(take.noteCount, 2);
+  assert.equal(take.events[0].t, 0, 'Leading silence should be trimmed');
+  assert.equal(take.durationMs, 800);
+
+  const copyText = formatMidiTakeForCopy(take, false);
+  assert.ok(copyText.includes('C4 (60)'), 'Copy text should include readable note name and MIDI number');
+  assert.ok(copyText.includes('keysense-midi-v1'), 'Copy text should include structured JSON payload');
+
+  const mid = encodeStandardMidiFile(take.events, 120);
+  assert.equal(String.fromCharCode(...mid.slice(0, 4)), 'MThd', 'SMF header should start with MThd');
+  assert.equal(String.fromCharCode(...mid.slice(14, 18)), 'MTrk', 'SMF track should start with MTrk');
+  assert.deepEqual([...mid.slice(-3)], [0xff, 0x2f, 0x00], 'SMF track should end with End-of-Track meta event');
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);
