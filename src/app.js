@@ -50,6 +50,12 @@ import {
   formatMidiTakeForCopy,
   callOptionalAiTutor,
 } from './audio_midi.js';
+import {
+  PianoWaterfall,
+  pairMidiEventsToNotes,
+  buildSequenceNoteBlocks,
+  buildTimedEventNoteBlocks,
+} from './waterfall.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
 
@@ -181,6 +187,8 @@ export function initApp() {
     aiKey: saved.aiKey || '',
     coachAnswer: '',
     midiCount: 0,
+    waterfallOpen: false,
+    waterfallTall: false,
   };
 
   // Preload Let It Be as the default song lesson so Song Builder is rich immediately
@@ -201,9 +209,61 @@ export function initApp() {
   const $ = (id) => document.getElementById(id);
 
   // ==========================================================================
+  // PIANO WATERFALL VISUALIZER
+  // ==========================================================================
+  const waterfall = new PianoWaterfall($('waterfallCanvas'), {
+    whiteOffsets: BASE_WHITE_OFFSETS,
+    blackDefs: BASE_BLACK_DEFS,
+    baseMidi: 48,
+    onModeChange: (mode) => {
+      const badge = $('waterfallModeBadge');
+      if (!badge) return;
+      badge.textContent = mode === 'falling' ? 'Falling ↓' : 'Live ↑';
+      badge.className = mode === 'falling'
+        ? 'font-mono font-semibold text-[#38bdf8]'
+        : 'font-mono font-semibold text-[#2dd4bf]';
+    },
+  });
+
+  function updateWaterfallUI() {
+    const wrap = $('waterfallWrap');
+    const btn = $('waterfallBtn');
+    const canvas = $('waterfallCanvas');
+    const sizeBtn = $('waterfallSizeBtn');
+    if (wrap) wrap.classList.toggle('hidden', !state.waterfallOpen);
+    if (btn) {
+      btn.textContent = state.waterfallOpen ? 'Waterfall ●' : 'Waterfall';
+      btn.classList.toggle('border-[var(--primary)]', state.waterfallOpen);
+      btn.classList.toggle('text-[var(--primary)]', state.waterfallOpen);
+      btn.classList.toggle('border-[var(--card-border)]', !state.waterfallOpen);
+      btn.classList.toggle('text-[var(--foreground)]', !state.waterfallOpen);
+    }
+    if (canvas) {
+      canvas.classList.toggle('h-[260px]', state.waterfallTall);
+      canvas.classList.toggle('h-[168px]', !state.waterfallTall);
+    }
+    if (sizeBtn) {
+      sizeBtn.textContent = state.waterfallTall ? 'Med' : 'Tall';
+    }
+    sound.sequenceLeadInMs = state.waterfallOpen ? 900 : 0;
+    waterfall.setBaseMidi(getBaseMidi());
+    waterfall.setHints(state.hintCommon, state.hintMove);
+    waterfall.setVisible(state.waterfallOpen);
+  }
+
+  // ==========================================================================
   // AUDIO & MIDI WIRING
   // ==========================================================================
   sound.onStateChange = () => updateTopBadges();
+  sound.onCancelSequences = () => waterfall.clearFalling();
+  sound.onScheduleSequence = (payload) => {
+    if (!state.waterfallOpen) return;
+    if (payload.kind === 'sequence') {
+      waterfall.scheduleFallingNotes(buildSequenceNoteBlocks(payload.chordArrays, payload.stepMs), payload.leadIn);
+    } else if (payload.kind === 'timed') {
+      waterfall.scheduleFallingNotes(buildTimedEventNoteBlocks(payload.events), payload.leadIn);
+    }
+  };
 
   ['click', 'touchend', 'keydown'].forEach(evt => {
     window.addEventListener(evt, () => sound.unlockFromGesture(), { passive: true });
@@ -342,12 +402,14 @@ export function initApp() {
       // Expressive piano velocity curve (avoids harsh jump at soft playing)
       const vel = 0.08 + 0.92 * Math.pow(d2 / 127, 1.35);
       recorder.recordNoteOn(d1, d2);
+      waterfall.noteOn(d1, d2);
       state.sustainedNotes.delete(d1);
       state.activeNotes.add(d1);
       if (!pianoHandlesLocalSound) sound.noteOn(d1, vel);
       scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
       recorder.recordNoteOff(d1);
+      waterfall.noteOff(d1);
       if (!pianoHandlesLocalSound) sound.noteOff(d1);
       if (state.sustainPedal) {
         state.sustainedNotes.add(d1);
@@ -362,6 +424,7 @@ export function initApp() {
         : sound.setSustainCC(d2);
       state.sustainPedal = isDown;
       recorder.recordSustain(d2);
+      waterfall.setSustain(d2 / 127);
       updatePedalBadge(d2, isDown);
       // Only update UI when pedal actually transitions off with sustained notes
       if (prevDown && !isDown && state.sustainedNotes.size) {
@@ -383,6 +446,7 @@ export function initApp() {
     const el = $('pianoKeys');
     el.innerHTML = '';
     const base = getBaseMidi();
+    waterfall.setBaseMidi(base);
     const whiteW = 100 / BASE_WHITE_OFFSETS.length;
 
     BASE_WHITE_OFFSETS.forEach((off, idx) => {
@@ -430,9 +494,11 @@ export function initApp() {
       if (state.activeNotes.has(midi)) {
         state.activeNotes.delete(midi);
         recorder.recordNoteOff(midi);
+        waterfall.noteOff(midi);
       } else {
         state.activeNotes.add(midi);
         recorder.recordNoteOn(midi, 0.86);
+        waterfall.pulseNote(midi, 480, 0.86);
         sound.playNote(midi, 0.86);
       }
       onNotesChanged(true);
@@ -441,6 +507,7 @@ export function initApp() {
       if (state.latch) return;
       state.activeNotes.add(midi);
       recorder.recordNoteOn(midi, 0.86);
+      waterfall.noteOn(midi, 0.86);
       if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOn(midi, 0.86);
       else sound.noteOn(midi, 0.86);
       onNotesChanged(true);
@@ -448,6 +515,7 @@ export function initApp() {
     const releaseKey = () => {
       if (!state.latch && state.activeNotes.has(midi)) {
         recorder.recordNoteOff(midi);
+        waterfall.noteOff(midi);
         if (sound.midiOut && sound.useMidiOut) sound.sendMidiNoteOff(midi);
         else sound.noteOff(midi);
         if (!state.sustainPedal) {
@@ -473,6 +541,7 @@ export function initApp() {
   function setHints(commonArr = [], moveArr = []) {
     state.hintCommon = new Set(commonArr);
     state.hintMove = new Set(moveArr);
+    waterfall.setHints(state.hintCommon, state.hintMove);
     updatePianoVisuals();
   }
 
@@ -1847,10 +1916,13 @@ export function initApp() {
   function stopMidiPlayback() {
     state.recPlayTimers.forEach(t => clearTimeout(t));
     state.recPlayTimers = [];
+    waterfall.clearFalling();
     if (state.recPlaying) {
       state.recPlaying = false;
       sound.setSustain(false);
       sound.allNotesOff();
+      waterfall.setSustain(0);
+      waterfall.releaseAllLive();
       state.activeNotes.clear();
       state.sustainedNotes.clear();
       state.sustainPedal = false;
@@ -1918,6 +1990,11 @@ export function initApp() {
     sound.allNotesOff();
     updateRecUI();
 
+    const leadIn = state.waterfallOpen ? 900 : 0;
+    if (state.waterfallOpen) {
+      waterfall.scheduleFallingNotes(pairMidiEventsToNotes(take.events, take.durationMs), leadIn);
+    }
+
     const toYamaha = !!(sound.midiOut && sound.useMidiOut);
     take.events.forEach(ev => {
       const tid = setTimeout(() => {
@@ -1948,6 +2025,7 @@ export function initApp() {
           } else {
             state.sustainPedal = sound.setSustainCC(ev.value);
           }
+          waterfall.setSustain(ev.value / 127);
           updatePedalBadge(ev.value, state.sustainPedal);
           if (prevDown && !state.sustainPedal && state.sustainedNotes.size) {
             state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
@@ -1955,13 +2033,13 @@ export function initApp() {
             onNotesChanged(false);
           }
         }
-      }, ev.t);
+      }, leadIn + ev.t);
       state.recPlayTimers.push(tid);
     });
 
     const endTid = setTimeout(() => {
       stopMidiPlayback();
-    }, take.durationMs + 500);
+    }, leadIn + take.durationMs + 500);
     state.recPlayTimers.push(endTid);
   }
 
@@ -2409,6 +2487,19 @@ export function initApp() {
     sound.playChord([60, 64, 67], 0.03, 0.9);
   });
 
+  $('waterfallBtn').addEventListener('click', () => {
+    state.waterfallOpen = !state.waterfallOpen;
+    updateWaterfallUI();
+  });
+  $('waterfallCloseBtn').addEventListener('click', () => {
+    state.waterfallOpen = false;
+    updateWaterfallUI();
+  });
+  $('waterfallSizeBtn').addEventListener('click', () => {
+    state.waterfallTall = !state.waterfallTall;
+    updateWaterfallUI();
+  });
+
   $('latchBtn').addEventListener('click', () => {
     state.latch = !state.latch;
     if (!state.latch) state.activeNotes.clear();
@@ -2431,6 +2522,9 @@ export function initApp() {
     state.sustainPedal = false;
     $('pedalBadge')?.classList.add('hidden');
     sound.allNotesOff();
+    waterfall.setSustain(0);
+    waterfall.releaseAllLive();
+    waterfall.clearFalling();
     onNotesChanged(false);
   });
   $('playTrailBtn').addEventListener('click', () => {
@@ -2468,6 +2562,9 @@ export function initApp() {
       state.sustainPedal = false;
       $('pedalBadge')?.classList.add('hidden');
       sound.allNotesOff();
+      waterfall.setSustain(0);
+      waterfall.releaseAllLive();
+      waterfall.clearFalling();
       onNotesChanged(false);
       return;
     }
@@ -2478,14 +2575,17 @@ export function initApp() {
         if (state.activeNotes.has(midi)) {
           state.activeNotes.delete(midi);
           recorder.recordNoteOff(midi);
+          waterfall.noteOff(midi);
         } else {
           state.activeNotes.add(midi);
           recorder.recordNoteOn(midi, 0.85);
+          waterfall.pulseNote(midi, 480, 0.85);
           sound.playNote(midi, 0.85);
         }
       } else {
         state.activeNotes.add(midi);
         recorder.recordNoteOn(midi, 0.85);
+        waterfall.noteOn(midi, 0.85);
         sound.noteOn(midi, 0.85);
       }
       onNotesChanged(true);
@@ -2498,6 +2598,7 @@ export function initApp() {
       if (!state.latch) {
         const midi = getBaseMidi() + KB_MAP[k];
         recorder.recordNoteOff(midi);
+        waterfall.noteOff(midi);
         sound.noteOff(midi);
         if (!state.sustainPedal) {
           state.activeNotes.delete(midi);
@@ -2508,12 +2609,16 @@ export function initApp() {
   });
 
   window.addEventListener('themechange', drawWaveformCanvas);
-  window.addEventListener('resize', drawWaveformCanvas);
+  window.addEventListener('resize', () => {
+    drawWaveformCanvas();
+    if (state.waterfallOpen) waterfall.resize();
+  });
 
   // Boot!
   buildPiano();
   initChordFinder();
   updateLatchUI();
+  updateWaterfallUI();
   updateTopBadges();
   $('sheetTextarea').value = HANDEL_SONGS[0].sheet;
   switchTab('handel');

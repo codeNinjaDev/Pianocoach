@@ -150,6 +150,24 @@ def run_tests():
         assert page.locator("#recActions").is_hidden(), "MIDI Recorder actions should hide after Clear"
         print("  PASS  MIDI Recorder (record, play back, copy MIDI, clear)")
 
+        # 2c. Verify Piano Waterfall View (open, pixel-aligned with piano, resize Tall/Med, close)
+        assert page.locator("#waterfallWrap").is_hidden(), "Waterfall should start closed by default"
+        page.locator("#waterfallBtn").click()
+        assert page.locator("#waterfallWrap").is_visible(), "Waterfall should open on click"
+        page.locator('#pianoKeys button[data-midi="60"]').click()
+        page.wait_for_timeout(120)
+        wf_box = page.locator("#waterfallCanvas").bounding_box()
+        pk_box = page.locator("#pianoKeys").bounding_box()
+        assert wf_box and pk_box, "Waterfall canvas and piano keys should have bounding boxes"
+        assert abs(wf_box["width"] - pk_box["width"]) <= 2, f"Waterfall width ({wf_box['width']}) must align with piano ({pk_box['width']})"
+        page.locator("#waterfallSizeBtn").click()
+        page.wait_for_timeout(80)
+        wf_tall = page.locator("#waterfallCanvas").bounding_box()
+        assert wf_tall["height"] > wf_box["height"] + 50, "Tall toggle should expand waterfall height"
+        page.locator("#waterfallCloseBtn").click()
+        assert page.locator("#waterfallWrap").is_hidden(), "Waterfall should close on ✕ click"
+        print("  PASS  Piano Waterfall View (open, aligned canvas, Tall/Med resize, close)")
+
         # 3. Verify Real DSP Audio Analyzer (Demo Track -> Key + Chords -> Lesson)
         page.locator('.main-tab-btn[data-tab="audio"]').click()
         page.locator("#demoPopAudioBtn").click()

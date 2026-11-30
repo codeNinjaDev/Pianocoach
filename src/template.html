@@ -646,6 +646,7 @@
             <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--warning)]"></span>Move</span>
           </span>
 
+          <button id="waterfallBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Waterfall</button>
           <button id="latchBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Hold: On</button>
           <div class="inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
             <button id="octDownBtn" type="button" class="px-2 py-1.5 cursor-pointer">−</button>
@@ -656,8 +657,28 @@
         </div>
       </div>
 
-      <!-- 2.5-Octave Piano Keys (Clean note names; QWERTY hidden by default) -->
-      <div id="pianoKeys" class="relative w-full h-[116px] sm:h-[132px] rounded-b-lg overflow-hidden border-t border-[var(--card-border)]"></div>
+      <!-- Optional Piano Waterfall + 2.5-Octave Piano Keys (Flush alignment) -->
+      <div class="w-full rounded-lg overflow-hidden border border-[var(--card-border)]">
+        <div id="waterfallWrap" class="hidden bg-[#11141a] border-b border-white/10">
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1 bg-[#0b0d12] border-b border-white/10 text-xs">
+            <div class="flex items-center gap-2">
+              <span id="waterfallModeBadge" class="font-mono font-semibold text-[#2dd4bf]">Live ↑</span>
+              <span class="hidden sm:inline-flex items-center gap-2 text-zinc-400">
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#38bdf8]"></span>LH</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#2dd4bf]"></span>RH</span>
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="waterfallSizeBtn" type="button" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-200 font-medium cursor-pointer">Tall</button>
+              <button id="waterfallCloseBtn" type="button" aria-label="Close Waterfall" class="px-2 py-0.5 rounded border border-white/15 bg-white/5 text-zinc-300 cursor-pointer">✕</button>
+            </div>
+          </div>
+          <canvas id="waterfallCanvas" class="block w-full h-[168px]"></canvas>
+        </div>
+
+        <!-- 2.5-Octave Piano Keys (Clean note names; QWERTY hidden by default) -->
+        <div id="pianoKeys" class="relative w-full h-[116px] sm:h-[132px] overflow-hidden"></div>
+      </div>
 
       <div id="pianoStatusBar" class="hidden flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
         <span id="pianoStatus"></span>

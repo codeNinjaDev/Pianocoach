@@ -14,6 +14,7 @@ const moduleOrder = [
   'sheet_builder.js',
   'audio_dsp.js',
   'audio_midi.js',
+  'waterfall.js',
   'app.js',
 ];
 

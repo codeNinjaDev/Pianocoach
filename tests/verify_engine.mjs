@@ -398,4 +398,52 @@ test('Routes Web MIDI Output noteOn, noteOff, sustain CC 64, playNote, and panic
   assert.ok(sent.some(m => m[0] === 0xb0 && m[1] === 123 && m[2] === 0), 'panicMidiOut should send All Notes Off CC 123');
 });
 
+import {
+  getKeyLaneGeometry,
+  pairMidiEventsToNotes,
+  buildSequenceNoteBlocks,
+  buildTimedEventNoteBlocks,
+} from '../src/waterfall.js';
+
+console.log('\n7. Piano Waterfall Geometry & Falling Note Blocks');
+test('Aligns white/black key lanes pixel-for-pixel and flags out-of-range 88-key notes', () => {
+  const c3 = getKeyLaneGeometry(48, 48, 850);
+  const cs3 = getKeyLaneGeometry(49, 48, 850);
+  const d3 = getKeyLaneGeometry(50, 48, 850);
+  const lowC2 = getKeyLaneGeometry(36, 48, 850);
+  const highC6 = getKeyLaneGeometry(84, 48, 850);
+
+  assert.equal(c3.inRange, true);
+  assert.equal(c3.isBlack, false);
+  assert.equal(cs3.inRange, true);
+  assert.equal(cs3.isBlack, true);
+  assert.ok(cs3.centerX > c3.centerX && cs3.centerX < d3.centerX, 'C#3 must sit centered between C3 and D3');
+  assert.equal(lowC2.inRange, false);
+  assert.equal(lowC2.side, 'left');
+  assert.equal(highC6.inRange, false);
+  assert.equal(highC6.side, 'right');
+});
+
+test('Pairs MIDI recorder takes and sequences into falling waterfall note blocks', () => {
+  const blocks = pairMidiEventsToNotes([
+    { t: 0, type: 'noteOn', midi: 60, vel: 100 },
+    { t: 100, type: 'noteOn', midi: 64, vel: 90 },
+    { t: 400, type: 'noteOff', midi: 60 },
+    { t: 500, type: 'noteOff', midi: 64 },
+  ], 500);
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].midi, 60);
+  assert.equal(blocks[0].startMs, 0);
+  assert.equal(blocks[0].endMs, 400);
+
+  const seqBlocks = buildSequenceNoteBlocks([[60, 64, 67], [65, 69, 72]], 800);
+  assert.equal(seqBlocks.length, 6);
+  assert.ok(seqBlocks[3].startMs >= 800);
+
+  const timedBlocks = buildTimedEventNoteBlocks([{ timeMs: 250, dur: 0.5, notes: [60, 67], velocity: 0.8 }]);
+  assert.equal(timedBlocks.length, 2);
+  assert.equal(timedBlocks[0].startMs, 250);
+  assert.equal(timedBlocks[0].endMs, 750);
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);

@@ -40,6 +40,9 @@ export class SoundEngine {
     this.midiOutActiveNotes = new Set();
     this._midiOutNoteGen = new Map();
     this._midiOutTimers = [];
+    this.sequenceLeadInMs = 0;
+    this.onScheduleSequence = null;
+    this.onCancelSequences = null;
   }
 
   configureAudioSession() {
@@ -857,21 +860,30 @@ export class SoundEngine {
     }
     this._seqTimers = [];
     this.panicMidiOut();
+    if (this.onCancelSequences) this.onCancelSequences();
   }
 
   playSequence(chordArrays, stepMs = 850, onStep = null) {
     this.cancelSequences();
+    const leadIn = Math.max(0, this.sequenceLeadInMs || 0);
+    if (this.onScheduleSequence) {
+      this.onScheduleSequence({ kind: 'sequence', chordArrays, stepMs, leadIn });
+    }
     chordArrays.forEach((notes, idx) => {
       const tid = setTimeout(() => {
         this.playChord(notes, 0.025, Math.max(0.8, stepMs / 1000));
         if (onStep) onStep(notes, idx);
-      }, idx * stepMs);
+      }, leadIn + idx * stepMs);
       this._seqTimers.push(tid);
     });
   }
 
   playTimedEvents(events, onEvent = null, onDone = null) {
     this.cancelSequences();
+    const leadIn = Math.max(0, this.sequenceLeadInMs || 0);
+    if (this.onScheduleSequence) {
+      this.onScheduleSequence({ kind: 'timed', events, leadIn });
+    }
     let maxMs = 0;
     events.forEach((ev, idx) => {
       const ms = Math.max(0, Math.round(ev.timeMs || 0));
@@ -881,11 +893,11 @@ export class SoundEngine {
         const dur = ev.dur || 0.7;
         (ev.notes || []).forEach((n, i) => this.playNote(n, vel, i * (ev.strum || 0), dur));
         if (onEvent) onEvent(ev, idx);
-      }, ms);
+      }, leadIn + ms);
       this._seqTimers.push(tid);
     });
     if (onDone) {
-      const doneId = setTimeout(onDone, maxMs + 150);
+      const doneId = setTimeout(onDone, leadIn + maxMs + 150);
       this._seqTimers.push(doneId);
     }
   }
