@@ -674,22 +674,29 @@
             <h2 class="text-sm font-bold text-[var(--foreground)]">Live Chord Compass — What Goes Next &amp; Why</h2>
             <p id="jamHeader" class="text-xs text-[var(--muted-foreground)]">Play keys below or pick a starter chord to explore progressions:</p>
           </div>
-          <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
-            <span>Key</span>
-            <select id="keySelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs">
-              <option value="auto">Auto-Detect</option>
-              <option value="0:maj">C Major</option>
-              <option value="7:maj">G Major</option>
-              <option value="2:maj">D Major</option>
-              <option value="5:maj">F Major</option>
-              <option value="10:maj">Bb Major</option>
-              <option value="3:maj">Eb Major</option>
-              <option value="9:min">A Minor</option>
-              <option value="4:min">E Minor</option>
-              <option value="2:min">D Minor</option>
-              <option value="0:min">C Minor</option>
-            </select>
-          </label>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="jamDetectedKeyPill" type="button" title="Tap to hear &amp; highlight Home base for this key" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Detected: C Major</button>
+            <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+              <span>Key</span>
+              <select id="keySelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs">
+                <option value="auto">Auto-Detect</option>
+                <option value="0:maj">C Major</option>
+                <option value="7:maj">G Major</option>
+                <option value="2:maj">D Major</option>
+                <option value="9:maj">A Major</option>
+                <option value="4:maj">E Major</option>
+                <option value="5:maj">F Major</option>
+                <option value="10:maj">Bb Major</option>
+                <option value="3:maj">Eb Major</option>
+                <option value="8:maj">Ab Major</option>
+                <option value="9:min">A Minor</option>
+                <option value="4:min">E Minor</option>
+                <option value="2:min">D Minor</option>
+                <option value="7:min">G Minor</option>
+                <option value="0:min">C Minor</option>
+              </select>
+            </label>
+          </div>
         </div>
 
         <div id="jamSuggestionsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>

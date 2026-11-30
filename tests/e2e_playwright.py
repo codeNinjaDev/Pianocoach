@@ -243,6 +243,9 @@ def run_tests():
         page.locator("#clearBtn").click()
         page.locator("#jamSuggestionsGrid button").first.click()
         assert page.locator("#trailChips button").count() >= 1
+        assert "Key:" in page.locator("#jamDetectedKeyPill").inner_text()
+        page.locator("#jamDetectedKeyPill").click()
+        assert "Home chord" in page.locator("#pianoStatus").inner_text()
         page.locator("#coachAskInput").fill("How do I make this sound jazzier?")
         page.locator("#coachAskBtn").click()
         assert len(page.locator("#coachAskOutput").inner_text().strip()) > 30

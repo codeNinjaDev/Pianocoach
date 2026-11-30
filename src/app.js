@@ -1753,11 +1753,25 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   function renderJamSuggestions(chord, key) {
     const grid = $('jamSuggestionsGrid');
     const header = $('jamHeader');
+    const keyPill = $('jamDetectedKeyPill');
     const currentNotes = [...state.activeNotes];
     const nexts = getNextChordSuggestions(chord, key, currentNotes, state.plainOnly);
 
+    const flat = useFlats(key.root, key.mode);
+    const keyName = `${pcName(key.root, flat)} ${key.mode === 'min' ? 'Minor' : 'Major'}`;
+    state.lastJamKey = key;
+    if (keyPill) {
+      if (state.keySelect !== 'auto') {
+        keyPill.textContent = `Locked: ${keyName}`;
+      } else if (state.history.length || (chord && !chord.isSingle && !chord.unknown)) {
+        keyPill.textContent = `Key: ${keyName}`;
+      } else {
+        keyPill.textContent = `Listening… (${keyName})`;
+      }
+    }
+
     if (chord && !chord.isSingle && !chord.unknown) {
-      header.textContent = `What goes well after ${chord.baseSymbol} & why (tap a chord to play, or tap Guide for finger moves):`;
+      header.textContent = `What goes well after ${chord.baseSymbol} in ${keyName} (tap a chord to play, or tap Guide for finger moves):`;
     } else {
       header.textContent = 'Play keys below or tap a starter chord to explore progressions:';
     }
@@ -3129,6 +3143,21 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
 
   // Free Jam, Finder, Settings & Piano Bar Buttons
   $('keySelect').addEventListener('change', (e) => { state.keySelect = e.target.value; onNotesChanged(false); });
+  $('jamDetectedKeyPill').addEventListener('click', () => {
+    const k = state.lastJamKey || estimateKey(state.history, state.keySelect);
+    const homeNotes = buildVoicing(k.root, k.mode === 'min' ? 'm' : '', 0, 60);
+    const flat = useFlats(k.root, k.mode);
+    const label = `${pcName(k.root, flat)} ${k.mode === 'min' ? 'Minor' : 'Major'}`;
+    setHints([], homeNotes);
+    sound.playChord(homeNotes, 0.015, 1.3);
+    homeNotes.forEach(m => waterfall.pulseNote(m, 850, 0.85));
+    const bar = $('pianoStatusBar');
+    const status = $('pianoStatus');
+    if (bar && status) {
+      bar.classList.remove('hidden');
+      status.textContent = `Home chord (${label}): ${homeNotes.map(m => midiName(m, flat)).join(' · ')}`;
+    }
+  });
   $('coachAskBtn').addEventListener('click', askCoachQuestion);
   $('coachAskInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') askCoachQuestion(); });
 
