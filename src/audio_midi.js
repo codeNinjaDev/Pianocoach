@@ -20,6 +20,7 @@ export class SoundEngine {
     this.heldKeys = new Set();     // physically held keys
     this.sustainedKeys = new Set();// keys kept ringing by sustain pedal
     this.sustainDown = false;
+    this.hammerBuf = null;
   }
 
   configureAudioSession() {
@@ -129,10 +130,134 @@ export class SoundEngine {
     else fire();
   }
 
+  getHammerBuffer(ctx) {
+    if (this.hammerBuf && this.hammerBuf.sampleRate === ctx.sampleRate) return this.hammerBuf;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * 0.022));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.pow(1 - i / len, 2.2);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    this.hammerBuf = buf;
+    return buf;
+  }
+
+  buildGrandPianoVoice(ctx, midi, velocity, now, dur, isHeld) {
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    const vel = Math.max(0.15, Math.min(1, velocity));
+    // Bass strings ring much longer than high treble strings on a real grand piano
+    const pitchScale = Math.max(0.45, Math.min(2.1, Math.pow(2, (60 - midi) / 26)));
+
+    const env = ctx.createGain();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.setValueAtTime(0.8, now);
+
+    // Subtle wooden soundboard warmth around 240 Hz
+    const body = ctx.createBiquadFilter();
+    body.type = 'peaking';
+    body.frequency.setValueAtTime(240, now);
+    body.Q.setValueAtTime(0.9, now);
+    body.gain.setValueAtTime(3.2, now);
+
+    // Velocity-tracked brightness sweep
+    const openHz = Math.min(7200, freq * (4.2 + vel * 7.8));
+    const warmHz = Math.max(420, freq * 1.85);
+    lp.frequency.setValueAtTime(openHz, now);
+    lp.frequency.exponentialRampToValueAtTime(warmHz, now + (isHeld ? 3.2 * pitchScale : Math.min(dur, 1.8 * pitchScale)));
+
+    // 1. Fundamental + triple-strung detuned unison chorus (±1.8 cents)
+    const oscFund = ctx.createOscillator();
+    oscFund.type = 'triangle';
+    oscFund.frequency.setValueAtTime(freq, now);
+    const gFund = ctx.createGain();
+    gFund.gain.setValueAtTime(0.56, now);
+
+    const oscStrA = ctx.createOscillator();
+    oscStrA.type = 'sawtooth';
+    oscStrA.frequency.setValueAtTime(freq, now);
+    oscStrA.detune.setValueAtTime(-1.8, now);
+    const gStrA = ctx.createGain();
+    gStrA.gain.setValueAtTime(0.20, now);
+
+    const oscStrB = ctx.createOscillator();
+    oscStrB.type = 'sawtooth';
+    oscStrB.frequency.setValueAtTime(freq, now);
+    oscStrB.detune.setValueAtTime(1.8, now);
+    const gStrB = ctx.createGain();
+    gStrB.gain.setValueAtTime(0.20, now);
+
+    // 2. Slightly stretched 2nd & 3rd harmonics (real steel-wire inharmonicity)
+    const oscH2 = ctx.createOscillator();
+    oscH2.type = 'sine';
+    oscH2.frequency.setValueAtTime(freq * 2.0018, now);
+    const gH2 = ctx.createGain();
+    gH2.gain.setValueAtTime(0.22 * vel, now);
+    gH2.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.25, 1.15 * pitchScale));
+
+    const oscH3 = ctx.createOscillator();
+    oscH3.type = 'sine';
+    oscH3.frequency.setValueAtTime(freq * 3.0045, now);
+    const gH3 = ctx.createGain();
+    gH3.gain.setValueAtTime(0.09 * vel, now);
+    gH3.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.18, 0.55 * pitchScale));
+
+    // 3. Soft felt hammer strike transient (~18ms)
+    const hammerSrc = ctx.createBufferSource();
+    hammerSrc.buffer = this.getHammerBuffer(ctx);
+    const hammerBp = ctx.createBiquadFilter();
+    hammerBp.type = 'bandpass';
+    hammerBp.frequency.setValueAtTime(1900 + vel * 1500, now);
+    hammerBp.Q.setValueAtTime(1.4, now);
+    const gHammer = ctx.createGain();
+    gHammer.gain.setValueAtTime(0.11 * vel, now);
+    hammerSrc.connect(hammerBp);
+    hammerBp.connect(gHammer);
+    gHammer.connect(env);
+
+    // Dual-stage acoustic piano amplitude envelope
+    const peakGain = 0.42 * vel;
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(peakGain, now + 0.005);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.52, now + 0.16);
+    if (isHeld) {
+      const midDecay = 3.8 * pitchScale;
+      const fullDecay = 7.4 * pitchScale;
+      env.gain.exponentialRampToValueAtTime(Math.max(0.001, peakGain * 0.06), now + midDecay);
+      env.gain.exponentialRampToValueAtTime(0.0006, now + fullDecay);
+    } else {
+      const noteDur = Math.max(0.35, dur * Math.min(1.4, pitchScale));
+      env.gain.exponentialRampToValueAtTime(0.0008, now + noteDur);
+    }
+
+    oscFund.connect(gFund); gFund.connect(lp);
+    oscStrA.connect(gStrA); gStrA.connect(lp);
+    oscStrB.connect(gStrB); gStrB.connect(lp);
+    oscH2.connect(gH2);     gH2.connect(lp);
+    oscH3.connect(gH3);     gH3.connect(lp);
+    lp.connect(body);
+    body.connect(env);
+    env.connect(this.master || ctx.destination);
+
+    const oscs = [oscFund, oscStrA, oscStrB, oscH2, oscH3];
+    oscs.forEach(o => o.start(now));
+    hammerSrc.start(now);
+
+    const maxHoldSec = 7.6 * pitchScale;
+    return { env, oscs, releaseSec: 0.20, maxHoldSec };
+  }
+
   scheduleNote(ctx, midi, velocity, delay, dur) {
     const now = ctx.currentTime + delay;
-    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    if (this.timbre === 'grand') {
+      const v = this.buildGrandPianoVoice(ctx, midi, velocity, now, dur, false);
+      const stopAt = now + Math.max(0.4, dur * 1.45) + 0.12;
+      v.oscs.forEach(o => o.stop(stopAt));
+      return;
+    }
 
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
     const env = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -232,6 +357,17 @@ export class SoundEngine {
     if (this.voices.has(midi)) this.dampVoice(midi, 0.015);
 
     const now = ctx.currentTime;
+    if (this.timbre === 'grand') {
+      const v = this.buildGrandPianoVoice(ctx, midi, velocity, now, 2.0, true);
+      const stopTimer = setTimeout(() => {
+        if (this.voices.get(midi)?.stopTimer === stopTimer) {
+          this.dampVoice(midi, 0.12);
+        }
+      }, v.maxHoldSec * 1000);
+      this.voices.set(midi, { ctx, oscs: v.oscs, env: v.env, releaseSec: v.releaseSec, stopTimer });
+      return;
+    }
+
     const freq = 440 * Math.pow(2, (midi - 69) / 12);
     const env = ctx.createGain();
     const filter = ctx.createBiquadFilter();
@@ -321,7 +457,7 @@ export class SoundEngine {
       }
     }, maxHoldSec * 1000);
 
-    this.voices.set(midi, { ctx, osc1, osc2, env, releaseSec, stopTimer });
+    this.voices.set(midi, { ctx, oscs: [osc1, osc2], env, releaseSec, stopTimer });
   }
 
   dampVoice(midi, customRelease = null) {
@@ -336,8 +472,8 @@ export class SoundEngine {
       const cur = Math.max(0.0002, v.env.gain.value);
       v.env.gain.setValueAtTime(cur, now);
       v.env.gain.exponentialRampToValueAtTime(0.0001, now + rel);
-      v.osc1.stop(now + rel + 0.03);
-      v.osc2.stop(now + rel + 0.03);
+      const oscList = v.oscs || [v.osc1, v.osc2].filter(Boolean);
+      oscList.forEach(o => o.stop(now + rel + 0.03));
     } catch (_) {}
   }
 

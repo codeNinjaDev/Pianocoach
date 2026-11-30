@@ -1541,7 +1541,7 @@ export function initApp() {
 
   function renderHandelTab() {
     $('handelFactText').textContent = HANDEL_FACTS[state.handelFactIdx % HANDEL_FACTS.length];
-    $('handelHarpsichordBtn').textContent = sound.timbre === 'harpsichord' ? 'Sound: Harpsichord' : 'Sound: Warm Piano';
+    updateTopBadges();
 
     document.querySelectorAll('.handel-sub-btn').forEach(b => {
       b.dataset.active = b.dataset.hsub === state.handelSub ? 'true' : 'false';
@@ -1946,7 +1946,14 @@ export function initApp() {
     $('topStreakPill').textContent = `${state.completedDays.size}/14 Days`;
     $('timbreSelect').value = sound.timbre;
     if ($('handelHarpsichordBtn')) {
-      $('handelHarpsichordBtn').textContent = sound.timbre === 'harpsichord' ? 'Sound: Harpsichord' : 'Sound: Warm Piano';
+      const labels = {
+        grand: 'Sound: Grand Piano',
+        harpsichord: 'Sound: Harpsichord',
+        rhodes: 'Sound: Warm Rhodes',
+        piano: 'Sound: Soft Piano',
+        pad: 'Sound: Lo-Fi Pad',
+      };
+      $('handelHarpsichordBtn').textContent = labels[sound.timbre] || 'Sound: Grand Piano';
     }
   }
 
@@ -2015,9 +2022,9 @@ export function initApp() {
     $('toggleCoachWhyBtn').textContent = state.coachWhyOpen ? 'Hide Idea ▴' : 'Idea & Ear Compare ▾';
   });
   $('handelHarpsichordBtn').addEventListener('click', () => {
-    sound.timbre = sound.timbre === 'harpsichord' ? 'rhodes' : 'harpsichord';
+    sound.timbre = sound.timbre === 'harpsichord' ? 'grand' : 'harpsichord';
     updateTopBadges();
-    sound.playChord([60, 64, 67, 72], 0.03, 0.9);
+    sound.playChord([60, 64, 67, 72], 0.03, 1.1);
   });
   $('handelFactBtn').addEventListener('click', () => {
     state.handelFactIdx = (state.handelFactIdx + 1) % HANDEL_FACTS.length;
@@ -2308,7 +2315,8 @@ export function initApp() {
   });
   $('timbreSelect').addEventListener('change', (e) => {
     sound.timbre = e.target.value;
-    sound.playChord([60, 64, 67], 0.03, 0.8);
+    updateTopBadges();
+    sound.playChord([60, 64, 67], 0.03, 1.0);
   });
   $('midiBtn').addEventListener('click', () => connectMIDI(false));
 
