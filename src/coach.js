@@ -580,7 +580,8 @@ function hasHalfStepClash(prevMidis, currMidis) {
 export function analyzeMidiTake(take, opts = {}) {
   const kidMode = !!opts.kidMode;
   const prevAnalysis = opts.prevAnalysis || null;
-  const targetBpm = opts.targetBpm || null;
+  const expectedSong = opts.expectedSong || null;
+  const targetBpm = opts.targetBpm || expectedSong?.bpm || null;
   const events = take?.events || [];
   const noteOns = events.filter(e => e.type === 'noteOn').sort((a, b) => a.t - b.t);
 
@@ -598,6 +599,9 @@ export function analyzeMidiTake(take, opts = {}) {
       scores: { groove: 100, smooth: 100, balance: 100, pedal: 100 },
       bpm: targetBpm || 90,
       deltaVsPrev: null,
+      songTitle: expectedSong?.title || null,
+      chordTimeline: [],
+      chordTimelineText: '',
     };
   }
 
@@ -940,6 +944,63 @@ export function analyzeMidiTake(take, opts = {}) {
     });
   }
 
+  // Build compressed full timestamped chord timeline (deduplicating back-to-back repeated chords)
+  const chordTimeline = [];
+  for (const c of chordSpans) {
+    if (!c.chord) continue;
+    const prevEntry = chordTimeline[chordTimeline.length - 1];
+    if (prevEntry && prevEntry.symbol === c.chord.symbol && (c.startMs - prevEntry.tMs) < 3500) {
+      continue;
+    }
+    chordTimeline.push({
+      tMs: c.startMs,
+      timeLabel: formatMmSs(c.startMs),
+      symbol: c.chord.symbol,
+      baseSymbol: c.chord.baseSymbol,
+      root: c.chord.root,
+      q: c.chord.q || '',
+      noteCount: (c.rhMidis?.length || 0) + (c.lowNotes?.length || 0),
+    });
+  }
+  const chordTimelineText = chordTimeline
+    .slice(0, 48)
+    .map(e => `${e.timeLabel} ${e.symbol}`)
+    .join(' → ');
+
+  // Chart-aware check when practicing a known song with a chord sheet
+  const chordFamilyKey = (root, q = '') => {
+    const ql = String(q || '');
+    if (/dim|ø|m7b5/.test(ql)) return `${root}:dim`;
+    if (/aug|\+/.test(ql)) return `${root}:aug`;
+    if (/^m(?!aj)/i.test(ql)) return `${root}:min`;
+    return `${root}:maj`;
+  };
+  if (expectedSong && Array.isArray(expectedSong.bars) && expectedSong.bars.length >= 3 && chordTimeline.length >= 2) {
+    const expectedFamilies = new Set(expectedSong.bars.map(b => chordFamilyKey(b.root, b.q)));
+    const expectedPaletteNames = [...new Set(expectedSong.bars.map(b => b.baseSymbol || b.symbol))].slice(0, 8);
+    const offChart = chordTimeline.filter(entry =>
+      entry.noteCount >= 3 && !expectedFamilies.has(chordFamilyKey(entry.root, entry.q))
+    );
+    if (offChart.length) {
+      const firstOff = offChart[0];
+      const timeTag = ` (${firstOff.timeLabel})`;
+      candidates.push({
+        priority: 82,
+        type: 'chart',
+        title: kidMode
+          ? `Song Map Check${timeTag}`
+          : `Chart Check (${expectedSong.title}): ${firstOff.symbol}${timeTag}`,
+        detail: kidMode
+          ? `At ${firstOff.timeLabel} you played ${firstOff.symbol}. ${expectedSong.title} uses ${expectedPaletteNames.join(', ')} — tap a pill to hear it!`
+          : `At ${firstOff.timeLabel} you played ${firstOff.symbol}, which isn’t in ${expectedSong.title}’s chart (${expectedPaletteNames.join(' · ')}). Tap any chord pill to check the sound, or ignore if you were adding your own passing color!`,
+        tMs: firstOff.tMs,
+        clusterIdx: 0,
+        loopStartMs: Math.max(0, firstOff.tMs - 1500),
+        loopEndMs: Math.min(take.durationMs || (firstOff.tMs + 2200), firstOff.tMs + 2200),
+      });
+    }
+  }
+
   candidates.sort((a, b) => b.priority - a.priority);
   const primaryFocus = candidates[0] || {
     type: 'celebrate',
@@ -1037,6 +1098,9 @@ export function analyzeMidiTake(take, opts = {}) {
     sections,
     waterfallMarkers,
     deltaVsPrev,
+    songTitle: expectedSong?.title || null,
+    chordTimeline,
+    chordTimelineText,
     chordTrail: chordTrail || clusters.slice(0, 5).map(c => c.label).join(' → '),
   };
 }

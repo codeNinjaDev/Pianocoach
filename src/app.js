@@ -125,6 +125,7 @@ export function initApp() {
     latch: true,
     plainOnly: !!saved.plainOnly,
     keySelect: 'auto',
+    jamSongName: '',
     activeNotes: new Set(),
     sustainedNotes: new Set(),
     sustainPedal: false,
@@ -1750,6 +1751,70 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   // ==========================================================================
   // TAB 4: FREE JAM & LIVE CHORD COMPASS + ASK COACH
   // ==========================================================================
+  function resolveJamPracticingSong() {
+    const name = (state.jamSongName || '').trim();
+    if (!name) return null;
+    const lower = name.toLowerCase();
+    // 1. Check active loaded song or saved custom songs
+    if (state.activeSong && (state.activeSong.title || '').toLowerCase() === lower) {
+      return { ...state.activeSong, matched: true };
+    }
+    const savedMatch = (state.savedSongs || []).find(s => (s.title || '').toLowerCase() === lower);
+    if (savedMatch) return { ...savedMatch, matched: true };
+    // 2. Check built-in offline song library (exact/title match, never false artist-only!)
+    const libMatch = matchSongInLibrary(name);
+    if (libMatch) {
+      const parsed = parseChordSheet(libMatch.sheet, libMatch.title);
+      const built = buildLessonFromSong({ ...parsed, bpm: libMatch.bpm, source: 'library' });
+      return { ...built, matched: true };
+    }
+    // 3. Any other song name (e.g. "Hey Jude") — AI Coach knows it directly!
+    return { title: name, artist: '', bpm: null, keyLabel: null, bars: null, matched: false };
+  }
+
+  function getActiveCoachingSong() {
+    if (state.tab === 'sheet' && state.activeSong) {
+      return { ...state.activeSong, matched: true };
+    }
+    return resolveJamPracticingSong();
+  }
+
+  function updateJamSongUI() {
+    const badge = $('jamSongContextBadge');
+    const clearBtn = $('jamSongClearBtn');
+    const name = (state.jamSongName || '').trim();
+    if (clearBtn) clearBtn.classList.toggle('hidden', !name);
+    if (!badge) return;
+    if (!name) {
+      badge.classList.add('hidden');
+      return;
+    }
+    const resolved = resolveJamPracticingSong();
+    badge.classList.remove('hidden');
+    if (resolved && resolved.matched) {
+      badge.textContent = `Chart linked: ${resolved.title} (${resolved.keyLabel} · ${resolved.bpm} BPM)`;
+    } else {
+      badge.textContent = `Coach knows: "${name}"`;
+    }
+  }
+
+  function populateJamSongDatalist() {
+    const dl = $('jamSongDatalist');
+    if (!dl) return;
+    dl.innerHTML = '';
+    const seen = new Set();
+    const all = [...(state.savedSongs || []), ...SONG_LIBRARY];
+    for (const s of all) {
+      const label = s.artist ? `${s.title} — ${s.artist}` : s.title;
+      if (!s.title || seen.has(s.title.toLowerCase())) continue;
+      seen.add(s.title.toLowerCase());
+      const opt = document.createElement('option');
+      opt.value = s.title;
+      opt.label = label;
+      dl.appendChild(opt);
+    }
+  }
+
   function renderJamSuggestions(chord, key) {
     const grid = $('jamSuggestionsGrid');
     const header = $('jamHeader');
@@ -1824,11 +1889,13 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
 
     if (state.aiKey) {
       try {
+        const jamSong = resolveJamPracticingSong();
+        const songLine = jamSong ? `\nSong being practiced: ${jamSong.title}${jamSong.keyLabel ? ` (${jamSong.keyLabel})` : ''}` : '';
         const answer = await callOptionalAiTutor({
           provider: state.aiProvider,
           apiKey: state.aiKey,
           thinkingLevel: 'LOW',
-          prompt: `Context: The student is in ${keyName} and recently played: ${trailStr}.\nQuestion: ${q}\nExplain clearly in 3-4 plain-English sentences referencing actual piano keys and half-step magnets.`
+          prompt: `Context: The student is in ${keyName} and recently played: ${trailStr}.${songLine}\nQuestion: ${q}\nExplain clearly in 3-4 plain-English sentences referencing actual piano keys, voicings (like E3–G3–Bb3–C4), and half-step magnets.`
         });
         setInteractiveMusicText(out, answer);
         return;
@@ -2362,7 +2429,8 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       return;
     }
     card.classList.remove('hidden');
-    $('coachMetaPill').textContent = `~${rev.bpm} BPM · Groove ${rev.scores.groove}% · Smooth ${rev.scores.smooth}%`;
+    const songPrefix = rev.songTitle ? `${rev.songTitle} · ` : '';
+    $('coachMetaPill').textContent = `${songPrefix}~${rev.bpm} BPM · Groove ${rev.scores.groove}% · Smooth ${rev.scores.smooth}%`;
     const deltaEl = $('coachDeltaPill');
     if (rev.deltaVsPrev) {
       deltaEl.textContent = rev.deltaVsPrev;
@@ -2444,11 +2512,18 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       .filter(s => s.kind !== 'good')
       .map(s => `- ${s.label}: ${s.caption}`)
       .join('\n') || '- No major stumbles detected';
-    const songCtx = state.tab === 'sheet' && state.activeSong ? state.activeSong.title : 'Free Play / Practice';
+    const coachingSong = getActiveCoachingSong();
+    const songCtx = coachingSong
+      ? `${coachingSong.title}${coachingSong.keyLabel ? ` (${coachingSong.keyLabel}, ~${coachingSong.bpm} BPM)` : ''}`
+      : 'Not specified (if the chord timeline clearly matches a well-known song, briefly name it and coach specifically for that song; otherwise coach as free play)';
+    const expectedLine = coachingSong?.bars?.length
+      ? `\n- Expected Song Progression: ${coachingSong.bars.slice(0, 32).map(b => b.symbol).join(' | ')}`
+      : '';
+    const timelineLine = rev.chordTimelineText || rev.chordTrail || 'n/a';
     const rolePrompt = state.tab === 'handel'
       ? 'You are a warm, playful piano teacher coaching a 7-year-old. Use High/Low instead of Left/Right, celebrate one specific win first, and give one fun 3-try mission in 3 short sentences.'
-      : 'You are a warm, encouraging piano teacher (following the one-thing-at-a-time rule). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/voicing advice on the primary focus, and (3) suggest one tasteful musical upgrade (dynamics, inversion lift, or passing chord).';
-    const fullPrompt = `${rolePrompt}\n\nRecorded Piano Take Summary:\n- Context: ${songCtx}\n- Tempo: ~${rev.bpm} BPM (${rev.noteCount} notes)\n- Chords played: ${rev.chordTrail || 'n/a'}\n- Scores: Groove ${rev.scores.groove}%, Smooth Hands ${rev.scores.smooth}%, Balance ${rev.scores.balance}%, Pedal ${rev.scores.pedal}%\n- Local Coach Win: ${rev.win}\n- Primary Focus: ${rev.primaryFocus?.title || 'None'} — ${rev.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
+      : 'You are a warm, encouraging piano teacher (following the one-thing-at-a-time rule). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
+    const fullPrompt = `${rolePrompt}\n\nRecorded Piano Take Summary:\n- Song Being Practiced: ${songCtx}${expectedLine}\n- Detected Tempo: ~${rev.bpm} BPM (${rev.noteCount} notes)\n- Timestamped Chords Played: ${timelineLine}\n- Scores: Groove ${rev.scores.groove}%, Smooth Hands ${rev.scores.smooth}%, Balance ${rev.scores.balance}%, Pedal ${rev.scores.pedal}%\n- Local Coach Win: ${rev.win}\n- Primary Focus: ${rev.primaryFocus?.title || 'None'} — ${rev.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
     try {
       const reply = await callOptionalAiTutor({
         provider: state.aiProvider,
@@ -2501,10 +2576,12 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       updateRecUI();
       if (take && take.noteCount >= 2) {
         const prev = state.coachReview;
+        const coachingSong = getActiveCoachingSong();
         const review = analyzeMidiTake(take, {
           kidMode: state.tab === 'handel',
           prevAnalysis: prev,
-          targetBpm: state.tab === 'sheet' && state.activeSong ? state.activeSong.bpm : null,
+          expectedSong: coachingSong,
+          targetBpm: coachingSong?.bpm || null,
         });
         state.prevCoachReview = prev;
         state.coachReview = review;
@@ -2740,7 +2817,12 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   $('recPlayBtn').addEventListener('click', toggleMidiPlayback);
   $('recCoachBtn').addEventListener('click', () => {
     if (!state.coachReview && recorder.lastTake?.noteCount >= 2) {
-      state.coachReview = analyzeMidiTake(recorder.lastTake, { kidMode: state.tab === 'handel' });
+      const coachingSong = getActiveCoachingSong();
+      state.coachReview = analyzeMidiTake(recorder.lastTake, {
+        kidMode: state.tab === 'handel',
+        expectedSong: coachingSong,
+        targetBpm: coachingSong?.bpm || null,
+      });
     }
     state.coachOpen = !state.coachOpen;
     renderCoachReview();
@@ -3158,6 +3240,32 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       status.textContent = `Home chord (${label}): ${homeNotes.map(m => midiName(m, flat)).join(' · ')}`;
     }
   });
+  $('jamSongInput').addEventListener('input', (e) => {
+    state.jamSongName = e.target.value;
+    updateJamSongUI();
+    if (recorder.lastTake?.noteCount >= 2 && state.coachOpen) {
+      const coachingSong = getActiveCoachingSong();
+      state.coachReview = analyzeMidiTake(recorder.lastTake, {
+        kidMode: state.tab === 'handel',
+        prevAnalysis: state.prevCoachReview,
+        expectedSong: coachingSong,
+        targetBpm: coachingSong?.bpm || null,
+      });
+      renderCoachReview();
+    }
+  });
+  $('jamSongClearBtn').addEventListener('click', () => {
+    state.jamSongName = '';
+    $('jamSongInput').value = '';
+    updateJamSongUI();
+    if (recorder.lastTake?.noteCount >= 2 && state.coachOpen) {
+      state.coachReview = analyzeMidiTake(recorder.lastTake, {
+        kidMode: state.tab === 'handel',
+        prevAnalysis: state.prevCoachReview,
+      });
+      renderCoachReview();
+    }
+  });
   $('coachAskBtn').addEventListener('click', askCoachQuestion);
   $('coachAskInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') askCoachQuestion(); });
 
@@ -3360,6 +3468,8 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
   // Boot!
   buildPiano();
   initChordFinder();
+  populateJamSongDatalist();
+  updateJamSongUI();
   updateLatchUI();
   updateWaterfallUI();
   updateTopBadges();

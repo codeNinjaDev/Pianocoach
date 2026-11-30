@@ -699,6 +699,14 @@
           </div>
         </div>
 
+        <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--card-border)] text-xs">
+          <label for="jamSongInput" class="text-[var(--muted-foreground)] font-medium shrink-0">Practicing:</label>
+          <input id="jamSongInput" type="text" list="jamSongDatalist" placeholder="Optional song name (e.g. Hey Jude, Let It Be, Vienna)…" class="flex-1 min-w-[180px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1 text-xs focus:outline-none focus:border-[var(--primary)]" />
+          <datalist id="jamSongDatalist"></datalist>
+          <button id="jamSongClearBtn" type="button" aria-label="Clear song" class="hidden px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
+          <span id="jamSongContextBadge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)]"></span>
+        </div>
+
         <div id="jamSuggestionsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
       </div>
 

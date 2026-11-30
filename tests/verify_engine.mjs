@@ -711,4 +711,24 @@ test('Tokenizes Coach Details & Ask AI feedback into playable/highlightable voic
   assert.ok(!t2.some(t => t.text === 'A'), 'Must never turn English article "A" into a chord pill');
 });
 
+test('Builds full timestamped chordTimeline and flags out-of-chart chords when practicing a known song', () => {
+  const letItBe = SONG_LIBRARY.find(s => /let it be/i.test(s.title));
+  const songLesson = buildLessonFromSong({ ...parseChordSheet(letItBe.sheet, letItBe.title), bpm: letItBe.bpm });
+  // Play C, G, then an out-of-chart F#m (66,69,73), then F/C (48,65,69,72 — inversion of F must NOT be flagged!)
+  const events = [
+    { t: 0, type: 'noteOn', midi: 60, vel: 82 }, { t: 4, type: 'noteOn', midi: 64, vel: 82 }, { t: 8, type: 'noteOn', midi: 67, vel: 85 },
+    { t: 800, type: 'noteOn', midi: 59, vel: 80 }, { t: 804, type: 'noteOn', midi: 62, vel: 80 }, { t: 808, type: 'noteOn', midi: 67, vel: 84 },
+    { t: 1600, type: 'noteOn', midi: 66, vel: 82 }, { t: 1604, type: 'noteOn', midi: 69, vel: 82 }, { t: 1608, type: 'noteOn', midi: 73, vel: 85 },
+    { t: 2400, type: 'noteOn', midi: 48, vel: 72 }, { t: 2404, type: 'noteOn', midi: 65, vel: 80 }, { t: 2408, type: 'noteOn', midi: 69, vel: 82 }, { t: 2410, type: 'noteOn', midi: 72, vel: 86 },
+  ];
+  const rev = analyzeMidiTake({ durationMs: 3200, events }, { expectedSong: songLesson });
+  assert.equal(rev.songTitle, 'Let It Be');
+  assert.ok(rev.chordTimeline.length >= 4, 'Expected full timestamped chordTimeline');
+  assert.ok(rev.chordTimelineText.includes('0:00 C'), `Expected timestamped timeline text, got: ${rev.chordTimelineText}`);
+  const allTips = [rev.primaryFocus, ...(rev.secondaryTips || [])].filter(Boolean);
+  const chartTip = allTips.find(t => t.type === 'chart');
+  assert.ok(chartTip, 'Should emit a Chart Check tip for the out-of-chart F#m chord');
+  assert.ok(chartTip.title.includes('F#m') || chartTip.detail.includes('F#m'), 'Chart Check tip should name the unexpected chord');
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);

@@ -246,6 +246,12 @@ def run_tests():
         assert "Key:" in page.locator("#jamDetectedKeyPill").inner_text()
         page.locator("#jamDetectedKeyPill").click()
         assert "Home chord" in page.locator("#pianoStatus").inner_text()
+        page.locator("#jamSongInput").fill("Hey Jude")
+        assert 'Coach knows: "Hey Jude"' in page.locator("#jamSongContextBadge").inner_text()
+        page.locator("#jamSongInput").fill("Vienna")
+        assert "Chart linked: Vienna" in page.locator("#jamSongContextBadge").inner_text()
+        page.locator("#jamSongClearBtn").click()
+        assert page.locator("#jamSongContextBadge").is_hidden()
         page.locator("#coachAskInput").fill("How do I make this sound jazzier?")
         page.locator("#coachAskBtn").click()
         assert len(page.locator("#coachAskOutput").inner_text().strip()) > 30
