@@ -1,4 +1,6 @@
 import os
+import json
+import base64
 import http.server
 import socketserver
 import threading
@@ -254,6 +256,59 @@ def run_tests():
         assert "Ebm7b5" in page.locator("#finderFormula").inner_text()
         page.locator("#finderCloseBtn").click()
         print("  PASS  Free Jam compass, Ask Coach & Quick Chord Finder")
+
+        # 4b. Verify Gemini 4 Hydrogen Song Title Lookup (Google Search Grounded) & Photo/PDF Scanner
+        captured_requests = []
+        def mock_gemini_route(route):
+            req = route.request
+            body = json.loads(req.post_data or "{}")
+            captured_requests.append({"url": req.url, "body": body})
+            is_vision = any("inline_data" in p for p in body.get("contents", [{}])[0].get("parts", []))
+            if is_vision:
+                reply_text = "{title: Scanned Ballad}\n{artist: Songbook}\n{key: G}\n{tempo: 78}\n[Verse]\n| G | D/F# | Em7 | C |\n\nCOACH_NOTE:\nThe bass walks smoothly down from G through F# to E."
+                resp = {"candidates": [{"content": {"parts": [{"thought": True, "text": "reading image"}, {"text": reply_text}]}}]}
+            else:
+                reply_text = "```chordpro\n{title: Hey Jude}\n{artist: The Beatles}\n{key: F}\n{tempo: 74}\n[Verse]\n| F | C | C7 | F |\n[Chorus]\n| Bb | F/A | Gm7 | C7 | F |\n```\n\nCOACH_NOTE:\nSmooth bass walkdown from Bb to F gives this anthem its warm lift."
+                resp = {
+                    "candidates": [{
+                        "content": {"parts": [{"thought": True, "text": "searching chords"}, {"text": reply_text}]},
+                        "groundingMetadata": {
+                            "groundingChunks": [{"web": {"uri": "https://example.com/hey-jude", "title": "Hey Jude Piano Chords"}}]
+                        }
+                    }]
+                }
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(resp))
+
+        page.route("**/generativelanguage.googleapis.com/**", mock_gemini_route)
+
+        # Save a test API key via Settings panel (toolsBar is already open from step 4)
+        page.locator("#settingsBtn").click()
+        assert "gemini-4-hydrogen" in page.locator("#aiProviderSelect").inner_text()
+        page.locator("#aiKeyInput").fill("test-gemini-key")
+        page.locator("#saveSettingsBtn").click()
+
+        # Run grounded Song Title Lookup in Import tab
+        page.locator('.main-tab-btn[data-tab="audio"]').click()
+        page.locator("#mediaUrlInput").fill("Hey Jude Beatles")
+        page.locator("#analyzeLinkBtn").click()
+        page.wait_for_selector("#openAiSongBtn", timeout=5000)
+        assert "Google Search Grounded" in page.locator("#linkResultBox").inner_text()
+        assert "Hey Jude Piano Chords" in page.locator("#linkResultBox").inner_text()
+        assert len(captured_requests) == 1
+        assert "/models/gemini-4-hydrogen:generateContent" in captured_requests[0]["url"]
+        assert captured_requests[0]["body"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW"
+        assert captured_requests[0]["body"]["tools"] == [{"google_search": {}}]
+
+        # Run Photo/PDF Chord Sheet Scanner with a 1x1 PNG
+        tiny_png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        page.locator("#sheetPhotoInput").set_input_files({"name": "chart.png", "mimeType": "image/png", "buffer": tiny_png})
+        page.wait_for_function("document.querySelector('#linkResultBox')?.innerText?.includes('Scanned via Vision')", timeout=5000)
+        assert len(captured_requests) == 2
+        assert captured_requests[1]["body"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "MEDIUM"
+        assert any("inline_data" in p for p in captured_requests[1]["body"]["contents"][0]["parts"])
+        page.locator("#openAiSongBtn").click()
+        assert "Scanned Ballad" in page.locator("#songHeaderTitle").inner_text()
+        print("  PASS  Gemini 4 Hydrogen grounded Song Lookup & Photo/PDF Vision Scanner")
 
         # 5. Verify iPhone 16e Mobile Viewport (390x844) has no horizontal overflow
         mobile_page = browser.new_page(viewport={"width": 390, "height": 844})

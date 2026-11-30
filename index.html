@@ -265,11 +265,11 @@
         <span class="text-[var(--muted-foreground)]">Stored only in your browser’s localStorage</span>
       </div>
       <p class="text-[var(--muted-foreground)] leading-relaxed">
-        Everything works 100% offline with the built-in music engine. Adding a personal Gemini or OpenAI API key unlocks conversational theory Q&amp;A and automatic chord lookup for any YouTube/Spotify link.
+        Everything works 100% offline with the built-in music engine. Adding a personal Gemini API key (Gemini 4 Hydrogen) unlocks Ask AI take coaching, Google-grounded song chord lookup, and Photo/PDF chord sheet scanning.
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <select id="aiProviderSelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs">
-          <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+          <option value="gemini">Google Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
           <option value="openai">OpenAI (gpt-4o-mini)</option>
         </select>
         <input id="aiKeyInput" type="password" placeholder="Paste API key (optional)" class="flex-1 min-w-[200px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
@@ -532,6 +532,10 @@
               Upload Sheet (.txt / .cho)
               <input id="sheetFileInput" type="file" accept=".txt,.cho,.chopro,.crd,.md" class="hidden" />
             </label>
+            <label class="px-3 py-2 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] cursor-pointer font-semibold">
+              📷 Scan Photo / PDF
+              <input id="songPhotoInput" type="file" accept="image/*,application/pdf,.pdf" class="hidden" />
+            </label>
           </div>
 
           <textarea id="sheetTextarea" rows="5" placeholder="Paste ChordPro ([C]When I find [G]myself), Ultimate Guitar chords-above-lyrics, or bar notation like | Dm7 | G7 | Cmaj7 | A7 |" class="w-full rounded-lg bg-[var(--background)] border border-[var(--card-border)] p-2.5 font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"></textarea>
@@ -646,14 +650,24 @@
         </div>
       </div>
 
-      <!-- YouTube / Spotify Link + Live Mic Capture -->
+      <!-- Song Title Lookup + Photo/PDF Scanner + Live Mic Capture -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
-          <h3 class="text-sm font-bold text-[var(--foreground)]">YouTube / Spotify Link or Song Title</h3>
-          <p class="text-xs text-[var(--muted-foreground)]">Paste a YouTube/Spotify URL or type a song name (e.g. "Let It Be", "Creep", "Autumn Leaves") to match our library or analyze via your optional AI key.</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-[var(--foreground)]">Song Title Lookup &amp; Photo / PDF Scanner</h3>
+            <span class="text-[11px] font-mono text-[var(--primary)]">Gemini 4 Hydrogen</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">Type any song &amp; artist (e.g. "Hey Jude Beatles", "Clocks Coldplay") to match our offline library or look up real chords with Google Search grounding — or snap a photo / upload a PDF of any piano book or chord chart.</p>
           <div class="flex gap-2">
-            <input id="mediaUrlInput" type="text" placeholder="Paste YouTube/Spotify URL or song title…" class="flex-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
-            <button id="analyzeLinkBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer shrink-0">Analyze</button>
+            <input id="mediaUrlInput" type="text" placeholder="Song title &amp; artist (e.g. Hey Jude Beatles)…" class="flex-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
+            <button id="analyzeLinkBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer shrink-0">Find Chords</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+            <label class="px-3 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">
+              📷 Snap Photo / Upload PDF Sheet
+              <input id="sheetPhotoInput" type="file" accept="image/*,application/pdf,.pdf" class="hidden" />
+            </label>
+            <span class="text-[11px] text-[var(--muted-foreground)]">Reads lead sheets, chord charts &amp; songbook pages</span>
           </div>
           <div id="linkResultBox" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]"></div>
         </div>
@@ -2602,11 +2616,41 @@ function isChordToken(tok) {
   return parseChordSymbol(cleaned) !== null;
 }
 
+function extractChordSheetFromAiReply(rawReply) {
+  const cleaned = (rawReply || '').replace(/\r\n/g, '\n').trim();
+  if (!cleaned) return { sheetText: '', coachNote: '' };
+
+  // Prefer fenced chord sheet block if present
+  const fenceMatch = cleaned.match(/```(?:chordpro|chords|text|markdown)?\s*\n([\s\S]*?)```/i);
+  if (fenceMatch) {
+    const sheetText = fenceMatch[1].trim();
+    const after = cleaned.slice(fenceMatch.index + fenceMatch[0].length).trim();
+    const before = cleaned.slice(0, fenceMatch.index).trim();
+    const coachNote = (after || before).replace(/^(?:COACH_NOTE|WHY IT WORKS|NOTES?)\s*:\s*/i, '').trim();
+    return { sheetText, coachNote };
+  }
+
+  // Otherwise split on explicit COACH_NOTE: marker
+  const noteIdx = cleaned.search(/^(?:COACH_NOTE|WHY IT WORKS)\s*:/im);
+  if (noteIdx >= 0) {
+    const sheetText = cleaned.slice(0, noteIdx).trim();
+    const coachNote = cleaned.slice(noteIdx).replace(/^(?:COACH_NOTE|WHY IT WORKS)\s*:\s*/i, '').trim();
+    return { sheetText, coachNote };
+  }
+
+  return { sheetText: cleaned, coachNote: '' };
+}
+
 function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
-  const lines = (rawText || '').replace(/\r\n/g, '\n').split('\n');
+  const unfenced = (rawText || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/^```[^\n]*\n?/gm, '')
+    .replace(/^```\s*$/gm, '');
+  const lines = unfenced.split('\n');
   let title = fallbackTitle;
   let artist = '';
   let explicitKey = null;
+  let explicitBpm = null;
   let currentSection = 'Main';
   const sectionsMap = [];
   const flatBars = [];
@@ -2624,14 +2668,18 @@ function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
     const line = lines[i].trim();
     if (!line) continue;
 
-    // ChordPro metadata directives: {title: ...}, {artist: ...}, {key: ...}
-    const dirMatch = line.match(/^\{(title|t|artist|subtitle|st|key|comment|c)\s*:\s*([^}]+)\}$/i);
+    // ChordPro metadata directives: {title: ...}, {artist: ...}, {key: ...}, {tempo: ...}
+    const dirMatch = line.match(/^\{(title|t|artist|subtitle|st|key|tempo|bpm|comment|c)\s*:\s*([^}]+)\}$/i);
     if (dirMatch) {
       const k = dirMatch[1].toLowerCase();
       const v = dirMatch[2].trim();
       if (k === 'title' || k === 't') title = v;
       else if (k === 'artist' || k === 'subtitle' || k === 'st') artist = v;
       else if (k === 'key') explicitKey = v;
+      else if (k === 'tempo' || k === 'bpm') {
+        const n = parseInt(v, 10);
+        if (Number.isFinite(n) && n >= 40 && n <= 220) explicitBpm = n;
+      }
       else if (k === 'comment' || k === 'c') currentSection = v;
       continue;
     }
@@ -2721,6 +2769,7 @@ function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
     title,
     artist,
     explicitKey,
+    bpm: explicitBpm,
     sections: sectionsMap.filter(s => s.bars.length > 0),
     bars: flatBars
   };
@@ -2739,6 +2788,7 @@ function resolveExplicitKey(explicitKey) {
 }
 
 function buildLessonFromSong({ title = 'Custom Song', artist = '', explicitKey = null, sections = [], bars = [], keyOverride = 'auto', bpm = 96, source = 'sheet' }) {
+  const safeBpm = Number.isFinite(Number(bpm)) && Number(bpm) >= 40 && Number(bpm) <= 220 ? Math.round(Number(bpm)) : 96;
   const flatBars = bars.length ? bars : sections.flatMap(s => s.bars || []);
   const effectiveKey = keyOverride && keyOverride !== 'auto' ? keyOverride : resolveExplicitKey(explicitKey);
   const key = estimateKey(flatBars, effectiveKey);
@@ -2878,7 +2928,7 @@ function buildLessonFromSong({ title = 'Custom Song', artist = '', explicitKey =
     title,
     artist,
     source,
-    bpm,
+    bpm: safeBpm,
     key,
     keyLabel,
     palette,
@@ -3018,18 +3068,31 @@ function matchSongInLibrary(query) {
   if (!query) return null;
   const q = query.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
   if (!q) return null;
+  const words = [...new Set(q.split(/\s+/).filter(w => w.length >= 2))];
   let best = null;
   let bestScore = 0;
   for (const song of SONG_LIBRARY) {
-    const hay = `${song.title} ${song.artist} ${song.tags.join(' ')}`.toLowerCase();
+    const titleLower = song.title.toLowerCase();
+    const artistLower = song.artist.toLowerCase();
+    const titleWords = titleLower.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 2);
     let score = 0;
-    if (hay.includes(q)) score += 10;
-    const words = q.split(/\s+/).filter(w => w.length >= 2);
-    for (const w of words) {
-      if (song.title.toLowerCase().includes(w)) score += 4;
-      else if (song.artist.toLowerCase().includes(w)) score += 3;
-      else if (song.tags.some(t => t.includes(w))) score += 1;
+    let titleHits = 0;
+    if (titleLower === q || `${titleLower} ${artistLower}`.includes(q) && q.length >= 4 && titleLower.includes(q)) {
+      score += 10;
+      titleHits += 1;
     }
+    for (const w of words) {
+      if (titleWords.some(tw => tw === w || (w.length >= 4 && tw.includes(w)))) {
+        score += 4;
+        titleHits += 1;
+      } else if (artistLower.includes(w)) {
+        score += 2;
+      } else if (song.tags.some(t => t === w)) {
+        score += 1;
+      }
+    }
+    // Never falsely match a completely different song just because the artist matches (e.g. "Hey Jude Beatles" != "Let It Be")
+    if (titleHits === 0) continue;
     if (score > bestScore) {
       bestScore = score;
       best = song;
@@ -4502,15 +4565,161 @@ class SoundEngine {
 }
 
 // ============================================================================
-// Optional BYO AI Key Tutor (Gemini / OpenAI — 100% client-side, user's key)
+// Optional BYO AI Key Tutor (Gemini 4 Hydrogen / OpenAI — 100% client-side)
 // ============================================================================
-async function callOptionalAiTutor({ provider, apiKey, prompt }) {
+const GEMINI_DEFAULT_MODEL = 'gemini-4-hydrogen';
+
+const DEFAULT_COACH_SYSTEM = 'You are a warm, plain-English piano & music theory coach. Explain chords using musical gravity (Home, Journey, Tension), shared notes, and half-step magnets before naming jargon. Keep answers crisp and actionable.';
+
+const VALID_GEMINI_THINKING_LEVELS = new Set(['LOW', 'MEDIUM', 'HIGH', 'XHIGH']);
+
+function resolveGeminiModel(provider) {
+  if (!provider || provider === 'gemini') return GEMINI_DEFAULT_MODEL;
+  if (provider.startsWith('gemini-')) return provider;
+  return GEMINI_DEFAULT_MODEL;
+}
+
+function buildGeminiRequestPayload({
+  prompt,
+  attachments = [],
+  useSearch = false,
+  thinkingLevel = 'LOW',
+  systemInstruction = DEFAULT_COACH_SYSTEM,
+}) {
+  const level = VALID_GEMINI_THINKING_LEVELS.has(String(thinkingLevel || '').toUpperCase())
+    ? String(thinkingLevel).toUpperCase()
+    : 'LOW';
+
+  const parts = [];
+  if (Array.isArray(attachments)) {
+    for (const att of attachments) {
+      if (att && att.mimeType && att.data) {
+        parts.push({
+          inline_data: {
+            mime_type: att.mimeType,
+            data: att.data,
+          },
+        });
+      }
+    }
+  }
+  parts.push({ text: prompt || '' });
+
+  const payload = {
+    systemInstruction: {
+      parts: [{ text: systemInstruction || DEFAULT_COACH_SYSTEM }],
+    },
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      thinkingConfig: {
+        thinkingLevel: level,
+      },
+    },
+  };
+
+  if (useSearch) {
+    payload.tools = [{ google_search: {} }];
+  }
+  return payload;
+}
+
+function extractGeminiResponseText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter(p => typeof p?.text === 'string' && !p.thought)
+    .map(p => p.text)
+    .join('\n')
+    .trim();
+}
+
+function extractGeminiGroundingSources(data) {
+  const chunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+  if (!Array.isArray(chunks)) return [];
+  const seen = new Set();
+  const sources = [];
+  for (const ch of chunks) {
+    const uri = ch?.web?.uri;
+    const title = ch?.web?.title;
+    if (uri && !seen.has(uri)) {
+      seen.add(uri);
+      sources.push({ title: title || uri, uri });
+    }
+  }
+  return sources.slice(0, 4);
+}
+
+async function fileToInlineAttachment(file) {
+  if (!file) throw new Error('No file selected');
+  const mimeType = file.type || (file.name?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+
+  const readAsDataUrl = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.readAsDataURL(blob);
+  });
+
+  // Compress oversized smartphone camera photos (keep crisp notation up to 1800px)
+  if (mimeType.startsWith('image/') && typeof document !== 'undefined' && typeof Image !== 'undefined' && file.size > 900 * 1024) {
+    try {
+      const rawUrl = await readAsDataUrl(file);
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = rawUrl;
+      });
+      const maxDim = 1800;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const compressedUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const base64 = compressedUrl.split(',')[1] || '';
+      return { mimeType: 'image/jpeg', data: base64, name: file.name || 'photo.jpg' };
+    } catch (_) {
+      // Fall through to raw DataURL if canvas decode isn't available
+    }
+  }
+
+  const dataUrl = await readAsDataUrl(file);
+  const commaIdx = dataUrl.indexOf(',');
+  const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return { mimeType, data: base64, name: file.name || 'upload' };
+}
+
+async function callOptionalAiTutor({
+  provider = 'gemini',
+  apiKey,
+  prompt,
+  attachments = [],
+  useSearch = false,
+  thinkingLevel = 'LOW',
+  systemInstruction = DEFAULT_COACH_SYSTEM,
+  returnMeta = false,
+}) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('No API key configured');
   }
   const key = apiKey.trim();
 
   if (provider === 'openai') {
+    const hasPdf = Array.isArray(attachments) && attachments.some(a => a?.mimeType === 'application/pdf');
+    if (hasPdf) {
+      throw new Error('PDF sheet scanning requires Google Gemini 4 Hydrogen (switch AI provider in Tools → AI Key).');
+    }
+    const userContent = Array.isArray(attachments) && attachments.length
+      ? [
+          { type: 'text', text: prompt },
+          ...attachments.map(a => ({
+            type: 'image_url',
+            image_url: { url: `data:${a.mimeType};base64,${a.data}` },
+          })),
+        ]
+      : prompt;
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -4521,34 +4730,58 @@ async function callOptionalAiTutor({ provider, apiKey, prompt }) {
         model: 'gpt-4o-mini',
         temperature: 0.4,
         messages: [
-          {
-            role: 'system',
-            content: 'You are a warm, plain-English piano & music theory coach. Explain chords using musical gravity (Home, Journey, Tension), shared notes, and half-step magnets before naming jargon. Keep answers crisp and actionable.'
-          },
-          { role: 'user', content: prompt }
-        ]
-      })
+          { role: 'system', content: systemInstruction || DEFAULT_COACH_SYSTEM },
+          { role: 'user', content: userContent },
+        ],
+      }),
     });
-    if (!res.ok) throw new Error(`OpenAI API error (${res.status})`);
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.json())?.error?.message || ''; } catch (_) {}
+      throw new Error(`OpenAI API error (${res.status})${detail ? `: ${detail}` : ''}`);
+    }
     const data = await res.json();
-    return data.choices?.[0]?.message?.content || '';
+    const text = data.choices?.[0]?.message?.content || '';
+    return returnMeta ? { text, sources: [], model: 'gpt-4o-mini', grounded: false } : text;
   } else {
-    // Gemini API
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: `You are a warm, plain-English piano & music theory coach. Explain chords using musical gravity (Home, Journey, Tension), shared notes, and half-step magnets before naming jargon. Keep answers crisp and actionable.\n\n${prompt}`
-          }]
-        }]
-      })
-    });
-    if (!res.ok) throw new Error(`Gemini API error (${res.status})`);
-    const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    // Google Gemini 4 Hydrogen API
+    const modelId = resolveGeminiModel(provider);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
+
+    const sendGemini = async (withSearch) => {
+      const payload = buildGeminiRequestPayload({
+        prompt,
+        attachments,
+        useSearch: withSearch,
+        thinkingLevel,
+        systemInstruction,
+      });
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    };
+
+    let grounded = Boolean(useSearch);
+    let result = await sendGemini(grounded);
+
+    // If Search Grounding isn't enabled on this key/tier, gracefully retry without tools
+    if (!result.ok && grounded && (result.status === 400 || result.status === 403)) {
+      grounded = false;
+      result = await sendGemini(false);
+    }
+
+    if (!result.ok) {
+      const detail = result.data?.error?.message || '';
+      throw new Error(`Gemini API error (${result.status})${detail ? `: ${detail}` : ''}`);
+    }
+
+    const text = extractGeminiResponseText(result.data);
+    const sources = extractGeminiGroundingSources(result.data);
+    return returnMeta ? { text, sources, model: modelId, grounded: grounded && sources.length > 0 } : text;
   }
 }
 
@@ -7361,20 +7594,59 @@ function initApp() {
     state.audioAnimId = requestAnimationFrame(tickAudioPlayback);
   }
 
-  // YouTube / Spotify Link Analysis
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderAiSongResultCard(out, { lesson, sheetText, coachNote, badgeText, sources = [] }) {
+    const chordsList = lesson.palette.slice(0, 8).map(c => c.baseSymbol).join(' · ');
+    const sourcesHtml = sources.length
+      ? `<div class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-[var(--muted-foreground)]">
+          <span>Sources:</span>
+          ${sources.map(s => `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="underline text-[var(--primary)]">${escapeHtml(s.title).slice(0, 38)}</a>`).join(' · ')}
+        </div>`
+      : '';
+    out.classList.remove('hidden');
+    out.innerHTML = `
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-sm font-bold text-[var(--foreground)]">${escapeHtml(lesson.title)}${lesson.artist ? ` — ${escapeHtml(lesson.artist)}` : ''}</span>
+              ${badgeText ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--primary)]">${escapeHtml(badgeText)}</span>` : ''}
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(lesson.keyLabel)} · ${lesson.bpm} BPM · ${lesson.bars.length} bars · ${escapeHtml(chordsList)}</div>
+          </div>
+          <button id="openAiSongBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Open 4-Step Lesson →</button>
+        </div>
+        ${coachNote ? `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(coachNote.slice(0, 420))}</p>` : ''}
+        ${sourcesHtml}
+      </div>
+    `;
+    $('openAiSongBtn').addEventListener('click', () => {
+      if (sheetText) $('sheetTextarea').value = sheetText;
+      openGeneratedSongLesson(lesson);
+    });
+  }
+
+  // Song Title Lookup (Offline Library first -> Gemini 4 Hydrogen + Google Search Grounding)
   async function analyzeLinkOrTitle() {
     const raw = $('mediaUrlInput').value.trim();
     const out = $('linkResultBox');
     if (!raw) return;
 
     out.classList.remove('hidden');
-    out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Inspecting "${raw}"…</div>`;
+    out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Searching "${escapeHtml(raw)}"…</div>`;
 
     const parsed = parseMediaUrl(raw);
-    let title = parsed.query || '';
+    let title = parsed.query || raw;
     let author = '';
 
-    // Attempt lightweight oEmbed metadata fetch for YouTube / Spotify links
+    // Lightweight oEmbed metadata if someone still pastes a link
     if (parsed.oembedUrl) {
       try {
         const res = await fetch(parsed.oembedUrl);
@@ -7384,74 +7656,106 @@ function initApp() {
           author = meta.author_name || '';
         }
       } catch (_) {
-        // Offline or CSP blocked — continue gracefully
+        // Offline or CORS blocked — continue with query text
       }
     }
 
-    // 1. Check built-in Iconic Song Library
+    // 1. Check built-in offline Iconic Song Library first (instant, zero API cost)
     const match = matchSongInLibrary(`${title} ${author} ${raw}`);
     if (match) {
       const songParsed = parseChordSheet(match.sheet, match.title);
-      const lesson = buildLessonFromSong({ ...songParsed, bpm: match.bpm, source: parsed.platform });
+      const lesson = buildLessonFromSong({ ...songParsed, bpm: match.bpm, source: 'library' });
       out.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div class="text-sm font-bold text-[var(--foreground)]">Matched: ${match.title} — ${match.artist}</div>
-            <div class="text-xs text-[var(--muted-foreground)]">Key: ${lesson.keyLabel} · Chords: ${lesson.palette.map(c => c.baseSymbol).join(' · ')}</div>
+            <div class="text-sm font-bold text-[var(--foreground)]">Matched: ${escapeHtml(match.title)} — ${escapeHtml(match.artist)}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Key: ${escapeHtml(lesson.keyLabel)} · ${lesson.bpm} BPM · Chords: ${escapeHtml(lesson.palette.map(c => c.baseSymbol).join(' · '))}</div>
           </div>
           <button id="openMatchedSongBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Open 4-Step Lesson →</button>
         </div>
       `;
-      $('openMatchedSongBtn').addEventListener('click', () => openGeneratedSongLesson(lesson));
+      $('openMatchedSongBtn').addEventListener('click', () => {
+        $('sheetTextarea').value = match.sheet;
+        openGeneratedSongLesson(lesson);
+      });
       return;
     }
 
-    // 2. If user configured a BYO AI Key, ask AI for the song's progression!
+    // 2. Gemini 4 Hydrogen (with Google Search Grounding) or OpenAI lookup
+    let aiError = '';
     if (state.aiKey) {
+      const isGemini = state.aiProvider !== 'openai';
+      const label = isGemini ? 'Gemini 4 Hydrogen + Google Search' : 'OpenAI';
       try {
-        out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Asking your AI Coach (${state.aiProvider}) to analyze ${title || raw}…</div>`;
-        const aiText = await callOptionalAiTutor({
+        out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Looking up chords for "${escapeHtml(title)}" with ${label}…</div>`;
+        const meta = await callOptionalAiTutor({
           provider: state.aiProvider,
           apiKey: state.aiKey,
-          prompt: `Identify the song "${title || raw}" ${author ? `by ${author}` : ''} and output a concise chord sheet using section headers like [Verse] and [Chorus] and bar notation like | C | G | Am | F |, followed by 2 sentences in plain English explaining why its progression sounds good.`
+          useSearch: isGemini,
+          thinkingLevel: 'LOW',
+          returnMeta: true,
+          prompt: `Look up the real original-key piano chord progression for "${title}"${author ? ` by ${author}` : ''}.
+Return ONLY a clean ChordPro / bar-chart sheet in this exact format:
+{title: Song Title}
+{artist: Artist Name}
+{key: Key e.g. F or Bb or Am}
+{tempo: BPM integer}
+[Intro]
+| Chord | Chord |
+[Verse]
+| Chord | Chord | Chord | Chord |
+[Chorus]
+| Chord | Chord | Chord | Chord |
+(Include [Bridge] if the song has one; use accurate slash chords like Dm/A or Bb/F when iconic.)
+
+COACH_NOTE:
+Write 2 short plain-English sentences explaining what makes this chord progression feel memorable on piano.`,
         });
-        const aiParsed = parseChordSheet(aiText, title || raw);
+
+        const { sheetText, coachNote } = extractChordSheetFromAiReply(meta.text);
+        const aiParsed = parseChordSheet(sheetText || meta.text, title);
         if (aiParsed.bars.length >= 2) {
-          const lesson = buildLessonFromSong({ ...aiParsed, artist: author, source: 'ai-link' });
-          out.innerHTML = `
-            <div class="space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="text-sm font-bold text-[var(--foreground)]">AI Analyzed: ${lesson.title} (${lesson.keyLabel})</div>
-                <button id="openAiSongBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Open 4-Step Lesson →</button>
-              </div>
-              <p class="text-xs text-[var(--muted-foreground)] whitespace-pre-line">${aiText.slice(0, 420)}</p>
-            </div>
-          `;
-          $('openAiSongBtn').addEventListener('click', () => openGeneratedSongLesson(lesson));
+          const lesson = buildLessonFromSong({
+            ...aiParsed,
+            artist: aiParsed.artist || author,
+            bpm: aiParsed.bpm || 96,
+            source: meta.grounded ? 'gemini-search' : 'ai-lookup',
+          });
+          renderAiSongResultCard(out, {
+            lesson,
+            sheetText: sheetText || meta.text,
+            coachNote,
+            badgeText: meta.grounded ? 'Google Search Grounded' : meta.model,
+            sources: meta.sources || [],
+          });
           return;
         }
+        aiError = 'AI responded, but no chord symbols could be parsed. Try adding the artist name (e.g. "Hey Jude Beatles").';
       } catch (err) {
-        // Fall through to honest offline/mic workflow
+        aiError = err?.message || 'Could not reach AI API.';
       }
     }
 
-    // 3. Honest, actionable browser workflow (Live Mic Capture OR Upload MP3 OR Paste Chords)
-    const platLabel = parsed.platform === 'youtube' ? 'YouTube video' : parsed.platform === 'spotify' ? 'Spotify track' : 'song';
+    // 3. Honest fallback / quick setup actions
     out.innerHTML = `
       <div class="space-y-2 text-xs">
         <div class="font-semibold text-[var(--foreground)]">
-          ${title ? `Found ${platLabel}: "${title}"` : `Detected ${platLabel} link`}
+          ${aiError ? `Lookup hiccup: ${escapeHtml(aiError)}` : `"${escapeHtml(title)}" isn’t in the offline 17-song starter pack yet`}
         </div>
         <p class="text-[var(--muted-foreground)] leading-relaxed">
-          Browsers can’t directly rip copyrighted audio streams from YouTube or Spotify—here are 3 fast ways to turn this track into a full interactive lesson right now:
+          ${state.aiKey
+            ? 'Try adding the artist name, snap a photo of the chord sheet below, or listen live via mic.'
+            : 'Add your Gemini 4 Hydrogen API key in Tools ▾ → AI Key to look up any song with Google Search grounding &amp; scan songbook photos — or use these 100% offline options:'}
         </p>
         <div class="flex flex-wrap gap-2">
-          <button id="linkUseMicBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">Listen Live via Mic</button>
-          <button id="linkPasteSheetBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Paste Chords in Song Builder</button>
-          <button id="linkAddAiKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Add AI Key in Settings</button>
+          ${!state.aiKey ? '<button id="linkAddAiKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Add Gemini Key</button>' : ''}
+          <button id="linkUseMicBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-medium cursor-pointer">Listen Live via Mic</button>
+          <button id="linkPasteSheetBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Paste Chords in Songs</button>
         </div>
       </div>
     `;
+    const addKeyBtn = $('linkAddAiKeyBtn');
+    if (addKeyBtn) addKeyBtn.addEventListener('click', () => toggleSettings(true));
     $('linkUseMicBtn').addEventListener('click', toggleMicCapture);
     $('linkPasteSheetBtn').addEventListener('click', () => {
       switchTab('sheet');
@@ -7459,7 +7763,80 @@ function initApp() {
       renderSongTab();
       $('sheetTextarea').focus();
     });
-    $('linkAddAiKeyBtn').addEventListener('click', () => toggleSettings(true));
+  }
+
+  // Photo / PDF Chord Sheet Scanner (Gemini 4 Hydrogen native Vision & PDF)
+  async function scanChordSheetPhoto(file, { targetEl, autoOpen = false } = {}) {
+    if (!file) return;
+    const out = targetEl || $('linkResultBox');
+    out.classList.remove('hidden');
+
+    if (!state.aiKey) {
+      out.innerHTML = `
+        <div class="space-y-2 text-xs">
+          <div class="font-semibold text-[var(--foreground)]">Photo &amp; PDF sheet scanning uses your Gemini 4 Hydrogen key</div>
+          <p class="text-[var(--muted-foreground)]">Add your personal Gemini API key in <strong>Tools ▾ → AI Key</strong> (saved only in your browser) to scan piano books, lead sheets, and PDFs straight into a 4-step lesson.</p>
+          <button id="photoAddKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Open AI Key Settings</button>
+        </div>
+      `;
+      const btn = out.querySelector('#photoAddKeyBtn');
+      if (btn) btn.addEventListener('click', () => toggleSettings(true));
+      return;
+    }
+
+    const fallbackTitle = file.name.replace(/\.[^.]+$/, '') || 'Scanned Sheet';
+    out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Reading "${escapeHtml(file.name)}" with Gemini 4 Hydrogen vision…</div>`;
+
+    try {
+      const att = await fileToInlineAttachment(file);
+      const meta = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        attachments: [att],
+        useSearch: false,
+        thinkingLevel: 'MEDIUM',
+        returnMeta: true,
+        prompt: `Transcribe the chord progression from this piano sheet / chord chart / PDF into clean ChordPro format so a piano student can play it bar-by-bar.
+Rules:
+1. Start with {title: ...}, {artist: ...} (if visible), {key: ...}, and {tempo: BPM} (estimate if not printed).
+2. Group into clear section headers like [Intro], [Verse], [Chorus], [Bridge].
+3. Keep exact chord symbols including slash bass chords (like Dm/A, Bb/F, Ebm/Gb) and extensions (maj7, 7, sus4, dim, aug). Ignore finger numbers (1-5).
+4. If lyrics are clearly printed under chords, use inline [Chord]lyric format; otherwise use clean bar lines like | F | C | Bb | F |.
+
+COACH_NOTE:
+Write 2 short plain-English sentences highlighting the coolest chord color or hand-smoothness tip on this page.`,
+      });
+
+      const { sheetText, coachNote } = extractChordSheetFromAiReply(meta.text);
+      const parsed = parseChordSheet(sheetText || meta.text, fallbackTitle);
+      if (parsed.bars.length < 1) {
+        out.innerHTML = `<div class="text-xs text-[var(--error)]">Could not find clear chord symbols in "${escapeHtml(file.name)}". Try a brighter, flat photo of the chord names or lead sheet.</div>`;
+        return;
+      }
+
+      const finalSheet = sheetText || meta.text;
+      $('sheetTextarea').value = finalSheet;
+      const lesson = buildLessonFromSong({
+        ...parsed,
+        bpm: parsed.bpm || 96,
+        source: 'photo-scan',
+      });
+
+      if (autoOpen) {
+        out.classList.add('hidden');
+        openGeneratedSongLesson(lesson);
+        return;
+      }
+
+      renderAiSongResultCard(out, {
+        lesson,
+        sheetText: finalSheet,
+        coachNote,
+        badgeText: 'Scanned via Vision',
+      });
+    } catch (err) {
+      out.innerHTML = `<div class="text-xs text-[var(--error)]">Photo/PDF scan failed: ${escapeHtml(err?.message || 'network error')}</div>`;
+    }
   }
 
   // Live Microphone Capture (linear-PCM Goertzel + bass tracking + post-stop Viterbi smoothing)
@@ -7714,6 +8091,7 @@ function initApp() {
         const answer = await callOptionalAiTutor({
           provider: state.aiProvider,
           apiKey: state.aiKey,
+          thinkingLevel: 'LOW',
           prompt: `Context: The student is in ${keyName} and recently played: ${trailStr}.\nQuestion: ${q}\nExplain clearly in 3-4 plain-English sentences referencing actual piano keys and half-step magnets.`
         });
         out.textContent = answer;
@@ -8230,7 +8608,7 @@ function initApp() {
     const rev = state.coachReview;
     if (!out || !rev || !rev.ready) return;
     if (!state.aiKey) {
-      out.textContent = 'Tip: Local Coach already works 100% offline above! To unlock optional AI musicality & style coaching on your takes, add your Gemini/OpenAI/Claude key in Tools ▾ → AI Key (saved locally on your device only).';
+      out.textContent = 'Tip: Local Coach already works 100% offline above! To unlock optional AI musicality & style coaching on your takes, add your Gemini 4 Hydrogen (or OpenAI) key in Tools ▾ → AI Key (saved locally on your device only).';
       out.classList.remove('hidden');
       return;
     }
@@ -8249,6 +8627,7 @@ function initApp() {
       const reply = await callOptionalAiTutor({
         provider: state.aiProvider,
         apiKey: state.aiKey,
+        thinkingLevel: 'LOW',
         prompt: fullPrompt,
       });
       out.textContent = reply || 'Coach had nothing extra to add right now — keep playing!';
@@ -8755,6 +9134,13 @@ function initApp() {
     if (parsed.bars.length) {
       openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'file' }));
     }
+    e.target.value = '';
+  });
+  $('songPhotoInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await scanChordSheetPhoto(file, { targetEl: $('sheetErrorMsg'), autoOpen: true });
+    e.target.value = '';
   });
   $('buildSheetLessonBtn').addEventListener('click', () => {
     const text = $('sheetTextarea').value.trim();
@@ -8911,6 +9297,12 @@ function initApp() {
 
   $('analyzeLinkBtn').addEventListener('click', analyzeLinkOrTitle);
   $('mediaUrlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') analyzeLinkOrTitle(); });
+  $('sheetPhotoInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await scanChordSheetPhoto(file, { targetEl: $('linkResultBox'), autoOpen: false });
+    e.target.value = '';
+  });
   $('micListenBtn').addEventListener('click', toggleMicCapture);
   $('buildFromMicBtn').addEventListener('click', () => {
     if (!state.micCaptured.length) return;

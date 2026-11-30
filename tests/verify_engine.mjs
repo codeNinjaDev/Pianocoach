@@ -12,6 +12,7 @@ import {
 import { CURRICULUM } from '../src/curriculum.js';
 import {
   parseChordSheet,
+  extractChordSheetFromAiReply,
   buildLessonFromSong,
   matchSongInLibrary,
   parseMediaUrl,
@@ -24,6 +25,13 @@ import {
   detectChordFromPcmFrame,
   encodePcmToWavBuffer,
 } from '../src/audio_dsp.js';
+import {
+  GEMINI_DEFAULT_MODEL,
+  resolveGeminiModel,
+  buildGeminiRequestPayload,
+  extractGeminiResponseText,
+  extractGeminiGroundingSources,
+} from '../src/audio_midi.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -170,6 +178,8 @@ test('Matches songs and parses YouTube & Spotify URLs cleanly', () => {
   assert.equal(matchSongInLibrary('Beatles Let It Be')?.title, 'Let It Be');
   assert.equal(matchSongInLibrary('Billy Joel Vienna')?.title, 'Vienna');
   assert.equal(matchSongInLibrary('Radiohead creep')?.title, 'Creep');
+  assert.equal(matchSongInLibrary('Hey Jude Beatles'), null, 'Must not falsely match Let It Be on artist-only overlap');
+  assert.equal(matchSongInLibrary('Piano Man Billy Joel'), null, 'Must not falsely match Vienna on artist-only overlap');
   assert.equal(parseMediaUrl('https://www.youtube.com/watch?v=QDYfEBY9NM4').platform, 'youtube');
   assert.equal(parseMediaUrl('https://youtu.be/QDYfEBY9NM4').id, 'QDYfEBY9NM4');
   assert.equal(parseMediaUrl('https://open.spotify.com/track/7iN1s7xHE4ifF5povM6A48?si=123').platform, 'spotify');
@@ -577,6 +587,79 @@ test('Calibrates cleanly on real mid-register ballad playing (Hey Jude F3–C4 R
   assert.ok(rev.scores.balance >= 92, `Supportive soft LH bass (vel 45-53) under RH (vel 66-78) should score high, got ${rev.scores.balance}`);
   assert.equal(rev.primaryFocus.type, 'rhythm', `Should catch the 1.48s hesitation as primary focus, got ${rev.primaryFocus.type}`);
   assert.ok(rev.secondaryTips.some(t => t.type === 'pedal'), 'Should detect half-step Fmaj7 -> F7 pedal blur while crediting syncopated lifts');
+});
+
+console.log('\n9. Gemini 4 Hydrogen Client & AI ChordPro Sheet Extraction');
+test('Builds valid Gemini 4 Hydrogen payload with thinkingLevel, Google Search grounding, and multimodal inline_data', () => {
+  assert.equal(GEMINI_DEFAULT_MODEL, 'gemini-4-hydrogen');
+  assert.equal(resolveGeminiModel('gemini'), 'gemini-4-hydrogen');
+
+  const payload = buildGeminiRequestPayload({
+    prompt: 'Transcribe this chord chart',
+    attachments: [{ mimeType: 'image/jpeg', data: 'QUJD' }],
+    useSearch: true,
+    thinkingLevel: 'MEDIUM',
+  });
+  assert.equal(payload.generationConfig.thinkingConfig.thinkingLevel, 'MEDIUM');
+  assert.equal(payload.generationConfig.thinkingConfig.thinkingBudget, undefined, 'Must not set deprecated thinkingBudget on Gemini 4');
+  assert.deepEqual(payload.tools, [{ google_search: {} }]);
+  assert.equal(payload.contents[0].parts.length, 2);
+  assert.deepEqual(payload.contents[0].parts[0].inline_data, { mime_type: 'image/jpeg', data: 'QUJD' });
+
+  // Invalid MINIMAL level should safely clamp to LOW (avoiding HTTP 400 on Hydrogen)
+  const safePayload = buildGeminiRequestPayload({ prompt: 'Hi', thinkingLevel: 'MINIMAL' });
+  assert.equal(safePayload.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
+
+  // Thought parts must be excluded from final text, and grounding sources extracted cleanly
+  const mockResp = {
+    candidates: [{
+      content: {
+        parts: [
+          { thought: true, text: 'Internal reasoning draft...' },
+          { text: '{title: Hey Jude}\n| F | C |' },
+        ],
+      },
+      groundingMetadata: {
+        groundingChunks: [
+          { web: { uri: 'https://example.com/hey-jude', title: 'Hey Jude Chords' } },
+          { web: { uri: 'https://example.com/hey-jude', title: 'Duplicate' } },
+        ],
+      },
+    }],
+  };
+  assert.equal(extractGeminiResponseText(mockResp), '{title: Hey Jude}\n| F | C |');
+  const sources = extractGeminiGroundingSources(mockResp);
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].title, 'Hey Jude Chords');
+});
+
+test('Extracts fenced AI ChordPro sheets with {tempo} and COACH_NOTE into 4-stage lesson', () => {
+  const aiReply = [
+    '```chordpro',
+    '{title: Hey Jude}',
+    '{artist: The Beatles}',
+    '{key: F}',
+    '{tempo: 74}',
+    '[Verse]',
+    '| F | C | C7 | F |',
+    '[Chorus]',
+    '| Bb | F/A | Gm7 | C7 | F |',
+    '```',
+    '',
+    'COACH_NOTE:',
+    'The walking bass from Bb down through F/A to Gm7 creates a warm emotional staircase home to F.',
+  ].join('\n');
+
+  const { sheetText, coachNote } = extractChordSheetFromAiReply(aiReply);
+  assert.ok(coachNote.includes('walking bass'), 'Should extract plain-English coach note');
+  const parsed = parseChordSheet(sheetText, 'Fallback');
+  assert.equal(parsed.title, 'Hey Jude');
+  assert.equal(parsed.artist, 'The Beatles');
+  assert.equal(parsed.bpm, 74);
+  assert.equal(parsed.bars.length, 9);
+  const lesson = buildLessonFromSong({ ...parsed, source: 'gemini-search' });
+  assert.equal(lesson.bpm, 74);
+  assert.equal(lesson.keyLabel, 'F Major');
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);

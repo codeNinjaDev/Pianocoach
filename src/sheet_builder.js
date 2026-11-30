@@ -24,11 +24,41 @@ function isChordToken(tok) {
   return parseChordSymbol(cleaned) !== null;
 }
 
+export function extractChordSheetFromAiReply(rawReply) {
+  const cleaned = (rawReply || '').replace(/\r\n/g, '\n').trim();
+  if (!cleaned) return { sheetText: '', coachNote: '' };
+
+  // Prefer fenced chord sheet block if present
+  const fenceMatch = cleaned.match(/```(?:chordpro|chords|text|markdown)?\s*\n([\s\S]*?)```/i);
+  if (fenceMatch) {
+    const sheetText = fenceMatch[1].trim();
+    const after = cleaned.slice(fenceMatch.index + fenceMatch[0].length).trim();
+    const before = cleaned.slice(0, fenceMatch.index).trim();
+    const coachNote = (after || before).replace(/^(?:COACH_NOTE|WHY IT WORKS|NOTES?)\s*:\s*/i, '').trim();
+    return { sheetText, coachNote };
+  }
+
+  // Otherwise split on explicit COACH_NOTE: marker
+  const noteIdx = cleaned.search(/^(?:COACH_NOTE|WHY IT WORKS)\s*:/im);
+  if (noteIdx >= 0) {
+    const sheetText = cleaned.slice(0, noteIdx).trim();
+    const coachNote = cleaned.slice(noteIdx).replace(/^(?:COACH_NOTE|WHY IT WORKS)\s*:\s*/i, '').trim();
+    return { sheetText, coachNote };
+  }
+
+  return { sheetText: cleaned, coachNote: '' };
+}
+
 export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
-  const lines = (rawText || '').replace(/\r\n/g, '\n').split('\n');
+  const unfenced = (rawText || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/^```[^\n]*\n?/gm, '')
+    .replace(/^```\s*$/gm, '');
+  const lines = unfenced.split('\n');
   let title = fallbackTitle;
   let artist = '';
   let explicitKey = null;
+  let explicitBpm = null;
   let currentSection = 'Main';
   const sectionsMap = [];
   const flatBars = [];
@@ -46,14 +76,18 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
     const line = lines[i].trim();
     if (!line) continue;
 
-    // ChordPro metadata directives: {title: ...}, {artist: ...}, {key: ...}
-    const dirMatch = line.match(/^\{(title|t|artist|subtitle|st|key|comment|c)\s*:\s*([^}]+)\}$/i);
+    // ChordPro metadata directives: {title: ...}, {artist: ...}, {key: ...}, {tempo: ...}
+    const dirMatch = line.match(/^\{(title|t|artist|subtitle|st|key|tempo|bpm|comment|c)\s*:\s*([^}]+)\}$/i);
     if (dirMatch) {
       const k = dirMatch[1].toLowerCase();
       const v = dirMatch[2].trim();
       if (k === 'title' || k === 't') title = v;
       else if (k === 'artist' || k === 'subtitle' || k === 'st') artist = v;
       else if (k === 'key') explicitKey = v;
+      else if (k === 'tempo' || k === 'bpm') {
+        const n = parseInt(v, 10);
+        if (Number.isFinite(n) && n >= 40 && n <= 220) explicitBpm = n;
+      }
       else if (k === 'comment' || k === 'c') currentSection = v;
       continue;
     }
@@ -143,6 +177,7 @@ export function parseChordSheet(rawText, fallbackTitle = 'Custom Song') {
     title,
     artist,
     explicitKey,
+    bpm: explicitBpm,
     sections: sectionsMap.filter(s => s.bars.length > 0),
     bars: flatBars
   };
@@ -161,6 +196,7 @@ function resolveExplicitKey(explicitKey) {
 }
 
 export function buildLessonFromSong({ title = 'Custom Song', artist = '', explicitKey = null, sections = [], bars = [], keyOverride = 'auto', bpm = 96, source = 'sheet' }) {
+  const safeBpm = Number.isFinite(Number(bpm)) && Number(bpm) >= 40 && Number(bpm) <= 220 ? Math.round(Number(bpm)) : 96;
   const flatBars = bars.length ? bars : sections.flatMap(s => s.bars || []);
   const effectiveKey = keyOverride && keyOverride !== 'auto' ? keyOverride : resolveExplicitKey(explicitKey);
   const key = estimateKey(flatBars, effectiveKey);
@@ -300,7 +336,7 @@ export function buildLessonFromSong({ title = 'Custom Song', artist = '', explic
     title,
     artist,
     source,
-    bpm,
+    bpm: safeBpm,
     key,
     keyLabel,
     palette,
@@ -440,18 +476,31 @@ export function matchSongInLibrary(query) {
   if (!query) return null;
   const q = query.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
   if (!q) return null;
+  const words = [...new Set(q.split(/\s+/).filter(w => w.length >= 2))];
   let best = null;
   let bestScore = 0;
   for (const song of SONG_LIBRARY) {
-    const hay = `${song.title} ${song.artist} ${song.tags.join(' ')}`.toLowerCase();
+    const titleLower = song.title.toLowerCase();
+    const artistLower = song.artist.toLowerCase();
+    const titleWords = titleLower.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 2);
     let score = 0;
-    if (hay.includes(q)) score += 10;
-    const words = q.split(/\s+/).filter(w => w.length >= 2);
-    for (const w of words) {
-      if (song.title.toLowerCase().includes(w)) score += 4;
-      else if (song.artist.toLowerCase().includes(w)) score += 3;
-      else if (song.tags.some(t => t.includes(w))) score += 1;
+    let titleHits = 0;
+    if (titleLower === q || `${titleLower} ${artistLower}`.includes(q) && q.length >= 4 && titleLower.includes(q)) {
+      score += 10;
+      titleHits += 1;
     }
+    for (const w of words) {
+      if (titleWords.some(tw => tw === w || (w.length >= 4 && tw.includes(w)))) {
+        score += 4;
+        titleHits += 1;
+      } else if (artistLower.includes(w)) {
+        score += 2;
+      } else if (song.tags.some(t => t === w)) {
+        score += 1;
+      }
+    }
+    // Never falsely match a completely different song just because the artist matches (e.g. "Hey Jude Beatles" != "Let It Be")
+    if (titleHits === 0) continue;
     if (score > bestScore) {
       bestScore = score;
       best = song;

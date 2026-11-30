@@ -232,11 +232,11 @@
         <span class="text-[var(--muted-foreground)]">Stored only in your browser’s localStorage</span>
       </div>
       <p class="text-[var(--muted-foreground)] leading-relaxed">
-        Everything works 100% offline with the built-in music engine. Adding a personal Gemini or OpenAI API key unlocks conversational theory Q&amp;A and automatic chord lookup for any YouTube/Spotify link.
+        Everything works 100% offline with the built-in music engine. Adding a personal Gemini API key (Gemini 4 Hydrogen) unlocks Ask AI take coaching, Google-grounded song chord lookup, and Photo/PDF chord sheet scanning.
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <select id="aiProviderSelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs">
-          <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+          <option value="gemini">Google Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
           <option value="openai">OpenAI (gpt-4o-mini)</option>
         </select>
         <input id="aiKeyInput" type="password" placeholder="Paste API key (optional)" class="flex-1 min-w-[200px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
@@ -499,6 +499,10 @@
               Upload Sheet (.txt / .cho)
               <input id="sheetFileInput" type="file" accept=".txt,.cho,.chopro,.crd,.md" class="hidden" />
             </label>
+            <label class="px-3 py-2 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] cursor-pointer font-semibold">
+              📷 Scan Photo / PDF
+              <input id="songPhotoInput" type="file" accept="image/*,application/pdf,.pdf" class="hidden" />
+            </label>
           </div>
 
           <textarea id="sheetTextarea" rows="5" placeholder="Paste ChordPro ([C]When I find [G]myself), Ultimate Guitar chords-above-lyrics, or bar notation like | Dm7 | G7 | Cmaj7 | A7 |" class="w-full rounded-lg bg-[var(--background)] border border-[var(--card-border)] p-2.5 font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"></textarea>
@@ -613,14 +617,24 @@
         </div>
       </div>
 
-      <!-- YouTube / Spotify Link + Live Mic Capture -->
+      <!-- Song Title Lookup + Photo/PDF Scanner + Live Mic Capture -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
-          <h3 class="text-sm font-bold text-[var(--foreground)]">YouTube / Spotify Link or Song Title</h3>
-          <p class="text-xs text-[var(--muted-foreground)]">Paste a YouTube/Spotify URL or type a song name (e.g. "Let It Be", "Creep", "Autumn Leaves") to match our library or analyze via your optional AI key.</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-[var(--foreground)]">Song Title Lookup &amp; Photo / PDF Scanner</h3>
+            <span class="text-[11px] font-mono text-[var(--primary)]">Gemini 4 Hydrogen</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">Type any song &amp; artist (e.g. "Hey Jude Beatles", "Clocks Coldplay") to match our offline library or look up real chords with Google Search grounding — or snap a photo / upload a PDF of any piano book or chord chart.</p>
           <div class="flex gap-2">
-            <input id="mediaUrlInput" type="text" placeholder="Paste YouTube/Spotify URL or song title…" class="flex-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
-            <button id="analyzeLinkBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer shrink-0">Analyze</button>
+            <input id="mediaUrlInput" type="text" placeholder="Song title &amp; artist (e.g. Hey Jude Beatles)…" class="flex-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
+            <button id="analyzeLinkBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer shrink-0">Find Chords</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+            <label class="px-3 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">
+              📷 Snap Photo / Upload PDF Sheet
+              <input id="sheetPhotoInput" type="file" accept="image/*,application/pdf,.pdf" class="hidden" />
+            </label>
+            <span class="text-[11px] text-[var(--muted-foreground)]">Reads lead sheets, chord charts &amp; songbook pages</span>
           </div>
           <div id="linkResultBox" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]"></div>
         </div>

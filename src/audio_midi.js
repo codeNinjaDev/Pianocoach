@@ -959,15 +959,161 @@ export class SoundEngine {
 }
 
 // ============================================================================
-// Optional BYO AI Key Tutor (Gemini / OpenAI — 100% client-side, user's key)
+// Optional BYO AI Key Tutor (Gemini 4 Hydrogen / OpenAI — 100% client-side)
 // ============================================================================
-export async function callOptionalAiTutor({ provider, apiKey, prompt }) {
+export const GEMINI_DEFAULT_MODEL = 'gemini-4-hydrogen';
+
+const DEFAULT_COACH_SYSTEM = 'You are a warm, plain-English piano & music theory coach. Explain chords using musical gravity (Home, Journey, Tension), shared notes, and half-step magnets before naming jargon. Keep answers crisp and actionable.';
+
+const VALID_GEMINI_THINKING_LEVELS = new Set(['LOW', 'MEDIUM', 'HIGH', 'XHIGH']);
+
+export function resolveGeminiModel(provider) {
+  if (!provider || provider === 'gemini') return GEMINI_DEFAULT_MODEL;
+  if (provider.startsWith('gemini-')) return provider;
+  return GEMINI_DEFAULT_MODEL;
+}
+
+export function buildGeminiRequestPayload({
+  prompt,
+  attachments = [],
+  useSearch = false,
+  thinkingLevel = 'LOW',
+  systemInstruction = DEFAULT_COACH_SYSTEM,
+}) {
+  const level = VALID_GEMINI_THINKING_LEVELS.has(String(thinkingLevel || '').toUpperCase())
+    ? String(thinkingLevel).toUpperCase()
+    : 'LOW';
+
+  const parts = [];
+  if (Array.isArray(attachments)) {
+    for (const att of attachments) {
+      if (att && att.mimeType && att.data) {
+        parts.push({
+          inline_data: {
+            mime_type: att.mimeType,
+            data: att.data,
+          },
+        });
+      }
+    }
+  }
+  parts.push({ text: prompt || '' });
+
+  const payload = {
+    systemInstruction: {
+      parts: [{ text: systemInstruction || DEFAULT_COACH_SYSTEM }],
+    },
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      thinkingConfig: {
+        thinkingLevel: level,
+      },
+    },
+  };
+
+  if (useSearch) {
+    payload.tools = [{ google_search: {} }];
+  }
+  return payload;
+}
+
+export function extractGeminiResponseText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter(p => typeof p?.text === 'string' && !p.thought)
+    .map(p => p.text)
+    .join('\n')
+    .trim();
+}
+
+export function extractGeminiGroundingSources(data) {
+  const chunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+  if (!Array.isArray(chunks)) return [];
+  const seen = new Set();
+  const sources = [];
+  for (const ch of chunks) {
+    const uri = ch?.web?.uri;
+    const title = ch?.web?.title;
+    if (uri && !seen.has(uri)) {
+      seen.add(uri);
+      sources.push({ title: title || uri, uri });
+    }
+  }
+  return sources.slice(0, 4);
+}
+
+export async function fileToInlineAttachment(file) {
+  if (!file) throw new Error('No file selected');
+  const mimeType = file.type || (file.name?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+
+  const readAsDataUrl = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.readAsDataURL(blob);
+  });
+
+  // Compress oversized smartphone camera photos (keep crisp notation up to 1800px)
+  if (mimeType.startsWith('image/') && typeof document !== 'undefined' && typeof Image !== 'undefined' && file.size > 900 * 1024) {
+    try {
+      const rawUrl = await readAsDataUrl(file);
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = rawUrl;
+      });
+      const maxDim = 1800;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const compressedUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const base64 = compressedUrl.split(',')[1] || '';
+      return { mimeType: 'image/jpeg', data: base64, name: file.name || 'photo.jpg' };
+    } catch (_) {
+      // Fall through to raw DataURL if canvas decode isn't available
+    }
+  }
+
+  const dataUrl = await readAsDataUrl(file);
+  const commaIdx = dataUrl.indexOf(',');
+  const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return { mimeType, data: base64, name: file.name || 'upload' };
+}
+
+export async function callOptionalAiTutor({
+  provider = 'gemini',
+  apiKey,
+  prompt,
+  attachments = [],
+  useSearch = false,
+  thinkingLevel = 'LOW',
+  systemInstruction = DEFAULT_COACH_SYSTEM,
+  returnMeta = false,
+}) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('No API key configured');
   }
   const key = apiKey.trim();
 
   if (provider === 'openai') {
+    const hasPdf = Array.isArray(attachments) && attachments.some(a => a?.mimeType === 'application/pdf');
+    if (hasPdf) {
+      throw new Error('PDF sheet scanning requires Google Gemini 4 Hydrogen (switch AI provider in Tools → AI Key).');
+    }
+    const userContent = Array.isArray(attachments) && attachments.length
+      ? [
+          { type: 'text', text: prompt },
+          ...attachments.map(a => ({
+            type: 'image_url',
+            image_url: { url: `data:${a.mimeType};base64,${a.data}` },
+          })),
+        ]
+      : prompt;
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -978,34 +1124,58 @@ export async function callOptionalAiTutor({ provider, apiKey, prompt }) {
         model: 'gpt-4o-mini',
         temperature: 0.4,
         messages: [
-          {
-            role: 'system',
-            content: 'You are a warm, plain-English piano & music theory coach. Explain chords using musical gravity (Home, Journey, Tension), shared notes, and half-step magnets before naming jargon. Keep answers crisp and actionable.'
-          },
-          { role: 'user', content: prompt }
-        ]
-      })
+          { role: 'system', content: systemInstruction || DEFAULT_COACH_SYSTEM },
+          { role: 'user', content: userContent },
+        ],
+      }),
     });
-    if (!res.ok) throw new Error(`OpenAI API error (${res.status})`);
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.json())?.error?.message || ''; } catch (_) {}
+      throw new Error(`OpenAI API error (${res.status})${detail ? `: ${detail}` : ''}`);
+    }
     const data = await res.json();
-    return data.choices?.[0]?.message?.content || '';
+    const text = data.choices?.[0]?.message?.content || '';
+    return returnMeta ? { text, sources: [], model: 'gpt-4o-mini', grounded: false } : text;
   } else {
-    // Gemini API
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: `You are a warm, plain-English piano & music theory coach. Explain chords using musical gravity (Home, Journey, Tension), shared notes, and half-step magnets before naming jargon. Keep answers crisp and actionable.\n\n${prompt}`
-          }]
-        }]
-      })
-    });
-    if (!res.ok) throw new Error(`Gemini API error (${res.status})`);
-    const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    // Google Gemini 4 Hydrogen API
+    const modelId = resolveGeminiModel(provider);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
+
+    const sendGemini = async (withSearch) => {
+      const payload = buildGeminiRequestPayload({
+        prompt,
+        attachments,
+        useSearch: withSearch,
+        thinkingLevel,
+        systemInstruction,
+      });
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    };
+
+    let grounded = Boolean(useSearch);
+    let result = await sendGemini(grounded);
+
+    // If Search Grounding isn't enabled on this key/tier, gracefully retry without tools
+    if (!result.ok && grounded && (result.status === 400 || result.status === 403)) {
+      grounded = false;
+      result = await sendGemini(false);
+    }
+
+    if (!result.ok) {
+      const detail = result.data?.error?.message || '';
+      throw new Error(`Gemini API error (${result.status})${detail ? `: ${detail}` : ''}`);
+    }
+
+    const text = extractGeminiResponseText(result.data);
+    const sources = extractGeminiGroundingSources(result.data);
+    return returnMeta ? { text, sources, model: modelId, grounded: grounded && sources.length > 0 } : text;
   }
 }
 
