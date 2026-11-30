@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict';
+import {
+  detectChord,
+  parseChordSymbol,
+  estimateKey,
+  getRomanNumeral,
+  getChordJob,
+  bestVoiceLeading,
+  explainTransition,
+  getNextChordSuggestions,
+} from '../src/theory.js';
+import { CURRICULUM } from '../src/curriculum.js';
+import {
+  parseChordSheet,
+  buildLessonFromSong,
+  matchSongInLibrary,
+  parseMediaUrl,
+  SONG_LIBRARY,
+} from '../src/sheet_builder.js';
+import {
+  synthesizeProgressionPcm,
+  analyzePcmAudio,
+  encodePcmToWavBuffer,
+} from '../src/audio_dsp.js';
+
+let passed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    console.log(`  PASS  ${name}`);
+    passed++;
+  } catch (err) {
+    console.error(`  FAIL  ${name}\n   -> ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
+console.log('\n1. Music Theory Engine');
+test('Detects root-position triads and 7ths accurately', () => {
+  assert.equal(detectChord([60, 64, 67]).symbol, 'C');
+  assert.equal(detectChord([60, 63, 67]).symbol, 'Cm');
+  assert.equal(detectChord([60, 64, 67, 71]).symbol, 'Cmaj7');
+  assert.equal(detectChord([55, 59, 62, 65]).symbol, 'G7');
+  assert.equal(detectChord([57, 60, 64, 67]).symbol, 'Am7');
+  assert.equal(detectChord([60, 64, 67, 69]).symbol, 'C6');
+  assert.equal(detectChord([60, 65, 67]).symbol, 'Csus4');
+  assert.equal(detectChord([60, 62, 64, 67]).symbol, 'Cadd9');
+  assert.equal(detectChord([59, 62, 65, 69]).symbol, 'Bm7b5');
+});
+
+test('Detects inversions & slash chords cleanly', () => {
+  const cFirstInv = detectChord([64, 67, 72]);
+  assert.equal(cFirstInv.baseSymbol, 'C');
+  assert.equal(cFirstInv.symbol, 'C/E');
+  const fSecondInv = detectChord([60, 65, 69]);
+  assert.equal(fSecondInv.baseSymbol, 'F');
+  assert.equal(fSecondInv.symbol, 'F/C');
+});
+
+test('Detects shell voicings (3-note piano 7ths)', () => {
+  assert.equal(detectChord([55, 59, 65]).baseSymbol, 'G7');
+  assert.equal(detectChord([60, 64, 71]).baseSymbol, 'Cmaj7');
+});
+
+test('Estimates keys & Roman numerals accurately', () => {
+  const progC = ['C', 'G', 'Am', 'F'].map(parseChordSymbol);
+  const keyC = estimateKey(progC);
+  assert.deepEqual(keyC, { root: 0, mode: 'maj' });
+  assert.equal(getRomanNumeral(progC[2], keyC), 'vi');
+
+  const progG = ['G', 'D', 'Em', 'C'].map(parseChordSymbol);
+  const keyG = estimateKey(progG);
+  assert.deepEqual(keyG, { root: 7, mode: 'maj' });
+
+  const singleDom = [parseChordSymbol('G7')];
+  assert.deepEqual(estimateKey(singleDom), { root: 0, mode: 'maj' });
+});
+
+test('Finds half-step magnets and shared notes in voice leading', () => {
+  // G7 (G3,B3,D4,F4) -> C (C4,E4,G4): B3->C4 and F4->E4
+  const vl = bestVoiceLeading(0, '', [55, 59, 62, 65]);
+  assert.ok(vl.magnets.length >= 1, 'Expected at least 1 half-step magnet from G7 to C');
+  // C (C4,E4,G4) -> Am: keeps C4 and E4
+  const vlAm = bestVoiceLeading(9, 'm', [60, 64, 67]);
+  assert.equal(vlAm.common.length, 2, 'C -> Am should keep 2 shared notes');
+});
+
+test('Plain-English transitions explain borrowed & magnet chords clearly', () => {
+  const keyC = { root: 0, mode: 'maj' };
+  const fToFm = explainTransition(parseChordSymbol('F'), parseChordSymbol('Fm'), keyC);
+  assert.ok(fToFm.plain.toLowerCase().includes('half-step') || fToFm.plain.toLowerCase().includes('bittersweet'));
+  assert.equal(fToFm.tricky, true);
+
+  const cToE7 = explainTransition(parseChordSymbol('C'), parseChordSymbol('E7'), keyC);
+  assert.equal(cToE7.tricky, true);
+  assert.equal(getChordJob(parseChordSymbol('E7'), keyC).badge, 'Magnet');
+
+  const nexts = getNextChordSuggestions(parseChordSymbol('G7'), keyC, [55, 59, 62, 65]);
+  assert.equal(nexts.length, 4);
+  assert.equal(nexts[0].symbol, 'Cmaj7');
+});
+
+console.log('\n2. 2-Week Curriculum Integrity');
+test('Contains all 14 days (7 in Week 1, 7 in Week 2) with valid chord/note targets', () => {
+  assert.equal(CURRICULUM.length, 14);
+  assert.equal(CURRICULUM.filter(d => d.week === 1).length, 7);
+  assert.equal(CURRICULUM.filter(d => d.week === 2).length, 7);
+  CURRICULUM.forEach((lesson, idx) => {
+    assert.equal(lesson.day, idx + 1);
+    assert.ok(lesson.steps.length >= 3, `Day ${lesson.day} should have >=3 steps`);
+    lesson.steps.forEach((step, sIdx) => {
+      assert.ok(step.suggestedNotes && step.suggestedNotes.length >= 2, `Day ${lesson.day} step ${sIdx + 1} missing suggestedNotes`);
+      if (step.targetChord) {
+        const parsed = parseChordSymbol(step.targetChord);
+        assert.ok(parsed, `Day ${lesson.day} invalid targetChord: ${step.targetChord}`);
+        const detected = detectChord(step.suggestedNotes);
+        assert.equal(detected.root, parsed.root, `Day ${lesson.day} step ${sIdx + 1} suggestedNotes root mismatch for ${step.targetChord}`);
+      }
+    });
+  });
+});
+
+console.log('\n3. Chord Sheet Parser & 4-Stage Song Lesson Builder');
+test('Parses ChordPro format with directives, sections, and lyrics', () => {
+  const sheet = `{title: Let It Be}\n{artist: The Beatles}\n[Verse]\n[C]When I find myself in [G]times of trouble\n[Am]Mother Mary [F]comes to me`;
+  const parsed = parseChordSheet(sheet);
+  assert.equal(parsed.title, 'Let It Be');
+  assert.equal(parsed.artist, 'The Beatles');
+  assert.equal(parsed.bars.length, 4);
+  assert.deepEqual(parsed.bars.map(b => b.baseSymbol), ['C', 'G', 'Am', 'F']);
+  assert.ok(parsed.bars[0].lyric.includes('When I find'));
+});
+
+test('Parses Ultimate Guitar chord-over-lyric sheets without false-positive English words', () => {
+  const ug = `
+[Verse]
+C               G
+A long time ago I am here
+Am              F
+Walking down a lonely road
+[Chorus]
+| F | Fm | C | G7 |
+`;
+  const parsed = parseChordSheet(ug, 'Test UG');
+  assert.deepEqual(parsed.bars.map(b => b.baseSymbol), ['C', 'G', 'Am', 'F', 'F', 'Fm', 'C', 'G7']);
+  assert.equal(parsed.sections.length, 2);
+});
+
+test('Builds complete 4-stage song lessons for all 16 library songs', () => {
+  assert.ok(SONG_LIBRARY.length >= 16);
+  for (const s of SONG_LIBRARY) {
+    const parsed = parseChordSheet(s.sheet, s.title);
+    const lesson = buildLessonFromSong({ ...parsed, bpm: s.bpm });
+    assert.ok(lesson.palette.length >= 3, `${s.title} should have >=3 unique chords`);
+    assert.ok(lesson.insights.length >= 2, `${s.title} should have >=2 plain-English insights`);
+    assert.ok(lesson.drills.length >= 1, `${s.title} should have >=1 transition drill`);
+    assert.ok(lesson.bars.length >= 4, `${s.title} should have >=4 bars`);
+  }
+});
+
+test('Matches songs and parses YouTube & Spotify URLs cleanly', () => {
+  assert.equal(matchSongInLibrary('Beatles Let It Be')?.title, 'Let It Be');
+  assert.equal(matchSongInLibrary('Radiohead creep')?.title, 'Creep');
+  assert.equal(parseMediaUrl('https://www.youtube.com/watch?v=QDYfEBY9NM4').platform, 'youtube');
+  assert.equal(parseMediaUrl('https://youtu.be/QDYfEBY9NM4').id, 'QDYfEBY9NM4');
+  assert.equal(parseMediaUrl('https://open.spotify.com/track/7iN1s7xHE4ifF5povM6A48?si=123').platform, 'spotify');
+});
+
+console.log('\n4. Real Client-Side DSP Audio Analyzer');
+test('Detects C -> G -> Am -> F progression and C Major key from real synthesized PCM audio', () => {
+  const prog = [
+    [48, 60, 64, 67], // C
+    [43, 55, 59, 62], // G
+    [45, 57, 60, 64], // Am
+    [41, 53, 57, 60], // F
+  ];
+  const { samples, sampleRate } = synthesizeProgressionPcm(prog, 2.0, 22050);
+  const wav = encodePcmToWavBuffer(samples, sampleRate);
+  assert.ok(wav.byteLength > 44);
+
+  const result = analyzePcmAudio(samples, sampleRate);
+  assert.equal(result.key.root, 0, `Expected key C (0), got ${result.keyLabel}`);
+  assert.equal(result.key.mode, 'maj', `Expected Major, got ${result.keyLabel}`);
+  const roots = result.segments.map(s => `${s.root}:${s.q.startsWith('m') && !s.q.startsWith('maj') ? 'm' : ''}`);
+  assert.deepEqual(roots, ['0:', '7:', '9:m', '5:'], `Detected segments: ${result.segments.map(s => s.symbol).join(' -> ')}`);
+});
+
+test('Detects jazz Dm7 -> G7 -> Cmaj7 progression from synthesized PCM audio', () => {
+  const prog = [
+    [50, 57, 60, 65], // Dm7
+    [43, 55, 59, 62, 65], // G7
+    [48, 60, 64, 67, 71], // Cmaj7
+  ];
+  const { samples, sampleRate } = synthesizeProgressionPcm(prog, 2.2, 22050);
+  const result = analyzePcmAudio(samples, sampleRate);
+  const roots = result.segments.map(s => s.root);
+  assert.deepEqual(roots, [2, 7, 0], `Expected roots [2,7,0], got ${result.segments.map(s => s.symbol).join(' -> ')}`);
+});
+
+import {
+  HANDEL_SECRETS,
+  HANDEL_SONGS,
+  buildStaircaseEvents,
+  buildCopycatEvents,
+  buildLoudWhisperEvents,
+  buildHandelComposition,
+} from '../src/handel.js';
+
+console.log('\n5. Handel Studio (Kid Mode)');
+test('Validates all 5 Handel composing tricks and 4 simplified classics', () => {
+  assert.equal(HANDEL_SECRETS.length, 5);
+  HANDEL_SECRETS.forEach(tr => {
+    assert.ok(tr.steps.length >= 3);
+    tr.steps.forEach(st => assert.ok(st.suggestedNotes.length >= 1));
+  });
+  assert.equal(HANDEL_SONGS.length, 4);
+  HANDEL_SONGS.forEach(s => {
+    const parsed = parseChordSheet(s.sheet, s.title);
+    const lesson = buildLessonFromSong({ ...parsed, bpm: s.bpm });
+    assert.ok(lesson.bars.length >= 4);
+  });
+});
+
+test('Generates Musical Stairs, Copycat 2-voice canon, Loud/Whisper echo, and 4-brick compositions', () => {
+  const stairs = buildStaircaseEvents('waterfall', 'down');
+  assert.ok(stairs.length >= 16);
+  const copycat = buildCopycatEvents('hallelujah', true);
+  assert.ok(copycat.some(ev => ev.voice1.length > 0 && ev.voice2.length > 0), 'Expected overlapping 2-voice copycat events');
+  const echo = buildLoudWhisperEvents();
+  assert.ok(echo.some(ev => ev.velocity >= 0.9) && echo.some(ev => ev.velocity <= 0.35));
+  const comp = buildHandelComposition(['palace', 'trumpet', 'castle', 'magnet'], { addWhisperEcho: true, addSparkle: true });
+  assert.ok(comp.events.length >= 10);
+  assert.equal(comp.chords[comp.chords.length - 1], 'C');
+});
+
+import { SoundEngine } from '../src/audio_midi.js';
+
+console.log('\n6. Sustain Pedal Voice Manager');
+test('Holds released notes while sustain pedal is down and damps them on pedal release', () => {
+  const se = new SoundEngine();
+  se.enabled = false; // test voice state machine cleanly without Web Audio context
+  const damped = [];
+  se.dampVoice = (m) => damped.push(m);
+
+  // Pedal down -> press C4 (60) & E4 (64) -> lift C4 -> C4 stays sustained (NOT damped!)
+  se.setSustain(true);
+  se.noteOn(60, 0.8);
+  se.noteOn(64, 0.8);
+  se.noteOff(60);
+  assert.equal(damped.length, 0, 'C4 should stay ringing while sustain pedal is held');
+  assert.ok(se.sustainedKeys.has(60));
+  assert.ok(se.heldKeys.has(64));
+
+  // Release pedal -> C4 damps immediately, E4 (still physically held) stays ringing!
+  se.setSustain(false);
+  assert.deepEqual(damped, [60], 'Only released sustained note C4 should damp on pedal up');
+  assert.equal(se.sustainedKeys.size, 0);
+
+  // Lift E4 -> now E4 damps!
+  se.noteOff(64);
+  assert.deepEqual(damped, [60, 64]);
+});
+
+console.log(`\nSummary: ${passed} tests passed.\n`);

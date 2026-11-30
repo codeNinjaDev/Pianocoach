@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeySense — Handel Studio &amp; 2-Week Piano Coach</title>
+  <meta name="description" content="Interactive 2-week piano and plain-English music theory coach with chord sheet lesson builder, MP3 audio chord analysis, Web MIDI, and real-time voice leading." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-size='14' font-weight='700' fill='white'%3EKS%3C/text%3E%3C/svg%3E" />
+  <!--PWA_HEAD_SLOT-->
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <!--THEME_VARS_SLOT-->
+  <style>
+    .piano-white {
+      background: linear-gradient(180deg, #fafafa 0%, #f1f1f3 88%, #e4e4e7 100%);
+      color: #52525b;
+      border: 1px solid #d4d4d8;
+      border-top: none;
+      touch-action: manipulation;
+      transition: background 65ms ease, box-shadow 85ms ease;
+    }
+    .piano-white:hover {
+      background: linear-gradient(180deg, #ffffff 0%, #eef2ff 100%);
+    }
+    .piano-white.is-active {
+      background: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 80%, #000) 100%);
+      color: var(--primary-foreground);
+      box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.2);
+    }
+    .piano-white.is-hint-common {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--success) 24%, #ffffff) 0%, color-mix(in srgb, var(--success) 42%, #ffffff) 100%);
+      box-shadow: inset 0 -5px 0 var(--success);
+      color: #18181b;
+    }
+    .piano-white.is-hint-move {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--warning) 24%, #ffffff) 0%, color-mix(in srgb, var(--warning) 44%, #ffffff) 100%);
+      box-shadow: inset 0 -5px 0 var(--warning);
+      color: #18181b;
+    }
+    .piano-black {
+      background: linear-gradient(180deg, #27272a 0%, #18181b 82%, #09090b 100%);
+      color: #a1a1aa;
+      border: 1px solid #09090b;
+      border-top: none;
+      touch-action: manipulation;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+      transition: background 65ms ease, box-shadow 85ms ease;
+    }
+    .piano-black:hover {
+      background: linear-gradient(180deg, #3f3f46 0%, #27272a 100%);
+    }
+    .piano-black.is-active {
+      background: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 72%, #000) 100%);
+      color: var(--primary-foreground);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    }
+    .piano-black.is-hint-common {
+      background: linear-gradient(180deg, var(--success) 0%, color-mix(in srgb, var(--success) 70%, #000) 100%);
+      color: #ffffff;
+    }
+    .piano-black.is-hint-move {
+      background: linear-gradient(180deg, var(--warning) 0%, color-mix(in srgb, var(--warning) 70%, #000) 100%);
+      color: #18181b;
+    }
+    .main-tab-btn[data-active="true"],
+    .song-stage-btn[data-active="true"],
+    .handel-sub-btn[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: transparent;
+    }
+    .main-tab-btn[data-active="false"],
+    .song-stage-btn[data-active="false"],
+    .handel-sub-btn[data-active="false"] {
+      color: var(--muted-foreground);
+    }
+    .main-tab-btn[data-active="false"]:hover,
+    .song-stage-btn[data-active="false"]:hover,
+    .handel-sub-btn[data-active="false"]:hover {
+      color: var(--foreground);
+      background: var(--card);
+    }
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION BAR (Clean single row; extra utility bar hidden behind Tools) -->
+  <header class="sm:sticky top-0 z-30 bg-[var(--background)] border-b border-[var(--border)] px-3 sm:px-4 py-2">
+    <div class="max-w-5xl mx-auto space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight">KS</div>
+          <div>
+            <h1 class="text-sm font-bold tracking-tight leading-none">KeySense Coach</h1>
+            <div class="text-xs text-[var(--muted-foreground)] leading-tight">Handel Studio &amp; Piano</div>
+          </div>
+          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold">0/14 Days</span>
+        </div>
+
+        <nav class="w-full sm:w-auto grid grid-cols-5 sm:flex items-center gap-1 bg-[var(--card)] p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
+          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="handel" data-active="true">Handel</button>
+          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="coach" data-active="false">2-Week</button>
+          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="sheet" data-active="false">Songs</button>
+          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="audio" data-active="false">MP3</button>
+          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="jam" data-active="false">Jam</button>
+        </nav>
+
+        <div class="flex items-center gap-1.5 text-xs">
+          <button id="midiBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer font-medium">MIDI</button>
+          <button id="soundBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Sound: Ready</button>
+          <button id="toggleToolsBarBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Tools ▾</button>
+        </div>
+      </div>
+
+      <!-- Hidden-by-default Secondary Utility Bar -->
+      <div id="toolsBar" class="hidden flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-[var(--card-border)] text-xs">
+        <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer" title="Tap any low key below C3 on your MIDI keyboard to hear the current target chord hands-free">
+          <input id="handsFreeChk" type="checkbox" class="accent-[var(--primary)]" />
+          <span>Low Key = Hear Target</span>
+        </label>
+        <button id="finderToggleBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Forgot Chord?</button>
+        <button id="plainToggleBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Mode: Plain + Theory</button>
+        <select id="timbreSelect" aria-label="Piano Tone" class="bg-[var(--card)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs focus:outline-none">
+          <option value="harpsichord">Handel Harpsichord</option>
+          <option value="rhodes">Warm Rhodes</option>
+          <option value="piano">Soft Piano</option>
+          <option value="pad">Lo-Fi Pad</option>
+        </select>
+        <button id="settingsBtn" type="button" title="Optional AI Key & Progress Settings" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">AI Key</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- OPTIONAL COLLAPSIBLE DRAWERS (Chord Finder & Settings) -->
+  <div class="max-w-5xl w-full mx-auto px-3 sm:px-4">
+    <!-- Quick Chord Finder Drawer -->
+    <section id="chordFinderDrawer" class="hidden mt-2.5 p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 text-xs">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-[var(--foreground)]">Quick Chord Finder — Pick any chord to see &amp; hear its voicing</span>
+        <button id="finderCloseBtn" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close ✕</button>
+      </div>
+      <div id="finderRoots" class="flex flex-wrap gap-1"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="finderQuals" class="flex flex-wrap gap-1"></div>
+        <div class="flex items-center gap-1 bg-[var(--background)] p-0.5 rounded-md border border-[var(--card-border)]">
+          <button type="button" data-voicing="0" class="finder-voicing px-2 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Root</button>
+          <button type="button" data-voicing="1" class="finder-voicing px-2 py-1 rounded text-[var(--muted-foreground)] cursor-pointer">1st Inv</button>
+          <button type="button" data-voicing="2" class="finder-voicing px-2 py-1 rounded text-[var(--muted-foreground)] cursor-pointer">2nd Inv</button>
+          <button type="button" data-voicing="shell" class="finder-voicing px-2 py-1 rounded text-[var(--muted-foreground)] cursor-pointer">Shell</button>
+        </div>
+      </div>
+      <div id="finderFormula" class="px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--card-border)] font-mono text-[var(--foreground)]"></div>
+    </section>
+
+    <!-- Settings / Optional AI Key Drawer -->
+    <section id="settingsDrawer" class="hidden mt-2.5 p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-[var(--foreground)]">Optional AI Coach Key &amp; Progress</span>
+        <span class="text-[var(--muted-foreground)]">Stored only in your browser’s localStorage</span>
+      </div>
+      <p class="text-[var(--muted-foreground)] leading-relaxed">
+        Everything works 100% offline with the built-in music engine. Adding a personal Gemini or OpenAI API key unlocks conversational theory Q&amp;A and automatic chord lookup for any YouTube/Spotify link.
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="aiProviderSelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs">
+          <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+          <option value="openai">OpenAI (gpt-4o-mini)</option>
+        </select>
+        <input id="aiKeyInput" type="password" placeholder="Paste API key (optional)" class="flex-1 min-w-[200px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
+        <button id="saveSettingsBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Save</button>
+        <button id="resetProgressBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Reset Progress</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- MAIN WORKSPACE STAGE -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-3 space-y-3">
+
+    <!-- ================================================================ -->
+    <!-- VIEW 0: HANDEL STUDIO (KID-FRIENDLY COMPOSING EXPLORER, AGE 7+)  -->
+    <!-- ================================================================ -->
+    <section id="view-handel" class="space-y-3">
+      <!-- Handel Story Banner + Sub-Tabs -->
+      <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-mono font-semibold text-[var(--primary)]">George Frideric Handel (1685–1759) · Kid Composer Lab</div>
+            <h2 class="text-base font-bold text-[var(--foreground)]">How Handel Built Royal Music Like LEGO Bricks!</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="handelHarpsichordBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Sound: Harpsichord</button>
+            <button id="handelFactBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Fun Fact ↻</button>
+          </div>
+        </div>
+
+        <p id="handelFactText" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed"></p>
+
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <button type="button" class="handel-sub-btn px-3 py-1.5 rounded-md border border-[var(--card-border)] font-medium cursor-pointer" data-hsub="tricks" data-active="true">1. 5 Handel Tricks</button>
+          <button type="button" class="handel-sub-btn px-3 py-1.5 rounded-md border border-[var(--card-border)] font-medium cursor-pointer" data-hsub="toys" data-active="false">2. Composing Toys</button>
+          <button type="button" class="handel-sub-btn px-3 py-1.5 rounded-md border border-[var(--card-border)] font-medium cursor-pointer" data-hsub="compose" data-active="false">3. Compose Like Handel!</button>
+          <button type="button" class="handel-sub-btn px-3 py-1.5 rounded-md border border-[var(--card-border)] font-medium cursor-pointer" data-hsub="songs" data-active="false">4. Handel Classics</button>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW A: 5 HANDEL COMPOSING TRICKS -->
+      <div id="handel-sub-tricks" class="space-y-3">
+        <div id="handelTricksGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5"></div>
+
+        <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div id="handelTrickBadge" class="text-xs font-mono font-semibold text-[var(--primary)]"></div>
+              <h3 id="handelTrickTitle" class="text-base font-bold text-[var(--foreground)]"></h3>
+            </div>
+            <div id="handelStepDots" class="flex items-center gap-1"></div>
+          </div>
+
+          <p id="handelTrickStory" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed"></p>
+
+          <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs">
+            <span class="font-semibold text-[var(--muted-foreground)]">Listen First:</span>
+            <button id="handelDemoBtnA" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer"></button>
+            <button id="handelDemoBtnB" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer"></button>
+            <span id="handelKidTip" class="text-[var(--muted-foreground)]"></span>
+          </div>
+
+          <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+            <div id="handelBanner" class="hidden px-2.5 py-1.5 rounded-md bg-[var(--card)] border border-[var(--success)] text-[var(--success)] text-xs font-semibold"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="handelStepPrompt" class="text-sm font-bold text-[var(--foreground)]"></div>
+              <span id="handelMagnetBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--warning)] font-medium"></span>
+            </div>
+            <p id="handelStepWhy" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span class="text-xs text-[var(--muted-foreground)]">Play the glowing keys below to unlock the next step!</span>
+              <div class="flex items-center gap-2">
+                <button id="handelHearStepBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs cursor-pointer">▶ Hear It</button>
+                <button id="handelNextStepBtn" type="button" class="px-3 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Next Step →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW B: HANDEL COMPOSING TOYS (STAIRS, COPYCAT, LOUD/WHISPER) -->
+      <div id="handel-sub-toys" class="hidden space-y-3">
+        <div id="handelToyLiveStrip" class="px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span id="handelToyStatus" class="font-semibold text-[var(--foreground)]">Tap any Handel composing toy below and watch the piano keys dance!</span>
+          <span class="text-[var(--muted-foreground)] font-mono">Green = Voice 1 / Loud · Amber = Voice 2 / Whisper</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <!-- Toy 1: Musical Stairs -->
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-1.5">
+              <div class="text-xs font-mono font-semibold text-[var(--primary)]">Toy 1 · Sequence Machine</div>
+              <h3 class="text-sm font-bold text-[var(--foreground)]">Handel’s Musical Stairs</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Pick a tiny 3-note LEGO shape and watch Handel walk it up or down 4 castle stairs!</p>
+              <select id="stairShapeSelect" aria-label="Staircase Shape" class="w-full bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1.5 text-xs">
+                <option value="waterfall">Sparkle Waterfall (Passacaglia)</option>
+                <option value="hop">Happy Hop (Water Music)</option>
+                <option value="fanfare">Royal Trumpet Arpeggio</option>
+              </select>
+            </div>
+            <div class="flex gap-1.5 text-xs">
+              <button id="stairsDownBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Walk Down ↓</button>
+              <button id="stairsUpBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">▶ Climb Up ↑</button>
+            </div>
+          </div>
+
+          <!-- Toy 2: Copycat Voices -->
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-1.5">
+              <div class="text-xs font-mono font-semibold text-[var(--primary)]">Toy 2 · Fugue &amp; Echo</div>
+              <h3 class="text-sm font-bold text-[var(--foreground)]">Copycat Choir Voices</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Compare 1 lonely voice against 2 Copycat voices chasing each other on the keys!</p>
+              <select id="copycatThemeSelect" aria-label="Copycat Theme" class="w-full bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1.5 text-xs">
+                <option value="hallelujah">Hallelujah Call</option>
+                <option value="joy">Royal Staircase Scale</option>
+                <option value="water">Boat Party March</option>
+              </select>
+            </div>
+            <div class="flex gap-1.5 text-xs">
+              <button id="copycatSoloBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">▶ 1 Voice Solo</button>
+              <button id="copycatDuoBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ 2 Copycats!</button>
+            </div>
+          </div>
+
+          <!-- Toy 3: Loud Boat vs Whisper Boat -->
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-1.5">
+              <div class="text-xs font-mono font-semibold text-[var(--primary)]">Toy 3 · Water Music Echo</div>
+              <h3 class="text-sm font-bold text-[var(--foreground)]">Loud Boat vs. Whisper Boat</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Hear Handel switch instantly from giant golden trumpets (Forte) to a tiny secret whisper echo (Piano)!</p>
+            </div>
+            <button id="loudWhisperBtn" type="button" class="w-full px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">▶ Play Loud → Whisper Echo!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW C: COMPOSE LIKE HANDEL! (4-BRICK ROYAL COMPOSER) -->
+      <div id="handel-sub-compose" class="hidden space-y-3">
+        <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-[var(--foreground)]">Compose Your Own Handel Piece With 4 Royal Bricks!</h3>
+              <p class="text-xs text-[var(--muted-foreground)]">Pick a Handel brick for each slot—your song automatically finishes with a grand Royal Palace C chord!</p>
+            </div>
+            <button id="handelRandomizeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs cursor-pointer">Surprise Me ↻</button>
+          </div>
+
+          <div id="handelBrickSlots" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--card-border)] text-xs">
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--foreground)]">
+                <input id="composeEchoChk" type="checkbox" checked class="accent-[var(--primary)]" />
+                <span>Add Whisper Boat Echo</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--foreground)]">
+                <input id="composeSparkleChk" type="checkbox" checked class="accent-[var(--primary)]" />
+                <span>Add Harpsichord Sparkle</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="playHandelCompBtn" type="button" class="px-3.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Play My Handel Song!</button>
+              <button id="practiceHandelCompBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">Practice Playing It →</button>
+            </div>
+          </div>
+          <div id="handelCompStatus" class="hidden px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono text-[var(--primary)]"></div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW D: 4 SIMPLIFIED HANDEL CLASSICS -->
+      <div id="handel-sub-songs" class="hidden space-y-2.5">
+        <div id="handelSongsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 1: 2-WEEK GUIDED COACH                                      -->
+    <!-- ================================================================ -->
+    <section id="view-coach" class="hidden space-y-3">
+      <!-- Progress & 14-Day Roadmap -->
+      <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <h2 class="text-sm font-bold text-[var(--foreground)]">2-Week Roadmap</h2>
+            <span id="coachProgressText" class="text-xs font-mono font-semibold text-[var(--primary)]">0 / 14 Days Complete</span>
+          </div>
+          <button id="toggleRoadmapBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--background)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Hide Roadmap</button>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-[var(--background)] border border-[var(--card-border)] overflow-hidden">
+          <div id="coachProgressBar" class="h-full bg-[var(--success)] transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div id="roadmapGridsWrap" class="space-y-1.5">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">Week 1 — Gravity, Half-Step Magnets &amp; Smooth Inversions</div>
+          <div id="week1Grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5"></div>
+          <div class="text-xs font-semibold text-[var(--muted-foreground)] pt-0.5">Week 2 — Warm 7ths, Jazz Flow, Borrowed Black Keys &amp; New Keys</div>
+          <div id="week2Grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Active Lesson Interactive Card -->
+      <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="space-y-0.5">
+            <div id="lessonDayBadge" class="text-xs font-mono font-semibold text-[var(--primary)]">Week 1 · Day 1</div>
+            <h3 id="lessonTitle" class="text-base font-bold tracking-tight text-[var(--foreground)]"></h3>
+          </div>
+          <div id="lessonStepDots" class="flex items-center gap-1"></div>
+        </div>
+
+        <p id="lessonBigIdea" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed"></p>
+
+        <!-- A/B Ear Comparison Strip -->
+        <div id="lessonCompareBox" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">Hear the Difference:</span>
+            <button id="compareBtnA" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs font-medium cursor-pointer"></button>
+            <button id="compareBtnB" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer"></button>
+          </div>
+          <p id="compareTakeaway" class="text-xs text-[var(--muted-foreground)]"></p>
+        </div>
+
+        <!-- Active Play-Along Step -->
+        <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+          <div id="lessonBanner" class="hidden px-2.5 py-1.5 rounded-md bg-[var(--card)] border border-[var(--success)] text-[var(--success)] text-xs font-semibold"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="lessonStepPrompt" class="text-sm font-bold text-[var(--foreground)]"></div>
+            <span id="lessonMagnetBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--warning)] font-medium"></span>
+          </div>
+          <p id="lessonStepWhy" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span class="text-xs text-[var(--muted-foreground)]">Play the highlighted keys below (green = keep, amber = move) to advance automatically.</span>
+            <div class="flex items-center gap-2">
+              <button id="lessonHearStepBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs cursor-pointer">▶ Hear Target</button>
+              <button id="lessonNextStepBtn" type="button" class="px-3 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Next Step →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 2: CHORD SHEET UPLOADER & 4-STAGE SONG LESSON BUILDER       -->
+    <!-- ================================================================ -->
+    <section id="view-sheet" class="hidden space-y-3">
+      <!-- Upload / Paste Panel -->
+      <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-[var(--foreground)]">Turn Any Chord Sheet Into a 4-Step Piano Lesson</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Upload <code class="font-mono">.txt</code> / <code class="font-mono">.cho</code> ChordPro files, paste Ultimate Guitar charts, or pick a song from the library.</p>
+          </div>
+          <button id="toggleEditorBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs cursor-pointer">Hide Uploader</button>
+        </div>
+
+        <div id="savedSongsRow" class="hidden flex flex-wrap items-center gap-1.5"></div>
+
+        <div id="songEditorPanel" class="space-y-2.5">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <label class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer font-medium">
+              Upload Sheet File (.txt / .cho)
+              <input id="sheetFileInput" type="file" accept=".txt,.cho,.chopro,.crd,.md" class="hidden" />
+            </label>
+            <select id="librarySelect" aria-label="Load Iconic Song" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs">
+              <option value="">Load an Iconic Song (16 songs)…</option>
+            </select>
+          </div>
+
+          <textarea id="sheetTextarea" rows="5" placeholder="Paste ChordPro ([C]When I find [G]myself), Ultimate Guitar chords-above-lyrics, or bar notation like | Dm7 | G7 | Cmaj7 | A7 |" class="w-full rounded-lg bg-[var(--background)] border border-[var(--card-border)] p-2.5 font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"></textarea>
+
+          <div id="sheetErrorMsg" class="hidden text-xs text-[var(--error)]"></div>
+
+          <div class="flex items-center justify-end">
+            <button id="buildSheetLessonBtn" type="button" class="px-4 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Build Interactive Lesson →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Generated 4-Stage Song Lesson -->
+      <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--card-border)]">
+          <div>
+            <h3 id="songHeaderTitle" class="text-base font-bold text-[var(--foreground)]"></h3>
+            <div id="songHeaderMeta" class="text-xs text-[var(--muted-foreground)] font-mono"></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="saveSongBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">★ Save Lesson</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <button type="button" class="song-stage-btn px-3 py-1.5 rounded-md border border-[var(--card-border)] font-medium cursor-pointer" data-stage="palette" data-active="true">1. Chord Palette</button>
+          <button type="button" class="song-stage-btn px-3 py-1.5 rounded-md border border-[var(--card-border)] font-medium cursor-pointer" data-stage="why" data-active="false">2. Why It Works</button>
+          <button type="button" class="song-stage-btn px-3 py-1.5 rounded-md border border-[var(--card-border)] font-medium cursor-pointer" data-stage="drills" data-active="false">3. Tricky Drills</button>
+          <button type="button" class="song-stage-btn px-3 py-1.5 rounded-md border border-[var(--card-border)] font-medium cursor-pointer" data-stage="play" data-active="false">4. Play Through</button>
+        </div>
+
+        <!-- Stage 1: Palette -->
+        <div id="song-stage-palette" class="space-y-2">
+          <p class="text-xs text-[var(--muted-foreground)]">Click any chord to hear &amp; light up its keys, then play it on the piano to check it off:</p>
+          <div id="songPaletteGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+        </div>
+
+        <!-- Stage 2: Why It Works -->
+        <div id="song-stage-why" class="hidden space-y-2">
+          <div id="songInsightsList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <!-- Stage 3: Tricky Drills -->
+        <div id="song-stage-drills" class="hidden space-y-2.5">
+          <div id="drillActivePrompt" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"></div>
+          <div id="songDrillsList" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+        </div>
+
+        <!-- Stage 4: Play Through -->
+        <div id="song-stage-play" class="hidden space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)]">Wait Mode: play the highlighted chord (any inversion works) to advance.</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="songHintBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Show Keys: On</button>
+              <button id="songMetronomeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Metronome: Off</button>
+              <button id="songPreviewBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">▶ Preview Chords</button>
+            </div>
+          </div>
+          <div id="songPlayBars" class="flex flex-wrap items-start gap-1.5"></div>
+          <div id="songBarWhy" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--foreground)]"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 3: MP3 / AUDIO ANALYZER & YOUTUBE / SPOTIFY LINKS           -->
+    <!-- ================================================================ -->
+    <section id="view-audio" class="hidden space-y-4">
+      <!-- Real Client-Side MP3 / Audio File Analyzer -->
+      <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+        <div>
+          <h2 class="text-sm font-bold text-[var(--foreground)]">MP3 / Audio File Chord &amp; Key Analyzer (Runs Locally)</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Upload any MP3, WAV, or M4A track. KeySense runs a real harmonic chromagram right in your browser to detect key, BPM, and timed chords—then turns it into a 4-step lesson.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="px-3.5 py-2 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">
+            Upload Audio (.mp3 / .wav / .m4a)
+            <input id="audioFileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" class="hidden" />
+          </label>
+          <button id="demoPopAudioBtn" type="button" class="px-3 py-2 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Test Demo Track (Pop + Fm)</button>
+          <button id="demoJazzAudioBtn" type="button" class="px-3 py-2 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Test Demo Track (Jazz ii–V–I)</button>
+        </div>
+
+        <div id="audioAnalyzeStatus" class="hidden text-xs font-mono text-[var(--primary)]"></div>
+
+        <!-- Synced Waveform & Detected Chord Timeline -->
+        <div id="audioResultBox" class="hidden pt-2 border-t border-[var(--card-border)] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div id="audioResultTitle" class="text-sm font-bold text-[var(--foreground)]"></div>
+              <div id="audioResultStats" class="text-xs font-mono text-[var(--muted-foreground)]"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <button id="audioPlayBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">▶ Play Track</button>
+              <select id="audioSpeedSelect" aria-label="Playback Speed" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1.5 text-xs">
+                <option value="1">1.0x Speed</option>
+                <option value="0.85">0.85x Practice</option>
+                <option value="0.7">0.70x Slow</option>
+              </select>
+              <button id="audioToLessonBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Turn Into 4-Step Lesson →</button>
+            </div>
+          </div>
+
+          <canvas id="waveformCanvas" class="w-full h-[76px] rounded-lg border border-[var(--card-border)] cursor-pointer"></canvas>
+
+          <div class="space-y-1">
+            <div class="text-xs text-[var(--muted-foreground)]">Detected chord timeline (click to jump &amp; light keys · double-click any chord to tweak):</div>
+            <div id="audioChordChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- YouTube / Spotify Link + Live Mic Capture -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
+          <h3 class="text-sm font-bold text-[var(--foreground)]">YouTube / Spotify Link or Song Title</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Paste a YouTube/Spotify URL or type a song name (e.g. "Let It Be", "Creep", "Autumn Leaves") to match our library or analyze via your optional AI key.</p>
+          <div class="flex gap-2">
+            <input id="mediaUrlInput" type="text" placeholder="Paste YouTube/Spotify URL or song title…" class="flex-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
+            <button id="analyzeLinkBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer shrink-0">Analyze</button>
+          </div>
+          <div id="linkResultBox" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]"></div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
+          <h3 class="text-sm font-bold text-[var(--foreground)]">Live Mic Listener (For Any YouTube/Spotify Track)</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Play a song on YouTube or Spotify out loud near your device — KeySense listens live and captures the chords into a lesson.</p>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="micListenBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">Start Mic Listener</button>
+            <button id="buildFromMicBtn" type="button" class="hidden px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Build Lesson From Mic →</button>
+          </div>
+          <div id="micStatusText" class="text-xs text-[var(--muted-foreground)]">Ready to listen.</div>
+          <div id="micCapturedRow" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 4: FREE JAM & LIVE CHORD COMPASS                            -->
+    <!-- ================================================================ -->
+    <section id="view-jam" class="hidden space-y-4">
+      <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-[var(--foreground)]">Live Chord Compass — What Goes Next &amp; Why</h2>
+            <p id="jamHeader" class="text-xs text-[var(--muted-foreground)]">Play keys below or pick a starter chord to explore progressions:</p>
+          </div>
+          <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+            <span>Key</span>
+            <select id="keySelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs">
+              <option value="auto">Auto-Detect</option>
+              <option value="0:maj">C Major</option>
+              <option value="7:maj">G Major</option>
+              <option value="2:maj">D Major</option>
+              <option value="5:maj">F Major</option>
+              <option value="10:maj">Bb Major</option>
+              <option value="3:maj">Eb Major</option>
+              <option value="9:min">A Minor</option>
+              <option value="4:min">E Minor</option>
+              <option value="2:min">D Minor</option>
+              <option value="0:min">C Minor</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="jamSuggestionsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+      </div>
+
+      <!-- Ask Coach Why -->
+      <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-[var(--foreground)]">Ask Your Theory Coach “Why?”</h3>
+          <span class="text-xs text-[var(--muted-foreground)]">Works offline + upgrades automatically with an AI Key</span>
+        </div>
+        <div class="flex gap-2">
+          <input id="coachAskInput" type="text" placeholder="e.g. Why did my last chord sound good? How do I make this jazzier or sadder?" class="flex-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
+          <button id="coachAskBtn" type="button" class="px-3.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Ask</button>
+        </div>
+        <div id="coachAskOutput" class="hidden p-3 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ALWAYS-DOCKED INTERACTIVE PIANO CONSOLE -->
+  <footer class="sticky bottom-0 z-20 bg-[var(--background)] border-t border-[var(--border)] px-4 pt-2.5 pb-3 no-select">
+    <div class="max-w-5xl mx-auto space-y-2">
+      <!-- Live Readout & Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-baseline gap-2 min-w-0">
+          <span id="liveChordName" class="text-lg font-bold tracking-tight text-[var(--foreground)] leading-none">Ready</span>
+          <span id="liveJobBadge" class="hidden text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--primary)]"></span>
+          <span id="pedalBadge" class="hidden text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--success)] text-[var(--success)]">Pedal ●</span>
+          <span id="liveNotesText" class="text-xs text-[var(--muted-foreground)] truncate">Click keys, type A–K, or play your MIDI keyboard</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <div id="trailChips" class="flex items-center gap-1 overflow-x-auto max-w-[240px]"></div>
+          <button id="playTrailBtn" type="button" class="hidden px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">▶ Loop</button>
+
+          <span class="hidden md:inline-flex items-center gap-2 px-2 text-[var(--muted-foreground)]">
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>Keep</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--warning)]"></span>Move</span>
+          </span>
+
+          <button id="latchBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">Hold: On</button>
+          <div class="inline-flex items-center rounded-md border border-[var(--card-border)] bg-[var(--card)] overflow-hidden">
+            <button id="octDownBtn" type="button" class="px-1.5 py-1 hover:bg-[var(--background)] cursor-pointer">−</button>
+            <span id="octLabel" class="px-1.5 font-mono text-[var(--muted-foreground)]">Oct 0</span>
+            <button id="octUpBtn" type="button" class="px-1.5 py-1 hover:bg-[var(--background)] cursor-pointer">+</button>
+          </div>
+          <button id="clearBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Clear</button>
+        </div>
+      </div>
+
+      <!-- 2.5-Octave Piano Keys -->
+      <div id="pianoKeys" class="relative w-full h-[108px] sm:h-[124px] rounded-b-lg overflow-hidden border-t border-[var(--card-border)]"></div>
+
+      <div id="pianoStatusBar" class="hidden flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+        <span id="pianoStatus"></span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /* BUNDLE_SCRIPT_SLOT */
+  </script>
+</body>
+</html>

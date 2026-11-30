@@ -1,0 +1,19 @@
+{
+  "name": "KeySense — Handel & Piano Coach",
+  "short_name": "KeySense",
+  "description": "Interactive Handel Composer Lab, 2-Week Piano Coach, Chord Sheet Lesson Builder & USB MIDI Piano.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8f7f4",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

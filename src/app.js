@@ -1,0 +1,2098 @@
+// ============================================================================
+// KeySense 2-Week Piano & Theory Coach — Main Application Controller
+// ============================================================================
+
+import {
+  pcName,
+  midiName,
+  useFlats,
+  detectChord,
+  parseChordSymbol,
+  estimateKey,
+  getRomanNumeral,
+  getChordJob,
+  buildVoicing,
+  bestVoiceLeading,
+  getNextChordSuggestions,
+  CHORD_TEMPLATES,
+  FLAT_MAJ_KEYS,
+} from './theory.js';
+import { CURRICULUM } from './curriculum.js';
+import {
+  HANDEL_FACTS,
+  HANDEL_SECRETS,
+  HANDEL_BRICKS,
+  HANDEL_SONGS,
+  buildStaircaseEvents,
+  buildCopycatEvents,
+  buildLoudWhisperEvents,
+  buildHandelComposition,
+} from './handel.js';
+import {
+  parseChordSheet,
+  buildLessonFromSong,
+  SONG_LIBRARY,
+  matchSongInLibrary,
+  parseMediaUrl,
+} from './sheet_builder.js';
+import {
+  analyzePcmAudio,
+  detectChordFromFFT,
+  synthesizeProgressionPcm,
+  encodePcmToWavBuffer,
+} from './audio_dsp.js';
+import { SoundEngine, callOptionalAiTutor } from './audio_midi.js';
+
+const STORAGE_KEY = 'keysense_coach_v1';
+
+// Keyboard layout (2.5 octaves: C3 [48] to E5 [76], shiftable ±12)
+const BASE_WHITE_OFFSETS = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24, 26, 28];
+const BASE_BLACK_DEFS = [
+  { off: 1, afterWhite: 0 }, { off: 3, afterWhite: 1 },
+  { off: 6, afterWhite: 3 }, { off: 8, afterWhite: 4 }, { off: 10, afterWhite: 5 },
+  { off: 13, afterWhite: 7 }, { off: 15, afterWhite: 8 },
+  { off: 18, afterWhite: 10 }, { off: 20, afterWhite: 11 }, { off: 22, afterWhite: 12 },
+  { off: 25, afterWhite: 14 }, { off: 27, afterWhite: 15 },
+];
+const KB_MAP = {
+  z: 0, x: 2, c: 4, v: 5, b: 7, n: 9, m: 11,
+  a: 12, w: 13, s: 14, e: 15, d: 16, f: 17, t: 18, g: 19, y: 20, h: 21, u: 22, j: 23, k: 24, o: 25, l: 26, p: 27, ';': 28
+};
+const OFF_TO_KB = Object.fromEntries(Object.entries(KB_MAP).map(([k, v]) => [v, k.toUpperCase()]));
+
+const LOOKUP_ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const LOOKUP_QUALS = [
+  { q: '', label: 'Maj' }, { q: 'm', label: 'min' }, { q: '7', label: '7' },
+  { q: 'maj7', label: 'maj7' }, { q: 'm7', label: 'm7' }, { q: 'sus4', label: 'sus4' },
+  { q: 'sus2', label: 'sus2' }, { q: 'add9', label: 'add9' }, { q: '6', label: '6' },
+  { q: 'dim', label: 'dim' }, { q: 'm7b5', label: 'm7b5' }, { q: 'aug', label: 'aug' },
+];
+
+function loadSavedData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return {
+    completedDays: [],
+    currentDay: 1,
+    savedSongs: [],
+    plainOnly: false,
+    aiProvider: 'gemini',
+    aiKey: '',
+  };
+}
+
+function saveData(store) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  } catch (_) {}
+}
+
+export function initApp() {
+  const sound = new SoundEngine();
+  sound.timbre = 'harpsichord';
+  const saved = loadSavedData();
+
+  const state = {
+    tab: 'handel', // 'handel' | 'coach' | 'sheet' | 'audio' | 'jam'
+    toolsBarOpen: false,
+    octaveShift: 0, // -12, 0, +12
+    latch: true,
+    plainOnly: !!saved.plainOnly,
+    keySelect: 'auto',
+    activeNotes: new Set(),
+    sustainedNotes: new Set(),
+    sustainPedal: false,
+    hintCommon: new Set(),
+    hintMove: new Set(),
+    history: [],
+
+    // Handel Kid Composer Lab state
+    handelSub: 'tricks', // 'tricks' | 'toys' | 'compose' | 'songs'
+    handelFactIdx: 0,
+    handelTrickIdx: 0,
+    handelStepIdx: 0,
+    handelDoneTricks: new Set(),
+    handelBanner: '',
+    handelBricks: ['palace', 'trumpet', 'castle', 'magnet'],
+
+    // 2-Week Coach state
+    completedDays: new Set(saved.completedDays || []),
+    currentDay: saved.currentDay || 1,
+    lessonStepIdx: 0,
+    lessonBanner: '',
+
+    // Song Builder state
+    savedSongs: saved.savedSongs || [],
+    activeSong: null,
+    songStage: 'palette', // 'palette' | 'why' | 'drills' | 'play'
+    songPaletteDone: new Set(),
+    activeDrillIdx: 0,
+    drillPhase: 0, // 0 = from chord, 1 = to chord
+    drillReps: 0,
+    songBarIdx: 0,
+    songShowHint: true,
+    songMetronomeOn: false,
+    songEditorOpen: true,
+
+    // Audio / MP3 & Links state
+    audioAnalysis: null, // { title, duration, bpm, key, keyLabel, peaks, segments }
+    audioUrl: null,
+    audioEl: null,
+    audioPlaying: false,
+    audioSpeed: 1.0,
+    audioActiveSegIdx: -1,
+    audioAnimId: null,
+    micRunning: false,
+    micStream: null,
+    micTimer: null,
+    micCaptured: [],
+    linkResult: null,
+
+    // Free Jam / Lookup / AI state
+    lookupOpen: false,
+    lookupRoot: 0,
+    lookupQ: 'maj7',
+    lookupVoicing: 0,
+    settingsOpen: false,
+    aiProvider: saved.aiProvider || 'gemini',
+    aiKey: saved.aiKey || '',
+    coachAnswer: '',
+    midiCount: 0,
+  };
+
+  // Preload Let It Be as the default song lesson so Song Builder is rich immediately
+  const starterSong = SONG_LIBRARY[0];
+  state.activeSong = buildLessonFromSong({ ...parseChordSheet(starterSong.sheet, starterSong.title), bpm: starterSong.bpm, source: 'library' });
+
+  function persist() {
+    saveData({
+      completedDays: [...state.completedDays],
+      currentDay: state.currentDay,
+      savedSongs: state.savedSongs.slice(0, 12),
+      plainOnly: state.plainOnly,
+      aiProvider: state.aiProvider,
+      aiKey: state.aiKey,
+    });
+  }
+
+  const $ = (id) => document.getElementById(id);
+
+  // ==========================================================================
+  // AUDIO & MIDI WIRING
+  // ==========================================================================
+  sound.onStateChange = () => updateTopBadges();
+
+  ['click', 'touchend', 'keydown'].forEach(evt => {
+    window.addEventListener(evt, () => sound.unlockFromGesture(), { passive: true });
+  });
+
+  async function connectMIDI(silent = false) {
+    const btn = $('midiBtn');
+    const status = $('pianoStatus');
+    const bar = $('pianoStatusBar');
+    if (!navigator.requestMIDIAccess) {
+      if (!silent) {
+        if (bar) bar.classList.remove('hidden');
+        btn.textContent = 'MIDI: N/A';
+        status.textContent = 'Web MIDI works in Chrome on Android/Desktop or MIDIWeb Browser on iPhone.';
+      }
+      return;
+    }
+    try {
+      const access = await navigator.requestMIDIAccess();
+      const bind = () => {
+        let count = 0;
+        let firstName = '';
+        for (const input of access.inputs.values()) {
+          count++;
+          if (!firstName && input.name) firstName = input.name.trim();
+          input.onmidimessage = handleMIDI;
+        }
+        state.midiCount = count;
+        if (count > 0) {
+          const shortName = firstName ? firstName.split(/\s+/)[0].slice(0, 10) : String(count);
+          btn.textContent = `● MIDI: ${shortName}`;
+          btn.classList.add('text-[var(--success)]', 'border-[var(--success)]');
+          state.latch = false;
+          updateLatchUI();
+          if (bar) bar.classList.remove('hidden');
+          status.textContent = `Connected: ${firstName || count + ' MIDI device'} (Hold switched off for live keys).`;
+        } else if (!silent) {
+          btn.textContent = 'MIDI: 0';
+          btn.classList.remove('text-[var(--success)]', 'border-[var(--success)]');
+          if (bar) bar.classList.remove('hidden');
+          status.textContent = 'No MIDI device detected — on Android, pull down the USB notification and switch USB mode to MIDI, then tap MIDI again.';
+        }
+      };
+      bind();
+      access.onstatechange = bind;
+    } catch (_) {
+      if (!silent) {
+        if (bar) bar.classList.remove('hidden');
+        btn.textContent = 'MIDI: Local';
+        status.textContent = 'Open index.html directly in Chrome (Android/Desktop) over HTTPS/localhost for live USB MIDI.';
+      }
+    }
+  }
+
+  function replayCurrentTargetHandsFree() {
+    if (state.tab === 'handel' && state.handelSub === 'tricks') {
+      const st = HANDEL_SECRETS[state.handelTrickIdx]?.steps[state.handelStepIdx];
+      if (st) sound.playChord(st.suggestedNotes);
+    } else if (state.tab === 'coach') {
+      const st = CURRICULUM[state.currentDay - 1]?.steps[state.lessonStepIdx];
+      if (st) sound.playChord(st.suggestedNotes);
+    } else if (state.tab === 'sheet' && state.activeSong) {
+      const bar = state.activeSong.bars[state.songBarIdx];
+      if (bar) sound.playChord(bar.voicing.notes);
+    }
+  }
+
+  function handleMIDI(ev) {
+    const [statusByte, d1, d2] = ev.data;
+    const cmd = statusByte & 0xf0;
+    if (cmd === 0x90 && d2 > 0) {
+      if ($('handsFreeChk')?.checked && d1 < 48) {
+        replayCurrentTargetHandsFree();
+        return;
+      }
+      state.sustainedNotes.delete(d1);
+      state.activeNotes.add(d1);
+      sound.noteOn(d1, Math.max(0.25, d2 / 127));
+      onNotesChanged(true);
+    } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+      sound.noteOff(d1);
+      if (state.sustainPedal) {
+        state.sustainedNotes.add(d1);
+      } else {
+        state.activeNotes.delete(d1);
+        onNotesChanged(false);
+      }
+    } else if (cmd === 0xb0 && d1 === 64) {
+      state.sustainPedal = d2 >= 64;
+      sound.setSustain(state.sustainPedal);
+      const badge = $('pedalBadge');
+      if (badge) badge.classList.toggle('hidden', !state.sustainPedal);
+      if (!state.sustainPedal) {
+        state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
+        state.sustainedNotes.clear();
+        onNotesChanged(false);
+      }
+    }
+  }
+
+  // ==========================================================================
+  // PIANO KEYBOARD RENDERING & INTERACTION
+  // ==========================================================================
+  function getBaseMidi() {
+    return 48 + state.octaveShift;
+  }
+
+  function buildPiano() {
+    const el = $('pianoKeys');
+    el.innerHTML = '';
+    const base = getBaseMidi();
+    const whiteW = 100 / BASE_WHITE_OFFSETS.length;
+
+    BASE_WHITE_OFFSETS.forEach((off, idx) => {
+      const midi = base + off;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.midi = midi;
+      btn.className = 'piano-white absolute top-0 bottom-0 flex flex-col justify-end items-center pb-1.5 rounded-b-md cursor-pointer focus:outline-none';
+      btn.style.left = `${idx * whiteW}%`;
+      btn.style.width = `${whiteW}%`;
+      const kb = OFF_TO_KB[off] || '';
+      const isC = midi % 12 === 0;
+      btn.innerHTML = `
+        <span class="text-xs font-mono opacity-55 leading-none mb-0.5 hidden sm:inline">${kb}</span>
+        <span class="text-xs ${isC ? 'font-bold' : 'opacity-75'} leading-none">${isC ? midiName(midi) : pcName(midi % 12)}</span>
+      `;
+      bindKeyButton(btn, midi);
+      el.appendChild(btn);
+    });
+
+    BASE_BLACK_DEFS.forEach(({ off, afterWhite }) => {
+      const midi = base + off;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.midi = midi;
+      const bkW = whiteW * 0.64;
+      btn.className = 'piano-black absolute top-0 h-[60%] z-10 flex flex-col justify-end items-center pb-1 rounded-b-md cursor-pointer focus:outline-none';
+      btn.style.left = `${(afterWhite + 1) * whiteW - bkW / 2}%`;
+      btn.style.width = `${bkW}%`;
+      const kb = OFF_TO_KB[off] || '';
+      btn.innerHTML = `<span class="text-xs font-mono opacity-75 leading-none hidden sm:inline">${kb}</span>`;
+      bindKeyButton(btn, midi);
+      el.appendChild(btn);
+    });
+
+    updatePianoVisuals();
+  }
+
+  function bindKeyButton(el, midi) {
+    el.addEventListener('click', () => {
+      if (!state.latch) return;
+      if (state.activeNotes.has(midi)) state.activeNotes.delete(midi);
+      else {
+        state.activeNotes.add(midi);
+        sound.playNote(midi, 0.86);
+      }
+      onNotesChanged(true);
+    });
+    el.addEventListener('pointerdown', () => {
+      if (state.latch) return;
+      state.activeNotes.add(midi);
+      sound.noteOn(midi, 0.86);
+      onNotesChanged(true);
+    });
+    el.addEventListener('pointerup', () => {
+      if (!state.latch) {
+        sound.noteOff(midi);
+        if (!state.sustainPedal) {
+          state.activeNotes.delete(midi);
+          onNotesChanged(false);
+        }
+      }
+    });
+    el.addEventListener('pointerleave', () => {
+      if (!state.latch && state.activeNotes.has(midi)) {
+        sound.noteOff(midi);
+        if (!state.sustainPedal) {
+          state.activeNotes.delete(midi);
+          onNotesChanged(false);
+        }
+      }
+    });
+  }
+
+  function updatePianoVisuals() {
+    document.querySelectorAll('#pianoKeys button').forEach(btn => {
+      const m = parseInt(btn.dataset.midi, 10);
+      btn.classList.toggle('is-active', state.activeNotes.has(m));
+      btn.classList.toggle('is-hint-common', !state.activeNotes.has(m) && state.hintCommon.has(m));
+      btn.classList.toggle('is-hint-move', !state.activeNotes.has(m) && !state.hintCommon.has(m) && state.hintMove.has(m));
+    });
+  }
+
+  function setHints(commonArr = [], moveArr = []) {
+    state.hintCommon = new Set(commonArr);
+    state.hintMove = new Set(moveArr);
+    updatePianoVisuals();
+  }
+
+  // Matches pitch classes cleanly regardless of inversion or enharmonic spelling (e.g. Am7 / C6)
+  function notesMatchTarget(activeNotes, targetChordSym, targetExactNotes) {
+    const activeArr = [...activeNotes];
+    if (!activeArr.length) return false;
+    const activePcs = new Set(activeArr.map(n => n % 12));
+
+    if (targetExactNotes && targetExactNotes.length) {
+      const reqPcs = new Set(targetExactNotes.map(n => n % 12));
+      return reqPcs.size === activePcs.size && [...reqPcs].every(p => activePcs.has(p));
+    }
+    if (targetChordSym) {
+      const parsed = parseChordSymbol(targetChordSym);
+      if (!parsed) return false;
+      const reqPcs = new Set(parsed.pcs);
+      return [...reqPcs].every(p => activePcs.has(p)) && activePcs.size <= reqPcs.size + 1;
+    }
+    return false;
+  }
+
+  // ==========================================================================
+  // CORE NOTE-CHANGE DISPATCHER
+  // ==========================================================================
+  function pushHistory(chord, notes) {
+    if (!chord || chord.isSingle || chord.unknown) return;
+    const last = state.history[state.history.length - 1];
+    if (last && last.baseSymbol === chord.baseSymbol) {
+      last.notes = [...notes];
+      return;
+    }
+    state.history.push({ ...chord, notes: [...notes] });
+    if (state.history.length > 6) state.history.shift();
+  }
+
+  function onNotesChanged(recordHistory) {
+    const notes = [...state.activeNotes].sort((a, b) => a - b);
+    const provisionalKey = estimateKey(state.history, state.keySelect);
+    const provFlat = useFlats(provisionalKey.root, provisionalKey.mode);
+    let chord = detectChord(notes, provFlat);
+
+    if (recordHistory && chord && !chord.isSingle && !chord.unknown) {
+      pushHistory(chord, notes);
+    }
+
+    const activeKey = state.tab === 'coach'
+      ? CURRICULUM[state.currentDay - 1].key
+      : (state.tab === 'sheet' && state.activeSong ? state.activeSong.key : estimateKey(state.history.length ? state.history : (chord ? [chord] : []), state.keySelect));
+    const flat = useFlats(activeKey.root, activeKey.mode);
+    chord = detectChord(notes, flat);
+
+    // Update live readout on the piano bar
+    const chordEl = $('liveChordName');
+    const jobEl = $('liveJobBadge');
+    const notesEl = $('liveNotesText');
+
+    if (!chord) {
+      chordEl.textContent = 'Ready';
+      jobEl.classList.add('hidden');
+      notesEl.textContent = 'Click keys, type A–K, or play your MIDI keyboard';
+    } else {
+      chordEl.textContent = chord.symbol;
+      const job = getChordJob(chord, activeKey);
+      const roman = getRomanNumeral(chord, activeKey);
+      jobEl.textContent = state.plainOnly || !roman ? job.badge : `${roman} · ${job.job}`;
+      jobEl.classList.remove('hidden');
+      notesEl.textContent = `${notes.map(n => midiName(n, flat)).join(' · ')} (${chord.formula})`;
+    }
+
+    renderTrail();
+    updatePianoVisuals();
+
+    // Check active interactive exercises
+    if (state.tab === 'handel') checkHandelStepMatch();
+    if (state.tab === 'coach') checkLessonStepMatch();
+    if (state.tab === 'sheet') checkSongPracticeMatch();
+    if (state.tab === 'jam') renderJamSuggestions(chord, activeKey);
+  }
+
+  function renderTrail() {
+    const wrap = $('trailChips');
+    const btn = $('playTrailBtn');
+    wrap.innerHTML = '';
+    if (!state.history.length) {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    state.history.forEach((ch, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'text-[var(--muted-foreground)]';
+        sep.textContent = '→';
+        wrap.appendChild(sep);
+      }
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `px-2 py-0.5 rounded font-mono text-xs border transition-colors ${
+        idx === state.history.length - 1
+          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-semibold'
+          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+      }`;
+      chip.textContent = ch.baseSymbol || ch.symbol;
+      chip.addEventListener('click', () => {
+        state.activeNotes = new Set(ch.notes);
+        sound.playChord(ch.notes);
+        onNotesChanged(false);
+      });
+      wrap.appendChild(chip);
+    });
+  }
+
+  // ==========================================================================
+  // TAB 1: 2-WEEK GUIDED COACH
+  // ==========================================================================
+  let lessonAdvanceLock = false;
+
+  function renderCoachTab() {
+    const doneCount = state.completedDays.size;
+    $('coachProgressText').textContent = `${doneCount} / 14 Days Complete`;
+    $('coachProgressBar').style.width = `${Math.round((doneCount / 14) * 100)}%`;
+
+    // Render 14-day compact grid split into Week 1 & Week 2
+    ['week1Grid', 'week2Grid'].forEach((gridId, wIdx) => {
+      const grid = $(gridId);
+      grid.innerHTML = '';
+      CURRICULUM.filter(d => d.week === wIdx + 1).forEach(lesson => {
+        const isCurrent = lesson.day === state.currentDay;
+        const isDone = state.completedDays.has(lesson.day);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
+          isCurrent
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+            : isDone
+            ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
+            : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+        }`;
+        btn.innerHTML = `
+          <div class="flex items-center justify-between gap-1 text-xs font-mono">
+            <span>Day ${lesson.day}</span>
+            <span>${isDone ? '✓' : lesson.duration}</span>
+          </div>
+          <div class="text-xs font-semibold truncate mt-0.5">${lesson.title}</div>
+        `;
+        btn.addEventListener('click', () => {
+          state.currentDay = lesson.day;
+          state.lessonStepIdx = 0;
+          state.lessonBanner = '';
+          state.activeNotes.clear();
+          persist();
+          renderCoachTab();
+          updatePianoVisuals();
+        });
+        grid.appendChild(btn);
+      });
+    });
+
+    // Active Day Lesson Card
+    const lesson = CURRICULUM[state.currentDay - 1];
+    const step = lesson.steps[state.lessonStepIdx] || lesson.steps[0];
+    const prevStep = state.lessonStepIdx > 0 ? lesson.steps[state.lessonStepIdx - 1] : null;
+
+    $('lessonDayBadge').textContent = `Week ${lesson.week} · Day ${lesson.day} · ${lesson.tag}`;
+    $('lessonTitle').textContent = lesson.title;
+    $('lessonBigIdea').textContent = lesson.bigIdea;
+
+    // A/B Ear Comparison
+    const compWrap = $('lessonCompareBox');
+    if (lesson.compare) {
+      compWrap.classList.remove('hidden');
+      $('compareBtnA').textContent = `▶ ${lesson.compare.labelA}`;
+      $('compareBtnB').textContent = `▶ ${lesson.compare.labelB}`;
+      $('compareTakeaway').textContent = lesson.compare.takeaway;
+    } else {
+      compWrap.classList.add('hidden');
+    }
+
+    // Step indicator dots
+    const dots = $('lessonStepDots');
+    dots.innerHTML = '';
+    lesson.steps.forEach((s, idx) => {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = `px-2 py-0.5 rounded text-xs font-mono border cursor-pointer transition-colors ${
+        idx === state.lessonStepIdx
+          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-semibold'
+          : idx < state.lessonStepIdx
+          ? 'bg-[var(--card)] text-[var(--success)] border-[var(--success)]'
+          : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--card-border)]'
+      }`;
+      pill.textContent = idx < state.lessonStepIdx ? `✓ ${idx + 1}` : `${idx + 1}`;
+      pill.addEventListener('click', () => {
+        state.lessonStepIdx = idx;
+        state.lessonBanner = '';
+        state.activeNotes.clear();
+        renderCoachTab();
+      });
+      dots.appendChild(pill);
+    });
+
+    $('lessonStepPrompt').textContent = step.prompt;
+    $('lessonStepWhy').textContent = step.why;
+    $('lessonMagnetBadge').textContent = step.magnetNote || '';
+
+    const bannerEl = $('lessonBanner');
+    if (state.lessonBanner) {
+      bannerEl.textContent = state.lessonBanner;
+      bannerEl.classList.remove('hidden');
+    } else {
+      bannerEl.classList.add('hidden');
+    }
+
+    // Highlight shared (green) vs moving (amber) notes compared to previous step!
+    const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
+    const common = step.suggestedNotes.filter(n => prevSet.has(n));
+    const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
+    setHints(common, moved);
+    updateTopBadges();
+  }
+
+  function checkLessonStepMatch() {
+    if (lessonAdvanceLock) return;
+    const lesson = CURRICULUM[state.currentDay - 1];
+    const step = lesson.steps[state.lessonStepIdx];
+    if (!step) return;
+
+    if (notesMatchTarget(state.activeNotes, step.targetChord, step.targetNotes)) {
+      lessonAdvanceLock = true;
+      const isLast = state.lessonStepIdx >= lesson.steps.length - 1;
+      if (isLast) {
+        state.completedDays.add(lesson.day);
+        persist();
+        state.lessonBanner = `✓ Day ${lesson.day} Complete! Ready for Day ${Math.min(14, lesson.day + 1)} whenever you are.`;
+        renderCoachTab();
+        setTimeout(() => { lessonAdvanceLock = false; }, 650);
+      } else {
+        state.lessonBanner = `✓ Nailed it! Moving to Step ${state.lessonStepIdx + 2}…`;
+        renderCoachTab();
+        setTimeout(() => {
+          state.lessonStepIdx++;
+          state.lessonBanner = '';
+          if (state.latch) state.activeNotes.clear();
+          lessonAdvanceLock = false;
+          renderCoachTab();
+          updatePianoVisuals();
+        }, 620);
+      }
+    }
+  }
+
+  // ==========================================================================
+  // TAB 2: CHORD SHEET UPLOADER & 4-STAGE SONG LESSON BUILDER
+  // ==========================================================================
+  function renderSongTab() {
+    const editorPanel = $('songEditorPanel');
+    editorPanel.classList.toggle('hidden', !state.songEditorOpen);
+    $('toggleEditorBtn').textContent = state.songEditorOpen ? 'Hide Uploader' : '+ Upload / Change Song';
+
+    // Populate Library dropdown & Saved Songs chips
+    const savedWrap = $('savedSongsRow');
+    savedWrap.innerHTML = '';
+    if (state.savedSongs.length) {
+      savedWrap.classList.remove('hidden');
+      state.savedSongs.forEach(s => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'px-2.5 py-1 rounded-md text-xs border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer';
+        chip.textContent = `★ ${s.title}`;
+        chip.addEventListener('click', () => {
+          state.activeSong = s;
+          state.songStage = 'palette';
+          state.songBarIdx = 0;
+          state.songPaletteDone.clear();
+          state.songEditorOpen = false;
+          renderSongTab();
+        });
+        savedWrap.appendChild(chip);
+      });
+    } else {
+      savedWrap.classList.add('hidden');
+    }
+
+    const song = state.activeSong;
+    if (!song) return;
+
+    $('songHeaderTitle').textContent = song.title;
+    $('songHeaderMeta').textContent = `${song.artist ? song.artist + ' · ' : ''}Key: ${song.keyLabel} · ${song.palette.length} Chords · ${song.bars.length} Bars`;
+
+    document.querySelectorAll('.song-stage-btn').forEach(b => {
+      const active = b.dataset.stage === state.songStage;
+      b.dataset.active = active ? 'true' : 'false';
+    });
+
+    ['palette', 'why', 'drills', 'play'].forEach(st => {
+      $(`song-stage-${st}`).classList.toggle('hidden', st !== state.songStage);
+    });
+
+    if (state.songStage === 'palette') renderSongPalette(song);
+    else if (state.songStage === 'why') renderSongWhy(song);
+    else if (state.songStage === 'drills') renderSongDrills(song);
+    else if (state.songStage === 'play') renderSongPlayThrough(song);
+  }
+
+  function renderSongPalette(song) {
+    const grid = $('songPaletteGrid');
+    grid.innerHTML = '';
+    song.palette.forEach(ch => {
+      const done = state.songPaletteDone.has(ch.baseSymbol);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `text-left p-3 rounded-lg border transition-colors cursor-pointer space-y-1 ${
+        done
+          ? 'bg-[var(--card)] border-[var(--success)]'
+          : 'bg-[var(--card)] border-[var(--card-border)] hover:border-[var(--primary)]'
+      }`;
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-base font-bold text-[var(--foreground)]">${done ? '✓ ' : ''}${ch.baseSymbol}</span>
+          <span class="text-xs font-mono px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)]">${state.plainOnly ? ch.job : `${ch.roman} · ${ch.job}`}</span>
+        </div>
+        <div class="text-xs text-[var(--muted-foreground)] leading-snug">${ch.plain}</div>
+        <div class="text-xs font-mono text-[var(--foreground)] opacity-80">Keys: ${ch.notes.map(n => midiName(n, (ch.q.startsWith('m') && !ch.q.startsWith('maj')) ? [0, 2, 5, 7, 10, 3, 8, 1].includes(ch.root) : FLAT_MAJ_KEYS.has(ch.root))).join(' · ')}</div>
+      `;
+      card.addEventListener('click', () => {
+        setHints([], ch.notes);
+        sound.playChord(ch.notes);
+      });
+      grid.appendChild(card);
+    });
+    if (song.palette.length && !state.hintMove.size && !state.hintCommon.size) {
+      setHints([], song.palette[0].notes);
+    }
+  }
+
+  function renderSongWhy(song) {
+    const list = $('songInsightsList');
+    list.innerHTML = '';
+    song.insights.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'p-3 rounded-lg bg-[var(--card)] border border-[var(--card-border)] space-y-1';
+      div.innerHTML = `
+        <div class="text-sm font-semibold text-[var(--foreground)]">${item.title}</div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${item.text}</p>
+      `;
+      list.appendChild(div);
+    });
+    setHints([], []);
+  }
+
+  function renderSongDrills(song) {
+    const wrap = $('songDrillsList');
+    wrap.innerHTML = '';
+    if (!song.drills.length) {
+      wrap.innerHTML = '<p class="text-xs text-[var(--muted-foreground)]">No tricky transitions found — this song has super smooth chord moves!</p>';
+      return;
+    }
+
+    song.drills.forEach((d, idx) => {
+      const isCurrent = idx === state.activeDrillIdx;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `text-left p-3 rounded-lg border transition-colors cursor-pointer space-y-1 ${
+        isCurrent
+          ? 'bg-[var(--card)] border-[var(--primary)]'
+          : 'bg-[var(--card)] border-[var(--card-border)] hover:border-[var(--primary)]'
+      }`;
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-sm font-bold text-[var(--foreground)]">${d.from.baseSymbol} → ${d.to.baseSymbol}</span>
+          <span class="text-xs font-mono text-[var(--primary)]">${isCurrent ? `Active · ${state.drillReps} reps` : 'Drill'}</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">${d.why}</p>
+        <div class="text-xs font-mono text-[var(--foreground)] opacity-85">${d.hint}</div>
+      `;
+      card.addEventListener('click', () => {
+        state.activeDrillIdx = idx;
+        state.drillPhase = 0;
+        state.drillReps = 0;
+        state.activeNotes.clear();
+        renderSongDrills(song);
+        sound.playSequence([d.from.voicing.notes, d.to.voicing.notes], 780);
+      });
+      wrap.appendChild(card);
+    });
+
+    const active = song.drills[state.activeDrillIdx];
+    if (active) {
+      const fromNotes = active.from.voicing.notes;
+      const toNotes = active.to.voicing.notes;
+      const target = state.drillPhase === 0 ? active.from : active.to;
+      $('drillActivePrompt').textContent = `Now play: ${target.baseSymbol} (${state.drillPhase === 0 ? 'Chord A' : 'Chord B'} of ${active.from.baseSymbol} → ${active.to.baseSymbol}) · ${state.drillReps} smooth reps`;
+      if (state.drillPhase === 0) {
+        setHints([], fromNotes);
+      } else {
+        const prevSet = new Set(fromNotes);
+        setHints(toNotes.filter(n => prevSet.has(n)), toNotes.filter(n => !prevSet.has(n)));
+      }
+    }
+  }
+
+  function renderSongPlayThrough(song) {
+    const barsWrap = $('songPlayBars');
+    barsWrap.innerHTML = '';
+
+    let lastSection = '';
+    song.bars.forEach((bar, idx) => {
+      if (bar.section && bar.section !== lastSection) {
+        lastSection = bar.section;
+        const secLbl = document.createElement('div');
+        secLbl.className = 'w-full text-xs font-semibold text-[var(--muted-foreground)] pt-1';
+        secLbl.textContent = bar.section;
+        barsWrap.appendChild(secLbl);
+      }
+      const isCur = idx === state.songBarIdx;
+      const isDone = idx < state.songBarIdx;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `px-3 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
+        isCur
+          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
+          : isDone
+          ? 'bg-[var(--card)] text-[var(--success)] border-[var(--success)]'
+          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+      }`;
+      b.innerHTML = `
+        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${bar.symbol}</div>
+        ${bar.lyric ? `<div class="text-xs opacity-75 truncate max-w-[140px]">${bar.lyric}</div>` : ''}
+      `;
+      b.addEventListener('click', () => {
+        state.songBarIdx = idx;
+        sound.playChord(bar.voicing.notes);
+        renderSongPlayThrough(song);
+      });
+      barsWrap.appendChild(b);
+    });
+
+    const cur = song.bars[state.songBarIdx];
+    if (cur) {
+      $('songBarWhy').textContent = `Bar ${state.songBarIdx + 1} (${cur.symbol} · ${state.plainOnly ? cur.job.job : cur.roman}): ${cur.explanation.plain}  [${cur.voicing.hint}]`;
+      if (state.songShowHint) {
+        setHints(cur.voicing.common, cur.voicing.moved);
+      } else {
+        setHints([], []);
+      }
+    }
+  }
+
+  let songAdvanceLock = false;
+  function checkSongPracticeMatch() {
+    const song = state.activeSong;
+    if (!song || songAdvanceLock) return;
+
+    if (state.songStage === 'palette') {
+      for (const ch of song.palette) {
+        if (notesMatchTarget(state.activeNotes, ch.baseSymbol)) {
+          if (!state.songPaletteDone.has(ch.baseSymbol)) {
+            state.songPaletteDone.add(ch.baseSymbol);
+            renderSongPalette(song);
+          }
+        }
+      }
+    } else if (state.songStage === 'drills') {
+      const active = song.drills[state.activeDrillIdx];
+      if (!active) return;
+      const target = state.drillPhase === 0 ? active.from : active.to;
+      if (notesMatchTarget(state.activeNotes, target.baseSymbol)) {
+        songAdvanceLock = true;
+        setTimeout(() => {
+          if (state.drillPhase === 1) state.drillReps++;
+          state.drillPhase = state.drillPhase === 0 ? 1 : 0;
+          if (state.latch) state.activeNotes.clear();
+          songAdvanceLock = false;
+          renderSongDrills(song);
+          updatePianoVisuals();
+        }, 420);
+      }
+    } else if (state.songStage === 'play') {
+      const cur = song.bars[state.songBarIdx];
+      if (!cur) return;
+      if (notesMatchTarget(state.activeNotes, cur.baseSymbol)) {
+        songAdvanceLock = true;
+        setTimeout(() => {
+          state.songBarIdx = (state.songBarIdx + 1) % song.bars.length;
+          if (state.latch) state.activeNotes.clear();
+          songAdvanceLock = false;
+          renderSongPlayThrough(song);
+          updatePianoVisuals();
+        }, 420);
+      }
+    }
+  }
+
+  // ==========================================================================
+  // TAB 3: MP3 / AUDIO ANALYZER & YOUTUBE / SPOTIFY LINK UNDERSTANDING
+  // ==========================================================================
+  async function analyzeAudioFile(fileOrBuffer, displayTitle) {
+    const status = $('audioAnalyzeStatus');
+    status.textContent = `Analyzing "${displayTitle}" (computing chromagram, key & chords)…`;
+    status.classList.remove('hidden');
+
+    try {
+      const arrayBuf = fileOrBuffer instanceof ArrayBuffer ? fileOrBuffer : await fileOrBuffer.arrayBuffer();
+      // Create blob URL for playback
+      if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+      const blob = fileOrBuffer instanceof Blob ? fileOrBuffer : new Blob([arrayBuf], { type: 'audio/wav' });
+      state.audioUrl = URL.createObjectURL(blob);
+
+      // Decode audio via OfflineAudioContext / AudioContext
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const decodeCtx = new AC();
+      const audioBuf = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
+      // Mix down to mono
+      const len = audioBuf.length;
+      const mono = new Float32Array(len);
+      const numCh = audioBuf.numberOfChannels;
+      for (let c = 0; c < numCh; c++) {
+        const chData = audioBuf.getChannelData(c);
+        for (let i = 0; i < len; i++) mono[i] += chData[i] / numCh;
+      }
+      if (decodeCtx.close) decodeCtx.close().catch(() => {});
+
+      const analysis = analyzePcmAudio(mono, audioBuf.sampleRate);
+      state.audioAnalysis = { ...analysis, title: displayTitle };
+      state.audioActiveSegIdx = -1;
+
+      if (state.audioEl) {
+        state.audioEl.pause();
+      }
+      state.audioEl = new Audio(state.audioUrl);
+      state.audioEl.preservesPitch = true;
+      state.audioEl.playbackRate = state.audioSpeed;
+      state.audioEl.onended = () => {
+        state.audioPlaying = false;
+        $('audioPlayBtn').textContent = '▶ Play Track';
+        cancelAnimationFrame(state.audioAnimId);
+      };
+
+      status.textContent = `Done! Detected Key: ${analysis.keyLabel} · ~${analysis.bpm} BPM · ${analysis.segments.length} chord sections.`;
+      renderAudioResult();
+    } catch (err) {
+      status.textContent = `Could not decode audio: ${err.message}. Try an MP3, WAV, or M4A file.`;
+    }
+  }
+
+  function renderAudioResult() {
+    const box = $('audioResultBox');
+    const a = state.audioAnalysis;
+    if (!a) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    $('audioResultTitle').textContent = a.title;
+    $('audioResultStats').textContent = `Key: ${a.keyLabel} · ~${a.bpm} BPM · ${a.duration}s · ${a.segments.length} detected chords`;
+
+    drawWaveformCanvas();
+
+    const chips = $('audioChordChips');
+    chips.innerHTML = '';
+    a.segments.forEach((seg, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.segIdx = idx;
+      const active = idx === state.audioActiveSegIdx;
+      btn.className = `px-2.5 py-1 rounded-md border font-mono text-xs transition-colors cursor-pointer ${
+        active
+          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
+          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+      }`;
+      btn.textContent = `${seg.symbol} (${seg.start.toFixed(1)}s)`;
+      btn.title = 'Click to seek & hear, double-click to edit chord symbol';
+      btn.addEventListener('click', () => {
+        if (state.audioEl) {
+          state.audioEl.currentTime = seg.start;
+          state.audioActiveSegIdx = idx;
+          highlightAudioSegment(idx);
+          drawWaveformCanvas();
+        }
+        const vo = buildVoicing(seg.root, seg.q, 0);
+        setHints([], vo);
+        if (!state.audioPlaying) sound.playChord(vo);
+      });
+      btn.addEventListener('dblclick', () => {
+        const edited = prompt(`Edit chord at ${seg.start.toFixed(1)}s (e.g. Cmaj7, Am7, Fm):`, seg.symbol);
+        if (edited) {
+          const parsed = parseChordSymbol(edited);
+          if (parsed) {
+            a.segments[idx] = { ...parsed, start: seg.start, end: seg.end };
+            renderAudioResult();
+          }
+        }
+      });
+      chips.appendChild(btn);
+    });
+  }
+
+  function highlightAudioSegment(idx) {
+    document.querySelectorAll('#audioChordChips button').forEach(b => {
+      const active = parseInt(b.dataset.segIdx, 10) === idx;
+      b.classList.toggle('bg-[var(--primary)]', active);
+      b.classList.toggle('text-[var(--primary-foreground)]', active);
+      b.classList.toggle('font-bold', active);
+      b.classList.toggle('bg-[var(--card)]', !active);
+    });
+    const seg = state.audioAnalysis?.segments[idx];
+    if (seg) {
+      const vo = buildVoicing(seg.root, seg.q, 0);
+      setHints([], vo);
+    }
+  }
+
+  function drawWaveformCanvas() {
+    const canvas = $('waveformCanvas');
+    const a = state.audioAnalysis;
+    if (!canvas || !a) return;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(280, rect.width || 600);
+    const h = 76;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const styles = getComputedStyle(document.documentElement);
+    const primary = styles.getPropertyValue('--primary').trim() || '#2563eb';
+    const muted = styles.getPropertyValue('--muted-foreground').trim() || '#71717a';
+    const cardBg = styles.getPropertyValue('--card').trim() || '#18181b';
+
+    ctx.fillStyle = cardBg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw chord region dividers & labels
+    a.segments.forEach((seg, idx) => {
+      const x1 = (seg.start / a.duration) * w;
+      const x2 = (seg.end / a.duration) * w;
+      ctx.fillStyle = idx === state.audioActiveSegIdx ? primary + '33' : (idx % 2 === 0 ? 'rgba(128,128,128,0.06)' : 'transparent');
+      ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
+      ctx.fillStyle = idx === state.audioActiveSegIdx ? primary : muted;
+      ctx.font = '600 11px ui-monospace, monospace';
+      if (x2 - x1 > 22) ctx.fillText(seg.symbol, x1 + 4, 14);
+    });
+
+    // Draw waveform bars
+    const peaks = a.peaks || [];
+    const barW = w / Math.max(1, peaks.length);
+    const curRatio = state.audioEl && a.duration ? state.audioEl.currentTime / a.duration : 0;
+    peaks.forEach((p, i) => {
+      const x = i * barW;
+      const barH = Math.max(3, p * (h - 24));
+      const y = 20 + ((h - 24) - barH) / 2;
+      ctx.fillStyle = (i / peaks.length) <= curRatio ? primary : muted + '88';
+      ctx.fillRect(x, y, Math.max(1.5, barW - 1), barH);
+    });
+
+    // Playhead
+    if (curRatio > 0) {
+      const px = curRatio * w;
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, h);
+      ctx.stroke();
+    }
+  }
+
+  function tickAudioPlayback() {
+    if (!state.audioPlaying || !state.audioEl || !state.audioAnalysis) return;
+    const t = state.audioEl.currentTime;
+    const idx = state.audioAnalysis.segments.findIndex(s => t >= s.start && t <= s.end);
+    if (idx !== -1 && idx !== state.audioActiveSegIdx) {
+      state.audioActiveSegIdx = idx;
+      highlightAudioSegment(idx);
+    }
+    drawWaveformCanvas();
+    state.audioAnimId = requestAnimationFrame(tickAudioPlayback);
+  }
+
+  // YouTube / Spotify Link Analysis
+  async function analyzeLinkOrTitle() {
+    const raw = $('mediaUrlInput').value.trim();
+    const out = $('linkResultBox');
+    if (!raw) return;
+
+    out.classList.remove('hidden');
+    out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Inspecting "${raw}"…</div>`;
+
+    const parsed = parseMediaUrl(raw);
+    let title = parsed.query || '';
+    let author = '';
+
+    // Attempt lightweight oEmbed metadata fetch for YouTube / Spotify links
+    if (parsed.oembedUrl) {
+      try {
+        const res = await fetch(parsed.oembedUrl);
+        if (res.ok) {
+          const meta = await res.json();
+          title = meta.title || title;
+          author = meta.author_name || '';
+        }
+      } catch (_) {
+        // Offline or CSP blocked — continue gracefully
+      }
+    }
+
+    // 1. Check built-in Iconic Song Library
+    const match = matchSongInLibrary(`${title} ${author} ${raw}`);
+    if (match) {
+      const songParsed = parseChordSheet(match.sheet, match.title);
+      const lesson = buildLessonFromSong({ ...songParsed, bpm: match.bpm, source: parsed.platform });
+      out.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-bold text-[var(--foreground)]">Matched: ${match.title} — ${match.artist}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Key: ${lesson.keyLabel} · Chords: ${lesson.palette.map(c => c.baseSymbol).join(' · ')}</div>
+          </div>
+          <button id="openMatchedSongBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Open 4-Step Lesson →</button>
+        </div>
+      `;
+      $('openMatchedSongBtn').addEventListener('click', () => openGeneratedSongLesson(lesson));
+      return;
+    }
+
+    // 2. If user configured a BYO AI Key, ask AI for the song's progression!
+    if (state.aiKey) {
+      try {
+        out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Asking your AI Coach (${state.aiProvider}) to analyze ${title || raw}…</div>`;
+        const aiText = await callOptionalAiTutor({
+          provider: state.aiProvider,
+          apiKey: state.aiKey,
+          prompt: `Identify the song "${title || raw}" ${author ? `by ${author}` : ''} and output a concise chord sheet using section headers like [Verse] and [Chorus] and bar notation like | C | G | Am | F |, followed by 2 sentences in plain English explaining why its progression sounds good.`
+        });
+        const aiParsed = parseChordSheet(aiText, title || raw);
+        if (aiParsed.bars.length >= 2) {
+          const lesson = buildLessonFromSong({ ...aiParsed, artist: author, source: 'ai-link' });
+          out.innerHTML = `
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-sm font-bold text-[var(--foreground)]">AI Analyzed: ${lesson.title} (${lesson.keyLabel})</div>
+                <button id="openAiSongBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Open 4-Step Lesson →</button>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] whitespace-pre-line">${aiText.slice(0, 420)}</p>
+            </div>
+          `;
+          $('openAiSongBtn').addEventListener('click', () => openGeneratedSongLesson(lesson));
+          return;
+        }
+      } catch (err) {
+        // Fall through to honest offline/mic workflow
+      }
+    }
+
+    // 3. Honest, actionable browser workflow (Live Mic Capture OR Upload MP3 OR Paste Chords)
+    const platLabel = parsed.platform === 'youtube' ? 'YouTube video' : parsed.platform === 'spotify' ? 'Spotify track' : 'song';
+    out.innerHTML = `
+      <div class="space-y-2 text-xs">
+        <div class="font-semibold text-[var(--foreground)]">
+          ${title ? `Found ${platLabel}: "${title}"` : `Detected ${platLabel} link`}
+        </div>
+        <p class="text-[var(--muted-foreground)] leading-relaxed">
+          Browsers can’t directly rip copyrighted audio streams from YouTube or Spotify—here are 3 fast ways to turn this track into a full interactive lesson right now:
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button id="linkUseMicBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">Listen Live via Mic</button>
+          <button id="linkPasteSheetBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Paste Chords in Song Builder</button>
+          <button id="linkAddAiKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Add AI Key in Settings</button>
+        </div>
+      </div>
+    `;
+    $('linkUseMicBtn').addEventListener('click', toggleMicCapture);
+    $('linkPasteSheetBtn').addEventListener('click', () => {
+      switchTab('sheet');
+      state.songEditorOpen = true;
+      renderSongTab();
+      $('sheetTextarea').focus();
+    });
+    $('linkAddAiKeyBtn').addEventListener('click', () => toggleSettings(true));
+  }
+
+  // Live Microphone Capture (listen to YouTube / Spotify playing on speakers!)
+  async function toggleMicCapture() {
+    const btn = $('micListenBtn');
+    const status = $('micStatusText');
+    if (state.micRunning) {
+      state.micRunning = false;
+      clearInterval(state.micTimer);
+      if (state.micStream) state.micStream.getTracks().forEach(t => t.stop());
+      btn.textContent = 'Start Mic Listener';
+      status.textContent = state.micCaptured.length
+        ? `Captured ${state.micCaptured.length} chords — click "Build Lesson From Mic" below!`
+        : 'Mic stopped.';
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      status.textContent = 'Microphone access is not available in this frame — open standalone in Chrome/Safari.';
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 8192;
+      src.connect(analyser);
+
+      state.micStream = stream;
+      state.micRunning = true;
+      state.micCaptured = [];
+      btn.textContent = 'Stop Listening';
+      status.textContent = 'Listening… play your YouTube/Spotify song out loud near the mic!';
+
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      let streakChord = null;
+      let streakCount = 0;
+
+      state.micTimer = setInterval(() => {
+        if (!state.micRunning) return;
+        analyser.getByteFrequencyData(buf);
+        const estKey = state.micCaptured.length ? estimateKey(state.micCaptured) : { root: 0, mode: 'maj' };
+        const detected = detectChordFromFFT(buf, ctx.sampleRate, analyser.fftSize, estKey);
+        if (detected) {
+          if (streakChord && streakChord.baseSymbol === detected.baseSymbol) {
+            streakCount++;
+          } else {
+            streakChord = detected;
+            streakCount = 1;
+          }
+          if (streakCount === 3) {
+            const last = state.micCaptured[state.micCaptured.length - 1];
+            if (!last || last.baseSymbol !== detected.baseSymbol) {
+              state.micCaptured.push(detected);
+              renderMicCaptured();
+              const vo = buildVoicing(detected.root, detected.q, 0);
+              setHints([], vo);
+            }
+          }
+        }
+      }, 220);
+    } catch (_) {
+      status.textContent = 'Mic permission was declined or blocked in this embedded frame.';
+    }
+  }
+
+  function renderMicCaptured() {
+    const wrap = $('micCapturedRow');
+    const buildBtn = $('buildFromMicBtn');
+    wrap.innerHTML = '';
+    if (!state.micCaptured.length) {
+      buildBtn.classList.add('hidden');
+      return;
+    }
+    buildBtn.classList.remove('hidden');
+    state.micCaptured.forEach(c => {
+      const span = document.createElement('span');
+      span.className = 'px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] font-mono text-xs text-[var(--foreground)]';
+      span.textContent = c.baseSymbol;
+      wrap.appendChild(span);
+    });
+  }
+
+  function openGeneratedSongLesson(lesson) {
+    state.activeSong = lesson;
+    state.songStage = 'palette';
+    state.songBarIdx = 0;
+    state.songPaletteDone.clear();
+    state.activeDrillIdx = 0;
+    state.drillPhase = 0;
+    state.drillReps = 0;
+    state.songEditorOpen = false;
+    switchTab('sheet');
+  }
+
+  // ==========================================================================
+  // TAB 4: FREE JAM & LIVE CHORD COMPASS + ASK COACH
+  // ==========================================================================
+  function renderJamSuggestions(chord, key) {
+    const grid = $('jamSuggestionsGrid');
+    const header = $('jamHeader');
+    const currentNotes = [...state.activeNotes];
+    const nexts = getNextChordSuggestions(chord, key, currentNotes, state.plainOnly);
+
+    if (chord && !chord.isSingle && !chord.unknown) {
+      header.textContent = `What goes well after ${chord.baseSymbol} & why (hover to see green/amber finger guides, click to play):`;
+    } else {
+      header.textContent = 'Play keys below or pick a starter chord to explore progressions:';
+    }
+
+    grid.innerHTML = '';
+    nexts.forEach(s => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'text-left p-3 rounded-lg bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)] transition-colors flex flex-col justify-between gap-1.5 cursor-pointer focus:outline-none';
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-1 w-full">
+          <div class="flex items-baseline gap-1.5">
+            <span class="text-base font-bold text-[var(--foreground)]">${s.symbol}</span>
+            ${state.plainOnly ? '' : `<span class="text-xs font-mono text-[var(--primary)]">${s.roman}</span>`}
+          </div>
+          <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${s.vibe}</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-snug">${s.why}</p>
+        <div class="text-xs font-mono text-[var(--foreground)] opacity-85 truncate">${s.vl.hint}</div>
+      `;
+      card.addEventListener('mouseenter', () => setHints(s.vl.common, s.vl.moved));
+      card.addEventListener('mouseleave', () => setHints([], []));
+      card.addEventListener('click', () => {
+        state.activeNotes = new Set(s.vl.notes);
+        setHints([], []);
+        sound.playChord(s.vl.notes);
+        onNotesChanged(true);
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  async function askCoachQuestion() {
+    const input = $('coachAskInput');
+    const out = $('coachAskOutput');
+    const q = input.value.trim();
+    if (!q) return;
+
+    const trailStr = state.history.length ? state.history.map(c => c.baseSymbol).join(' → ') : 'none yet';
+    const key = estimateKey(state.history, state.keySelect);
+    const keyName = `${pcName(key.root, useFlats(key.root, key.mode))} ${key.mode === 'min' ? 'Minor' : 'Major'}`;
+
+    out.classList.remove('hidden');
+    out.textContent = 'Thinking…';
+
+    if (state.aiKey) {
+      try {
+        const answer = await callOptionalAiTutor({
+          provider: state.aiProvider,
+          apiKey: state.aiKey,
+          prompt: `Context: The student is in ${keyName} and recently played: ${trailStr}.\nQuestion: ${q}\nExplain clearly in 3-4 plain-English sentences referencing actual piano keys and half-step magnets.`
+        });
+        out.textContent = answer;
+        return;
+      } catch (err) {
+        out.textContent = `AI API error (${err.message}). Falling back to built-in coach…`;
+      }
+    }
+
+    // Built-in instant plain-English theory answerer (100% offline!)
+    const ql = q.toLowerCase();
+    const last = state.history[state.history.length - 1];
+    if (ql.includes('jazz') || ql.includes('spicy') || ql.includes('upgrade')) {
+      out.textContent = `Quick jazz upgrade in ${keyName}: turn plain chords into 7ths (C → Cmaj7, Am → Am7, Dm → Dm7) and sneak a dominant 7th right before any target chord (like A7 before Dm7) so the added black key acts as a half-step magnet!`;
+    } else if (ql.includes('sad') || ql.includes('nostalg') || ql.includes('minor') || ql.includes('fm')) {
+      out.textContent = `Instant bittersweet trick: play your Journey 4 chord as Major, then lower its middle note by 1 half-step to Minor (like F → Fm → C). That stolen black key (Ab) melts 1 key down into G for classic movie-score emotion.`;
+    } else if (last) {
+      const job = getChordJob(last, key);
+      const nexts = getNextChordSuggestions(last, key, last.notes || [], true);
+      out.textContent = `You just played ${last.baseSymbol} (${job.badge} in ${keyName}): ${job.plain} Great next move: try ${nexts[0].symbol} (${nexts[0].plainWhy}) or ${nexts[2].symbol} (${nexts[2].plainWhy}).`;
+    } else {
+      out.textContent = `Play 2–3 chords on the piano first so I can hear your progression! Remember the 3 rules: Home (1) rests, Journey (4/2) moves away, and Tension (5) uses half-step magnets to pull you back Home.`;
+    }
+  }
+
+  // ==========================================================================
+  // QUICK CHORD FINDER DRAWER ("I FORGOT A CHORD")
+  // ==========================================================================
+  function initChordFinder() {
+    const rWrap = $('finderRoots');
+    const qWrap = $('finderQuals');
+
+    LOOKUP_ROOTS.forEach((lbl, pc) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.pc = pc;
+      b.textContent = lbl;
+      b.className = 'finder-root px-2 py-1 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-mono text-xs cursor-pointer';
+      b.addEventListener('click', () => { state.lookupRoot = pc; applyChordFinder(true); });
+      rWrap.appendChild(b);
+    });
+
+    LOOKUP_QUALS.forEach(({ q, label }) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.q = q;
+      b.textContent = label;
+      b.className = 'finder-qual px-2 py-1 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] text-xs cursor-pointer';
+      b.addEventListener('click', () => { state.lookupQ = q; applyChordFinder(true); });
+      qWrap.appendChild(b);
+    });
+
+    document.querySelectorAll('.finder-voicing').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = btn.dataset.voicing;
+        state.lookupVoicing = v === 'shell' ? 'shell' : parseInt(v, 10);
+        applyChordFinder(true);
+      });
+    });
+  }
+
+  function applyChordFinder(play = false) {
+    document.querySelectorAll('.finder-root').forEach(b => {
+      const a = parseInt(b.dataset.pc, 10) === state.lookupRoot;
+      b.classList.toggle('bg-[var(--primary)]', a);
+      b.classList.toggle('text-[var(--primary-foreground)]', a);
+      b.classList.toggle('bg-[var(--card)]', !a);
+    });
+    document.querySelectorAll('.finder-qual').forEach(b => {
+      const a = b.dataset.q === state.lookupQ;
+      b.classList.toggle('bg-[var(--primary)]', a);
+      b.classList.toggle('text-[var(--primary-foreground)]', a);
+      b.classList.toggle('bg-[var(--card)]', !a);
+    });
+    document.querySelectorAll('.finder-voicing').forEach(b => {
+      const v = b.dataset.voicing === 'shell' ? 'shell' : parseInt(b.dataset.voicing, 10);
+      const a = v === state.lookupVoicing;
+      b.classList.toggle('bg-[var(--primary)]', a);
+      b.classList.toggle('text-[var(--primary-foreground)]', a);
+      b.classList.toggle('text-[var(--muted-foreground)]', !a);
+    });
+
+    const flat = FLAT_MAJ_KEYS.has(state.lookupRoot) || state.lookupRoot === 1 || state.lookupRoot === 8;
+    const notes = buildVoicing(state.lookupRoot, state.lookupQ, state.lookupVoicing);
+    const tpl = CHORD_TEMPLATES.find(t => t.q === state.lookupQ && !t.shell) || CHORD_TEMPLATES[0];
+    const sym = pcName(state.lookupRoot, flat) + state.lookupQ;
+    $('finderFormula').textContent = `${sym} (${tpl.label}) · Formula: ${tpl.formula} · Keys: ${notes.map(n => midiName(n, flat)).join(' – ')}`;
+    setHints([], notes);
+    if (play) sound.playChord(notes);
+  }
+
+  // ==========================================================================
+  // TAB 0: HANDEL STUDIO (KID-FRIENDLY COMPOSING LAB, AGE 7+)
+  // ==========================================================================
+  let handelAdvanceLock = false;
+
+  function renderHandelTab() {
+    $('handelFactText').textContent = HANDEL_FACTS[state.handelFactIdx % HANDEL_FACTS.length];
+    $('handelHarpsichordBtn').textContent = sound.timbre === 'harpsichord' ? 'Sound: Harpsichord' : 'Sound: Warm Piano';
+
+    document.querySelectorAll('.handel-sub-btn').forEach(b => {
+      b.dataset.active = b.dataset.hsub === state.handelSub ? 'true' : 'false';
+    });
+    ['tricks', 'toys', 'compose', 'songs'].forEach(sub => {
+      $(`handel-sub-${sub}`).classList.toggle('hidden', sub !== state.handelSub);
+    });
+
+    if (state.handelSub === 'tricks') renderHandelTricks();
+    else if (state.handelSub === 'compose') renderHandelComposer();
+    else if (state.handelSub === 'songs') renderHandelSongs();
+  }
+
+  function renderHandelTricks() {
+    const grid = $('handelTricksGrid');
+    grid.innerHTML = '';
+    HANDEL_SECRETS.forEach((tr, idx) => {
+      const isCur = idx === state.handelTrickIdx;
+      const isDone = state.handelDoneTricks.has(tr.id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
+        isCur
+          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+          : isDone
+          ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
+          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+      }`;
+      b.innerHTML = `
+        <div class="flex items-center justify-between text-xs font-mono">
+          <span>Trick ${tr.num}</span>
+          <span>${isDone ? '✓' : `${tr.steps.length} steps`}</span>
+        </div>
+        <div class="text-xs font-semibold truncate mt-0.5">${tr.badge.replace(/^Trick #\d+\s*·\s*/, '')}</div>
+      `;
+      b.addEventListener('click', () => {
+        state.handelTrickIdx = idx;
+        state.handelStepIdx = 0;
+        state.handelBanner = '';
+        state.activeNotes.clear();
+        renderHandelTricks();
+        updatePianoVisuals();
+      });
+      grid.appendChild(b);
+    });
+
+    const trick = HANDEL_SECRETS[state.handelTrickIdx] || HANDEL_SECRETS[0];
+    const step = trick.steps[state.handelStepIdx] || trick.steps[0];
+    const prevStep = state.handelStepIdx > 0 ? trick.steps[state.handelStepIdx - 1] : null;
+
+    $('handelTrickBadge').textContent = trick.badge;
+    $('handelTrickTitle').textContent = trick.title;
+    $('handelTrickStory').textContent = trick.story;
+    $('handelDemoBtnA').textContent = `▶ ${trick.demoA.label}`;
+    $('handelDemoBtnB').textContent = `▶ ${trick.demoB.label}`;
+    $('handelKidTip').textContent = trick.kidTip;
+
+    const dots = $('handelStepDots');
+    dots.innerHTML = '';
+    trick.steps.forEach((_, idx) => {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = `px-2 py-0.5 rounded text-xs font-mono border cursor-pointer ${
+        idx === state.handelStepIdx
+          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-semibold'
+          : idx < state.handelStepIdx
+          ? 'bg-[var(--card)] text-[var(--success)] border-[var(--success)]'
+          : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--card-border)]'
+      }`;
+      pill.textContent = idx < state.handelStepIdx ? `✓ ${idx + 1}` : `${idx + 1}`;
+      pill.addEventListener('click', () => {
+        state.handelStepIdx = idx;
+        state.handelBanner = '';
+        state.activeNotes.clear();
+        renderHandelTricks();
+      });
+      dots.appendChild(pill);
+    });
+
+    $('handelStepPrompt').textContent = step.prompt;
+    $('handelStepWhy').textContent = step.why;
+    $('handelMagnetBadge').textContent = step.magnetNote || '';
+
+    const bannerEl = $('handelBanner');
+    if (state.handelBanner) {
+      bannerEl.textContent = state.handelBanner;
+      bannerEl.classList.remove('hidden');
+    } else {
+      bannerEl.classList.add('hidden');
+    }
+
+    const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
+    const common = step.suggestedNotes.filter(n => prevSet.has(n));
+    const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
+    setHints(common, moved);
+  }
+
+  function checkHandelStepMatch() {
+    if (state.handelSub !== 'tricks' || handelAdvanceLock) return;
+    const trick = HANDEL_SECRETS[state.handelTrickIdx];
+    const step = trick?.steps[state.handelStepIdx];
+    if (!step) return;
+
+    if (notesMatchTarget(state.activeNotes, step.targetChord, step.targetNotes)) {
+      handelAdvanceLock = true;
+      const isLast = state.handelStepIdx >= trick.steps.length - 1;
+      if (isLast) {
+        state.handelDoneTricks.add(trick.id);
+        state.handelBanner = `Awesome! You mastered Handel’s ${trick.badge}! Try the next trick or build your own piece!`;
+        renderHandelTricks();
+        setTimeout(() => { handelAdvanceLock = false; }, 620);
+      } else {
+        state.handelBanner = `Nice! Moving to Step ${state.handelStepIdx + 2}…`;
+        renderHandelTricks();
+        setTimeout(() => {
+          state.handelStepIdx++;
+          state.handelBanner = '';
+          if (state.latch) state.activeNotes.clear();
+          handelAdvanceLock = false;
+          renderHandelTricks();
+          updatePianoVisuals();
+        }, 580);
+      }
+    }
+  }
+
+  function runHandelToyPlayback(events, statusElId = 'handelToyStatus') {
+    const el = $(statusElId);
+    if (el) el.classList.remove('hidden');
+    sound.playTimedEvents(
+      events,
+      (ev) => {
+        if (el && ev.label) el.textContent = ev.label;
+        setHints(ev.voice1 || [], ev.voice2 || []);
+      },
+      () => {
+        setHints([], []);
+      }
+    );
+  }
+
+  function renderHandelComposer() {
+    const wrap = $('handelBrickSlots');
+    wrap.innerHTML = '';
+    state.handelBricks.forEach((brickId, slotIdx) => {
+      const current = HANDEL_BRICKS.find(b => b.id === brickId) || HANDEL_BRICKS[0];
+      const card = document.createElement('div');
+      card.className = 'p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1.5';
+      const opts = HANDEL_BRICKS.map(b => `<option value="${b.id}" ${b.id === brickId ? 'selected' : ''}>${b.label} (${b.chord})</option>`).join('');
+      card.innerHTML = `
+        <div class="flex items-center justify-between text-xs font-mono text-[var(--primary)]">
+          <span>Brick ${slotIdx + 1}</span>
+          <span class="font-bold">${current.chord}</span>
+        </div>
+        <select data-slot="${slotIdx}" aria-label="Brick ${slotIdx + 1}" class="handel-brick-sel w-full bg-[var(--card)] text-[var(--foreground)] border border-[var(--card-border)] rounded px-2 py-1 text-xs">${opts}</select>
+        <div class="text-xs text-[var(--muted-foreground)]">${current.story}</div>
+      `;
+      const sel = card.querySelector('select');
+      sel.addEventListener('change', (e) => {
+        state.handelBricks[slotIdx] = e.target.value;
+        const picked = HANDEL_BRICKS.find(b => b.id === e.target.value);
+        if (picked) {
+          setHints([], picked.notes);
+          sound.playChord(picked.notes, 0.025, 0.9);
+        }
+        renderHandelComposer();
+      });
+      wrap.appendChild(card);
+    });
+  }
+
+  function renderHandelSongs() {
+    const grid = $('handelSongsGrid');
+    grid.innerHTML = '';
+    HANDEL_SONGS.forEach((s) => {
+      const card = document.createElement('div');
+      card.className = 'p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-2.5';
+      card.innerHTML = `
+        <div class="space-y-1">
+          <div class="text-xs font-mono text-[var(--primary)]">George Frideric Handel · ${s.bpm} BPM</div>
+          <h3 class="text-sm font-bold text-[var(--foreground)]">${s.title}</h3>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${s.kidBlurb}</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <button type="button" class="handel-play-song px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Open 4-Step Lesson →</button>
+        </div>
+      `;
+      card.querySelector('.handel-play-song').addEventListener('click', () => {
+        const parsed = parseChordSheet(s.sheet, s.title);
+        const lesson = buildLessonFromSong({ ...parsed, bpm: s.bpm, source: 'handel' });
+        openGeneratedSongLesson(lesson);
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  // ==========================================================================
+  // NAVIGATION & GLOBAL CONTROLS
+  // ==========================================================================
+  function switchTab(tabName) {
+    state.tab = tabName;
+    sound.stopMetronome();
+    sound.cancelSequences();
+    state.songMetronomeOn = false;
+    if ($('songMetronomeBtn')) $('songMetronomeBtn').textContent = 'Metronome: Off';
+
+    document.querySelectorAll('.main-tab-btn').forEach(b => {
+      b.dataset.active = b.dataset.tab === tabName ? 'true' : 'false';
+    });
+    ['handel', 'coach', 'sheet', 'audio', 'jam'].forEach(t => {
+      $(`view-${t}`).classList.toggle('hidden', t !== tabName);
+    });
+
+    setHints([], []);
+    if (tabName === 'handel') renderHandelTab();
+    if (tabName === 'coach') renderCoachTab();
+    if (tabName === 'sheet') renderSongTab();
+    if (tabName === 'audio') drawWaveformCanvas();
+    if (tabName === 'jam') onNotesChanged(false);
+  }
+
+  function updateLatchUI() {
+    const btn = $('latchBtn');
+    btn.textContent = `Hold: ${state.latch ? 'On' : 'Off'}`;
+    btn.classList.toggle('bg-[var(--primary)]', state.latch);
+    btn.classList.toggle('text-[var(--primary-foreground)]', state.latch);
+    btn.classList.toggle('bg-[var(--card)]', !state.latch);
+    btn.classList.toggle('text-[var(--foreground)]', !state.latch);
+  }
+
+  function updateTopBadges() {
+    const s = sound.getStatus();
+    $('soundBtn').textContent = s === 'off' ? 'Sound: Off' : (s === 'on' ? 'Sound: On' : 'Sound: Ready');
+    $('plainToggleBtn').textContent = state.plainOnly ? 'Mode: Plain English' : 'Mode: Plain + Theory';
+    $('topStreakPill').textContent = `${state.completedDays.size}/14 Days`;
+    $('timbreSelect').value = sound.timbre;
+    if ($('handelHarpsichordBtn')) {
+      $('handelHarpsichordBtn').textContent = sound.timbre === 'harpsichord' ? 'Sound: Harpsichord' : 'Sound: Warm Piano';
+    }
+  }
+
+  function toggleSettings(force) {
+    state.settingsOpen = typeof force === 'boolean' ? force : !state.settingsOpen;
+    $('settingsDrawer').classList.toggle('hidden', !state.settingsOpen);
+    if (state.settingsOpen) {
+      $('aiProviderSelect').value = state.aiProvider;
+      $('aiKeyInput').value = state.aiKey;
+    }
+  }
+
+  // Populate Song Library Dropdown (Handel Classics + 16 Iconic Songs)
+  const ALL_LIBRARY_SONGS = [...HANDEL_SONGS, ...SONG_LIBRARY];
+  const libSel = $('librarySelect');
+  ALL_LIBRARY_SONGS.forEach((s, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = `${s.title} — ${s.artist}`;
+    libSel.appendChild(opt);
+  });
+
+  // Event Listeners
+  $('toggleToolsBarBtn').addEventListener('click', () => {
+    state.toolsBarOpen = !state.toolsBarOpen;
+    $('toolsBar').classList.toggle('hidden', !state.toolsBarOpen);
+    $('toggleToolsBarBtn').textContent = state.toolsBarOpen ? 'Tools ▴' : 'Tools ▾';
+  });
+
+  document.querySelectorAll('.main-tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  document.querySelectorAll('.song-stage-btn').forEach(b => b.addEventListener('click', () => {
+    state.songStage = b.dataset.stage;
+    renderSongTab();
+  }));
+  document.querySelectorAll('.handel-sub-btn').forEach(b => b.addEventListener('click', () => {
+    sound.cancelSequences();
+    state.handelSub = b.dataset.hsub;
+    setHints([], []);
+    renderHandelTab();
+  }));
+
+  // Handel Studio Controls
+  $('handelHarpsichordBtn').addEventListener('click', () => {
+    sound.timbre = sound.timbre === 'harpsichord' ? 'rhodes' : 'harpsichord';
+    updateTopBadges();
+    sound.playChord([60, 64, 67, 72], 0.03, 0.9);
+  });
+  $('handelFactBtn').addEventListener('click', () => {
+    state.handelFactIdx = (state.handelFactIdx + 1) % HANDEL_FACTS.length;
+    $('handelFactText').textContent = HANDEL_FACTS[state.handelFactIdx];
+  });
+  $('handelDemoBtnA').addEventListener('click', () => {
+    const tr = HANDEL_SECRETS[state.handelTrickIdx];
+    if (tr) sound.playSequence(tr.demoA.seq, 650, (notes) => setHints([], notes));
+  });
+  $('handelDemoBtnB').addEventListener('click', () => {
+    const tr = HANDEL_SECRETS[state.handelTrickIdx];
+    if (tr) sound.playSequence(tr.demoB.seq, 650, (notes) => setHints([], notes));
+  });
+  $('handelHearStepBtn').addEventListener('click', () => {
+    const step = HANDEL_SECRETS[state.handelTrickIdx]?.steps[state.handelStepIdx];
+    if (step) sound.playChord(step.suggestedNotes);
+  });
+  $('handelNextStepBtn').addEventListener('click', () => {
+    const tr = HANDEL_SECRETS[state.handelTrickIdx];
+    if (state.handelStepIdx < tr.steps.length - 1) {
+      state.handelStepIdx++;
+      state.handelBanner = '';
+      state.activeNotes.clear();
+      renderHandelTricks();
+    } else {
+      state.handelDoneTricks.add(tr.id);
+      state.handelTrickIdx = (state.handelTrickIdx + 1) % HANDEL_SECRETS.length;
+      state.handelStepIdx = 0;
+      state.handelBanner = '';
+      state.activeNotes.clear();
+      renderHandelTricks();
+    }
+  });
+
+  // Handel Composing Toys
+  $('stairsDownBtn').addEventListener('click', () => {
+    runHandelToyPlayback(buildStaircaseEvents($('stairShapeSelect').value, 'down'));
+  });
+  $('stairsUpBtn').addEventListener('click', () => {
+    runHandelToyPlayback(buildStaircaseEvents($('stairShapeSelect').value, 'up'));
+  });
+  $('copycatSoloBtn').addEventListener('click', () => {
+    runHandelToyPlayback(buildCopycatEvents($('copycatThemeSelect').value, false));
+  });
+  $('copycatDuoBtn').addEventListener('click', () => {
+    runHandelToyPlayback(buildCopycatEvents($('copycatThemeSelect').value, true));
+  });
+  $('loudWhisperBtn').addEventListener('click', () => {
+    runHandelToyPlayback(buildLoudWhisperEvents());
+  });
+
+  // Handel 4-Brick Composer
+  $('handelRandomizeBtn').addEventListener('click', () => {
+    const pool = HANDEL_BRICKS.map(b => b.id);
+    state.handelBricks = [
+      'palace',
+      pool[1 + Math.floor(Math.random() * (pool.length - 1))],
+      pool[1 + Math.floor(Math.random() * (pool.length - 1))],
+      Math.random() > 0.4 ? 'magnet' : 'trumpet'
+    ];
+    renderHandelComposer();
+  });
+  $('playHandelCompBtn').addEventListener('click', () => {
+    const comp = buildHandelComposition(state.handelBricks, {
+      addWhisperEcho: $('composeEchoChk').checked,
+      addSparkle: $('composeSparkleChk').checked,
+    });
+    runHandelToyPlayback(comp.events, 'handelCompStatus');
+  });
+  $('practiceHandelCompBtn').addEventListener('click', () => {
+    const comp = buildHandelComposition(state.handelBricks, {
+      addWhisperEcho: false,
+      addSparkle: false,
+    });
+    const parsed = parseChordSheet(comp.sheetText, 'My Handel Composition');
+    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: 88, source: 'handel-composer' }));
+  });
+
+  // Coach Buttons
+  $('compareBtnA').addEventListener('click', () => {
+    const l = CURRICULUM[state.currentDay - 1];
+    if (l.compare) sound.playSequence(l.compare.seqA, 780, (notes) => setHints([], notes));
+  });
+  $('compareBtnB').addEventListener('click', () => {
+    const l = CURRICULUM[state.currentDay - 1];
+    if (l.compare) sound.playSequence(l.compare.seqB, 780, (notes) => setHints([], notes));
+  });
+  $('lessonHearStepBtn').addEventListener('click', () => {
+    const step = CURRICULUM[state.currentDay - 1].steps[state.lessonStepIdx];
+    if (step) sound.playChord(step.suggestedNotes);
+  });
+  $('lessonNextStepBtn').addEventListener('click', () => {
+    const l = CURRICULUM[state.currentDay - 1];
+    if (state.lessonStepIdx < l.steps.length - 1) {
+      state.lessonStepIdx++;
+      state.lessonBanner = '';
+      state.activeNotes.clear();
+      renderCoachTab();
+    } else {
+      state.completedDays.add(l.day);
+      state.currentDay = Math.min(14, l.day + 1);
+      state.lessonStepIdx = 0;
+      state.lessonBanner = '';
+      state.activeNotes.clear();
+      persist();
+      renderCoachTab();
+    }
+  });
+
+  $('toggleRoadmapBtn').addEventListener('click', () => {
+    const wrap = $('roadmapGridsWrap');
+    const hidden = wrap.classList.toggle('hidden');
+    $('toggleRoadmapBtn').textContent = hidden ? 'Show All 14 Days' : 'Hide Roadmap';
+  });
+
+  // Song Builder Buttons
+  $('toggleEditorBtn').addEventListener('click', () => {
+    state.songEditorOpen = !state.songEditorOpen;
+    renderSongTab();
+  });
+  libSel.addEventListener('change', () => {
+    const idx = parseInt(libSel.value, 10);
+    if (!isNaN(idx) && ALL_LIBRARY_SONGS[idx]) {
+      const s = ALL_LIBRARY_SONGS[idx];
+      $('sheetTextarea').value = s.sheet;
+      const lesson = buildLessonFromSong({ ...parseChordSheet(s.sheet, s.title), bpm: s.bpm, source: 'library' });
+      openGeneratedSongLesson(lesson);
+    }
+  });
+  $('sheetFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    $('sheetTextarea').value = text;
+    const title = file.name.replace(/\.[^.]+$/, '');
+    const parsed = parseChordSheet(text, title);
+    if (parsed.bars.length) {
+      openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'file' }));
+    }
+  });
+  $('buildSheetLessonBtn').addEventListener('click', () => {
+    const text = $('sheetTextarea').value.trim();
+    if (!text) return;
+    const parsed = parseChordSheet(text, 'My Uploaded Song');
+    if (!parsed.bars.length) {
+      $('sheetErrorMsg').textContent = 'No chord symbols found — try chords like C, G, Am, F, Dm7, G7 or ChordPro [C]lyrics.';
+      $('sheetErrorMsg').classList.remove('hidden');
+      return;
+    }
+    $('sheetErrorMsg').classList.add('hidden');
+    openGeneratedSongLesson(buildLessonFromSong({ ...parsed, source: 'paste' }));
+  });
+  $('saveSongBtn').addEventListener('click', () => {
+    if (!state.activeSong) return;
+    if (!state.savedSongs.some(s => s.title === state.activeSong.title)) {
+      state.savedSongs.unshift(state.activeSong);
+      persist();
+      renderSongTab();
+    }
+  });
+  $('songHintBtn').addEventListener('click', () => {
+    state.songShowHint = !state.songShowHint;
+    $('songHintBtn').textContent = `Show Keys: ${state.songShowHint ? 'On' : 'Off'}`;
+    renderSongTab();
+  });
+  $('songPreviewBtn').addEventListener('click', () => {
+    const song = state.activeSong;
+    if (!song) return;
+    const slice = song.bars.slice(state.songBarIdx, state.songBarIdx + 8);
+    sound.playSequence(slice.map(b => b.voicing.notes), Math.round(60000 / Math.max(60, song.bpm || 90) * 2), (_, i) => {
+      state.songBarIdx = Math.min(song.bars.length - 1, state.songBarIdx + (i > 0 ? 1 : 0));
+      renderSongPlayThrough(song);
+    });
+  });
+  $('songMetronomeBtn').addEventListener('click', () => {
+    const bpm = state.activeSong?.bpm || 90;
+    state.songMetronomeOn = sound.toggleMetronome(bpm);
+    $('songMetronomeBtn').textContent = `Metronome: ${state.songMetronomeOn ? bpm + ' BPM' : 'Off'}`;
+  });
+
+  // Audio / MP3 & Link Buttons
+  $('audioFileInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) analyzeAudioFile(file, file.name.replace(/\.[^.]+$/, ''));
+  });
+  $('demoPopAudioBtn').addEventListener('click', () => {
+    const { samples, sampleRate } = synthesizeProgressionPcm([
+      [48, 60, 64, 67], [43, 55, 59, 62], [45, 57, 60, 64], [41, 53, 57, 60],
+      [48, 60, 64, 67], [43, 55, 59, 62], [41, 53, 56, 60], [48, 60, 64, 67]
+    ], 1.7, 22050);
+    analyzeAudioFile(encodePcmToWavBuffer(samples, sampleRate), 'Demo Track — Pop + Borrowed Fm');
+  });
+  $('demoJazzAudioBtn').addEventListener('click', () => {
+    const { samples, sampleRate } = synthesizeProgressionPcm([
+      [50, 57, 60, 65], [43, 55, 59, 62, 65], [48, 60, 64, 67, 71], [45, 57, 61, 64, 67],
+      [50, 57, 60, 65], [43, 55, 59, 62, 65], [48, 60, 64, 67, 71]
+    ], 1.9, 22050);
+    analyzeAudioFile(encodePcmToWavBuffer(samples, sampleRate), 'Demo Track — Jazz ii–V–I Turnaround');
+  });
+  $('audioPlayBtn').addEventListener('click', () => {
+    if (!state.audioEl) return;
+    if (state.audioPlaying) {
+      state.audioEl.pause();
+      state.audioPlaying = false;
+      $('audioPlayBtn').textContent = '▶ Play Track';
+      cancelAnimationFrame(state.audioAnimId);
+    } else {
+      state.audioEl.playbackRate = state.audioSpeed;
+      state.audioEl.play().catch(() => {});
+      state.audioPlaying = true;
+      $('audioPlayBtn').textContent = '⏸ Pause';
+      tickAudioPlayback();
+    }
+  });
+  $('audioSpeedSelect').addEventListener('change', (e) => {
+    state.audioSpeed = parseFloat(e.target.value) || 1.0;
+    if (state.audioEl) state.audioEl.playbackRate = state.audioSpeed;
+  });
+  $('waveformCanvas').addEventListener('click', (e) => {
+    if (!state.audioEl || !state.audioAnalysis) return;
+    const rect = e.target.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    state.audioEl.currentTime = ratio * state.audioAnalysis.duration;
+    drawWaveformCanvas();
+  });
+  $('audioToLessonBtn').addEventListener('click', () => {
+    const a = state.audioAnalysis;
+    if (!a || !a.segments.length) return;
+    const lesson = buildLessonFromSong({
+      title: a.title,
+      artist: 'Audio Analysis',
+      bars: a.segments,
+      bpm: a.bpm,
+      keyOverride: `${a.key.root}:${a.key.mode}`,
+      source: 'audio'
+    });
+    openGeneratedSongLesson(lesson);
+  });
+
+  $('analyzeLinkBtn').addEventListener('click', analyzeLinkOrTitle);
+  $('mediaUrlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') analyzeLinkOrTitle(); });
+  $('micListenBtn').addEventListener('click', toggleMicCapture);
+  $('buildFromMicBtn').addEventListener('click', () => {
+    if (!state.micCaptured.length) return;
+    const lesson = buildLessonFromSong({
+      title: 'Captured Song (Mic)',
+      bars: state.micCaptured,
+      source: 'mic'
+    });
+    openGeneratedSongLesson(lesson);
+  });
+
+  // Free Jam, Finder, Settings & Piano Bar Buttons
+  $('keySelect').addEventListener('change', (e) => { state.keySelect = e.target.value; onNotesChanged(false); });
+  $('coachAskBtn').addEventListener('click', askCoachQuestion);
+  $('coachAskInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') askCoachQuestion(); });
+
+  $('finderToggleBtn').addEventListener('click', () => {
+    state.lookupOpen = !state.lookupOpen;
+    $('chordFinderDrawer').classList.toggle('hidden', !state.lookupOpen);
+    if (state.lookupOpen) applyChordFinder(false);
+    else setHints([], []);
+  });
+  $('finderCloseBtn').addEventListener('click', () => {
+    state.lookupOpen = false;
+    $('chordFinderDrawer').classList.add('hidden');
+    setHints([], []);
+  });
+
+  $('plainToggleBtn').addEventListener('click', () => {
+    state.plainOnly = !state.plainOnly;
+    persist();
+    updateTopBadges();
+    onNotesChanged(false);
+    if (state.tab === 'sheet') renderSongTab();
+  });
+
+  $('soundBtn').addEventListener('click', () => {
+    if (sound.enabled && sound.getStatus() === 'on') {
+      sound.enabled = false;
+    } else {
+      sound.enabled = true;
+      sound.playNote(60, 0.85, 0, 0.7);
+    }
+    updateTopBadges();
+  });
+  $('timbreSelect').addEventListener('change', (e) => {
+    sound.timbre = e.target.value;
+    sound.playChord([60, 64, 67], 0.03, 0.8);
+  });
+  $('midiBtn').addEventListener('click', () => connectMIDI(false));
+
+  $('latchBtn').addEventListener('click', () => {
+    state.latch = !state.latch;
+    if (!state.latch) state.activeNotes.clear();
+    updateLatchUI();
+    onNotesChanged(false);
+  });
+  $('octDownBtn').addEventListener('click', () => {
+    state.octaveShift = Math.max(-12, state.octaveShift - 12);
+    $('octLabel').textContent = state.octaveShift === 0 ? 'Oct 0' : (state.octaveShift > 0 ? 'Oct +1' : 'Oct -1');
+    buildPiano();
+  });
+  $('octUpBtn').addEventListener('click', () => {
+    state.octaveShift = Math.min(12, state.octaveShift + 12);
+    $('octLabel').textContent = state.octaveShift === 0 ? 'Oct 0' : (state.octaveShift > 0 ? 'Oct +1' : 'Oct -1');
+    buildPiano();
+  });
+  $('clearBtn').addEventListener('click', () => {
+    state.activeNotes.clear();
+    state.sustainedNotes.clear();
+    state.sustainPedal = false;
+    $('pedalBadge')?.classList.add('hidden');
+    sound.allNotesOff();
+    onNotesChanged(false);
+  });
+  $('playTrailBtn').addEventListener('click', () => {
+    sound.playSequence(state.history.map(h => h.notes), 820, (notes) => {
+      state.activeNotes = new Set(notes);
+      updatePianoVisuals();
+    });
+  });
+
+  $('settingsBtn').addEventListener('click', () => toggleSettings());
+  $('saveSettingsBtn').addEventListener('click', () => {
+    state.aiProvider = $('aiProviderSelect').value;
+    state.aiKey = $('aiKeyInput').value.trim();
+    persist();
+    toggleSettings(false);
+  });
+  $('resetProgressBtn').addEventListener('click', () => {
+    state.completedDays.clear();
+    state.currentDay = 1;
+    state.lessonStepIdx = 0;
+    persist();
+    renderCoachTab();
+    toggleSettings(false);
+  });
+
+  // Computer Keyboard Support
+  const heldKb = new Set();
+  window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'escape') {
+      e.preventDefault();
+      state.activeNotes.clear();
+      state.sustainedNotes.clear();
+      state.sustainPedal = false;
+      $('pedalBadge')?.classList.add('hidden');
+      sound.allNotesOff();
+      onNotesChanged(false);
+      return;
+    }
+    if (KB_MAP[k] !== undefined && !heldKb.has(k)) {
+      heldKb.add(k);
+      const midi = getBaseMidi() + KB_MAP[k];
+      if (state.latch) {
+        if (state.activeNotes.has(midi)) state.activeNotes.delete(midi);
+        else { state.activeNotes.add(midi); sound.playNote(midi, 0.85); }
+      } else {
+        state.activeNotes.add(midi);
+        sound.noteOn(midi, 0.85);
+      }
+      onNotesChanged(true);
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if (heldKb.has(k)) {
+      heldKb.delete(k);
+      if (!state.latch) {
+        const midi = getBaseMidi() + KB_MAP[k];
+        sound.noteOff(midi);
+        if (!state.sustainPedal) {
+          state.activeNotes.delete(midi);
+          onNotesChanged(false);
+        }
+      }
+    }
+  });
+
+  window.addEventListener('themechange', drawWaveformCanvas);
+  window.addEventListener('resize', drawWaveformCanvas);
+
+  // Boot!
+  buildPiano();
+  initChordFinder();
+  updateLatchUI();
+  updateTopBadges();
+  $('sheetTextarea').value = HANDEL_SONGS[0].sheet;
+  switchTab('handel');
+  connectMIDI(true);
+}
