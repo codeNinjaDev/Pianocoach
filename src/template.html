@@ -10,6 +10,9 @@
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <!--THEME_VARS_SLOT-->
   <style>
+    button, label {
+      -webkit-tap-highlight-color: transparent;
+    }
     .piano-white {
       background: linear-gradient(180deg, #fafafa 0%, #f1f1f3 88%, #e4e4e7 100%);
       color: #52525b;
@@ -17,9 +20,6 @@
       border-top: none;
       touch-action: manipulation;
       transition: background 65ms ease, box-shadow 85ms ease;
-    }
-    .piano-white:hover {
-      background: linear-gradient(180deg, #ffffff 0%, #eef2ff 100%);
     }
     .piano-white.is-active {
       background: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 80%, #000) 100%);
@@ -45,9 +45,6 @@
       box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
       transition: background 65ms ease, box-shadow 85ms ease;
     }
-    .piano-black:hover {
-      background: linear-gradient(180deg, #3f3f46 0%, #27272a 100%);
-    }
     .piano-black.is-active {
       background: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 72%, #000) 100%);
       color: var(--primary-foreground);
@@ -72,12 +69,6 @@
     .song-stage-btn[data-active="false"],
     .handel-sub-btn[data-active="false"] {
       color: var(--muted-foreground);
-    }
-    .main-tab-btn[data-active="false"]:hover,
-    .song-stage-btn[data-active="false"]:hover,
-    .handel-sub-btn[data-active="false"]:hover {
-      color: var(--foreground);
-      background: var(--card);
     }
     .no-select {
       user-select: none;
@@ -109,9 +100,9 @@
         </nav>
 
         <div class="flex items-center gap-1.5 text-xs">
-          <button id="midiBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer font-medium">MIDI</button>
-          <button id="soundBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Sound: Ready</button>
-          <button id="toggleToolsBarBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Tools ▾</button>
+          <button id="midiBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer font-medium">MIDI</button>
+          <button id="soundBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Sound: Ready</button>
+          <button id="toggleToolsBarBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Tools ▾</button>
         </div>
       </div>
 
@@ -121,15 +112,15 @@
           <input id="handsFreeChk" type="checkbox" class="accent-[var(--primary)]" />
           <span>Low Key = Hear Target</span>
         </label>
-        <button id="finderToggleBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Forgot Chord?</button>
-        <button id="plainToggleBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Mode: Plain + Theory</button>
+        <button id="finderToggleBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Forgot Chord?</button>
+        <button id="plainToggleBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Mode: Plain + Theory</button>
         <select id="timbreSelect" aria-label="Piano Tone" class="bg-[var(--card)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs focus:outline-none">
           <option value="harpsichord">Handel Harpsichord</option>
           <option value="rhodes">Warm Rhodes</option>
           <option value="piano">Soft Piano</option>
           <option value="pad">Lo-Fi Pad</option>
         </select>
-        <button id="settingsBtn" type="button" title="Optional AI Key & Progress Settings" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">AI Key</button>
+        <button id="settingsBtn" type="button" title="Optional AI Key & Progress Settings" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">AI Key</button>
       </div>
     </div>
   </header>
@@ -140,7 +131,7 @@
     <section id="chordFinderDrawer" class="hidden mt-2.5 p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 text-xs">
       <div class="flex items-center justify-between">
         <span class="font-semibold text-[var(--foreground)]">Quick Chord Finder — Pick any chord to see &amp; hear its voicing</span>
-        <button id="finderCloseBtn" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close ✕</button>
+        <button id="finderCloseBtn" type="button" class="text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
       </div>
       <div id="finderRoots" class="flex flex-wrap gap-1"></div>
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -171,7 +162,7 @@
         </select>
         <input id="aiKeyInput" type="password" placeholder="Paste API key (optional)" class="flex-1 min-w-[200px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
         <button id="saveSettingsBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Save</button>
-        <button id="resetProgressBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Reset Progress</button>
+        <button id="resetProgressBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] text-[var(--muted-foreground)] cursor-pointer">Reset Progress</button>
       </div>
     </section>
   </div>
@@ -192,7 +183,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <button id="handelHarpsichordBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Sound: Harpsichord</button>
-            <button id="handelFactBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Fun Fact ↻</button>
+            <button id="handelFactBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Fun Fact ↻</button>
           </div>
         </div>
 
@@ -223,7 +214,7 @@
 
           <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs">
             <span class="font-semibold text-[var(--muted-foreground)]">Listen First:</span>
-            <button id="handelDemoBtnA" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer"></button>
+            <button id="handelDemoBtnA" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-medium cursor-pointer"></button>
             <button id="handelDemoBtnB" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer"></button>
             <span id="handelKidTip" class="text-[var(--muted-foreground)]"></span>
           </div>
@@ -238,7 +229,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <span class="text-xs text-[var(--muted-foreground)]">Play the glowing keys below to unlock the next step!</span>
               <div class="flex items-center gap-2">
-                <button id="handelHearStepBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs cursor-pointer">▶ Hear It</button>
+                <button id="handelHearStepBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] text-xs cursor-pointer">▶ Hear It</button>
                 <button id="handelNextStepBtn" type="button" class="px-3 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Next Step →</button>
               </div>
             </div>
@@ -268,7 +259,7 @@
             </div>
             <div class="flex gap-1.5 text-xs">
               <button id="stairsDownBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Walk Down ↓</button>
-              <button id="stairsUpBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">▶ Climb Up ↑</button>
+              <button id="stairsUpBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">▶ Climb Up ↑</button>
             </div>
           </div>
 
@@ -285,7 +276,7 @@
               </select>
             </div>
             <div class="flex gap-1.5 text-xs">
-              <button id="copycatSoloBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">▶ 1 Voice Solo</button>
+              <button id="copycatSoloBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">▶ 1 Voice Solo</button>
               <button id="copycatDuoBtn" type="button" class="flex-1 px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ 2 Copycats!</button>
             </div>
           </div>
@@ -310,7 +301,7 @@
               <h3 class="text-sm font-bold text-[var(--foreground)]">Compose Your Own Handel Piece With 4 Royal Bricks!</h3>
               <p class="text-xs text-[var(--muted-foreground)]">Pick a Handel brick for each slot—your song automatically finishes with a grand Royal Palace C chord!</p>
             </div>
-            <button id="handelRandomizeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs cursor-pointer">Surprise Me ↻</button>
+            <button id="handelRandomizeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs cursor-pointer">Surprise Me ↻</button>
           </div>
 
           <div id="handelBrickSlots" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
@@ -328,7 +319,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button id="playHandelCompBtn" type="button" class="px-3.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Play My Handel Song!</button>
-              <button id="practiceHandelCompBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">Practice Playing It →</button>
+              <button id="practiceHandelCompBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Practice Playing It →</button>
             </div>
           </div>
           <div id="handelCompStatus" class="hidden px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono text-[var(--primary)]"></div>
@@ -352,7 +343,7 @@
             <h2 class="text-sm font-bold text-[var(--foreground)]">2-Week Roadmap</h2>
             <span id="coachProgressText" class="text-xs font-mono font-semibold text-[var(--primary)]">0 / 14 Days Complete</span>
           </div>
-          <button id="toggleRoadmapBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--background)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Hide Roadmap</button>
+          <button id="toggleRoadmapBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--background)] text-xs text-[var(--muted-foreground)] cursor-pointer">Hide Roadmap</button>
         </div>
         <div class="w-full h-1.5 rounded-full bg-[var(--background)] border border-[var(--card-border)] overflow-hidden">
           <div id="coachProgressBar" class="h-full bg-[var(--success)] transition-all duration-300" style="width: 0%"></div>
@@ -381,7 +372,7 @@
         <div id="lessonCompareBox" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-semibold text-[var(--muted-foreground)]">Hear the Difference:</span>
-            <button id="compareBtnA" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs font-medium cursor-pointer"></button>
+            <button id="compareBtnA" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium cursor-pointer"></button>
             <button id="compareBtnB" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer"></button>
           </div>
           <p id="compareTakeaway" class="text-xs text-[var(--muted-foreground)]"></p>
@@ -398,7 +389,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span class="text-xs text-[var(--muted-foreground)]">Play the highlighted keys below (green = keep, amber = move) to advance automatically.</span>
             <div class="flex items-center gap-2">
-              <button id="lessonHearStepBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs cursor-pointer">▶ Hear Target</button>
+              <button id="lessonHearStepBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] text-xs cursor-pointer">▶ Hear Target</button>
               <button id="lessonNextStepBtn" type="button" class="px-3 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Next Step →</button>
             </div>
           </div>
@@ -424,7 +415,7 @@
 
         <div id="songEditorPanel" class="space-y-2.5">
           <div class="flex flex-wrap items-center gap-2 text-xs">
-            <label class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer font-medium">
+            <label class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer font-medium">
               Upload Sheet File (.txt / .cho)
               <input id="sheetFileInput" type="file" accept=".txt,.cho,.chopro,.crd,.md" class="hidden" />
             </label>
@@ -451,7 +442,7 @@
             <div id="songHeaderMeta" class="text-xs text-[var(--muted-foreground)] font-mono"></div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
-            <button id="saveSongBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">★ Save Lesson</button>
+            <button id="saveSongBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">★ Save Lesson</button>
           </div>
         </div>
 
@@ -511,8 +502,8 @@
             Upload Audio (.mp3 / .wav / .m4a)
             <input id="audioFileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" class="hidden" />
           </label>
-          <button id="demoPopAudioBtn" type="button" class="px-3 py-2 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Test Demo Track (Pop + Fm)</button>
-          <button id="demoJazzAudioBtn" type="button" class="px-3 py-2 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Test Demo Track (Jazz ii–V–I)</button>
+          <button id="demoPopAudioBtn" type="button" class="px-3 py-2 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Test Demo Track (Pop + Fm)</button>
+          <button id="demoJazzAudioBtn" type="button" class="px-3 py-2 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Test Demo Track (Jazz ii–V–I)</button>
         </div>
 
         <div id="audioAnalyzeStatus" class="hidden text-xs font-mono text-[var(--primary)]"></div>
@@ -525,7 +516,7 @@
               <div id="audioResultStats" class="text-xs font-mono text-[var(--muted-foreground)]"></div>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
-              <button id="audioPlayBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">▶ Play Track</button>
+              <button id="audioPlayBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">▶ Play Track</button>
               <select id="audioSpeedSelect" aria-label="Playback Speed" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1.5 text-xs">
                 <option value="1">1.0x Speed</option>
                 <option value="0.85">0.85x Practice</option>
@@ -560,7 +551,7 @@
           <h3 class="text-sm font-bold text-[var(--foreground)]">Live Mic Listener (Piano, Guitar, YouTube or Spotify)</h3>
           <p class="text-xs text-[var(--muted-foreground)]">Play live music or a track out loud near your device — KeySense listens with linear-PCM Goertzel + bass tracking, then runs full Viterbi key &amp; chord smoothing when you stop.</p>
           <div class="flex flex-wrap items-center gap-2 text-xs">
-            <button id="micListenBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium cursor-pointer">Start Mic Listener</button>
+            <button id="micListenBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Start Mic Listener</button>
             <button id="buildFromMicBtn" type="button" class="hidden px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Build Lesson From Mic →</button>
           </div>
           <div id="micLiveBar" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1.5">
@@ -642,7 +633,7 @@
 
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
           <div id="trailChips" class="flex items-center gap-1 overflow-x-auto max-w-[240px]"></div>
-          <button id="playTrailBtn" type="button" class="hidden px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">▶ Loop</button>
+          <button id="playTrailBtn" type="button" class="hidden px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">▶ Loop</button>
 
           <span class="hidden md:inline-flex items-center gap-2 px-2 text-[var(--muted-foreground)]">
             <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>Keep</span>
@@ -651,11 +642,11 @@
 
           <button id="latchBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">Hold: On</button>
           <div class="inline-flex items-center rounded-md border border-[var(--card-border)] bg-[var(--card)] overflow-hidden">
-            <button id="octDownBtn" type="button" class="px-1.5 py-1 hover:bg-[var(--background)] cursor-pointer">−</button>
+            <button id="octDownBtn" type="button" class="px-1.5 py-1 cursor-pointer">−</button>
             <span id="octLabel" class="px-1.5 font-mono text-[var(--muted-foreground)]">Oct 0</span>
-            <button id="octUpBtn" type="button" class="px-1.5 py-1 hover:bg-[var(--background)] cursor-pointer">+</button>
+            <button id="octUpBtn" type="button" class="px-1.5 py-1 cursor-pointer">+</button>
           </div>
-          <button id="clearBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Clear</button>
+          <button id="clearBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Clear</button>
         </div>
       </div>
 

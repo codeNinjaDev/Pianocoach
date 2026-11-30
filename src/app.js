@@ -353,16 +353,7 @@ export function initApp() {
       sound.noteOn(midi, 0.86);
       onNotesChanged(true);
     });
-    el.addEventListener('pointerup', () => {
-      if (!state.latch) {
-        sound.noteOff(midi);
-        if (!state.sustainPedal) {
-          state.activeNotes.delete(midi);
-          onNotesChanged(false);
-        }
-      }
-    });
-    el.addEventListener('pointerleave', () => {
+    const releaseKey = () => {
       if (!state.latch && state.activeNotes.has(midi)) {
         sound.noteOff(midi);
         if (!state.sustainPedal) {
@@ -370,7 +361,10 @@ export function initApp() {
           onNotesChanged(false);
         }
       }
-    });
+    };
+    el.addEventListener('pointerup', releaseKey);
+    el.addEventListener('pointercancel', releaseKey);
+    el.addEventListener('pointerleave', releaseKey);
   }
 
   function updatePianoVisuals() {
@@ -486,7 +480,7 @@ export function initApp() {
       chip.className = `px-2 py-0.5 rounded font-mono text-xs border transition-colors ${
         idx === state.history.length - 1
           ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-semibold'
-          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
       }`;
       chip.textContent = ch.baseSymbol || ch.symbol;
       chip.addEventListener('click', () => {
@@ -522,7 +516,7 @@ export function initApp() {
             ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
             : isDone
             ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
-            : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+            : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
         }`;
         btn.innerHTML = `
           <div class="flex items-center justify-between gap-1 text-xs font-mono">
@@ -653,7 +647,7 @@ export function initApp() {
       state.savedSongs.forEach(s => {
         const chip = document.createElement('button');
         chip.type = 'button';
-        chip.className = 'px-2.5 py-1 rounded-md text-xs border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer';
+        chip.className = 'px-2.5 py-1 rounded-md text-xs border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer';
         chip.textContent = `★ ${s.title}`;
         chip.addEventListener('click', () => {
           state.activeSong = s;
@@ -700,7 +694,7 @@ export function initApp() {
       card.className = `text-left p-3 rounded-lg border transition-colors cursor-pointer space-y-1 ${
         done
           ? 'bg-[var(--card)] border-[var(--success)]'
-          : 'bg-[var(--card)] border-[var(--card-border)] hover:border-[var(--primary)]'
+          : 'bg-[var(--card)] border-[var(--card-border)]'
       }`;
       card.innerHTML = `
         <div class="flex items-center justify-between gap-2">
@@ -751,7 +745,7 @@ export function initApp() {
       card.className = `text-left p-3 rounded-lg border transition-colors cursor-pointer space-y-1 ${
         isCurrent
           ? 'bg-[var(--card)] border-[var(--primary)]'
-          : 'bg-[var(--card)] border-[var(--card-border)] hover:border-[var(--primary)]'
+          : 'bg-[var(--card)] border-[var(--card-border)]'
       }`;
       card.innerHTML = `
         <div class="flex items-center justify-between gap-2">
@@ -809,7 +803,7 @@ export function initApp() {
           ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
           : isDone
           ? 'bg-[var(--card)] text-[var(--success)] border-[var(--success)]'
-          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
       }`;
       b.innerHTML = `
         <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${bar.symbol}</div>
@@ -954,7 +948,7 @@ export function initApp() {
       btn.className = `px-2.5 py-1 rounded-md border font-mono text-xs transition-colors cursor-pointer ${
         active
           ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
-          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
       }`;
       btn.textContent = `${seg.symbol} (${seg.start.toFixed(1)}s)`;
       btn.title = 'Click to seek & hear, double-click to edit chord symbol';
@@ -1152,8 +1146,8 @@ export function initApp() {
         </p>
         <div class="flex flex-wrap gap-2">
           <button id="linkUseMicBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">Listen Live via Mic</button>
-          <button id="linkPasteSheetBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer">Paste Chords in Song Builder</button>
-          <button id="linkAddAiKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Add AI Key in Settings</button>
+          <button id="linkPasteSheetBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Paste Chords in Song Builder</button>
+          <button id="linkAddAiKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Add AI Key in Settings</button>
         </div>
       </div>
     `;
@@ -1363,30 +1357,35 @@ export function initApp() {
     const nexts = getNextChordSuggestions(chord, key, currentNotes, state.plainOnly);
 
     if (chord && !chord.isSingle && !chord.unknown) {
-      header.textContent = `What goes well after ${chord.baseSymbol} & why (hover to see green/amber finger guides, click to play):`;
+      header.textContent = `What goes well after ${chord.baseSymbol} & why (tap a chord to play, or tap Guide for finger moves):`;
     } else {
-      header.textContent = 'Play keys below or pick a starter chord to explore progressions:';
+      header.textContent = 'Play keys below or tap a starter chord to explore progressions:';
     }
 
     grid.innerHTML = '';
     nexts.forEach(s => {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'text-left p-3 rounded-lg bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)] transition-colors flex flex-col justify-between gap-1.5 cursor-pointer focus:outline-none';
+      card.className = 'text-left p-3 rounded-lg bg-[var(--card)] border border-[var(--card-border)] transition-colors flex flex-col justify-between gap-1.5 cursor-pointer focus:outline-none active:border-[var(--primary)]';
       card.innerHTML = `
         <div class="flex items-center justify-between gap-1 w-full">
           <div class="flex items-baseline gap-1.5">
             <span class="text-base font-bold text-[var(--foreground)]">${s.symbol}</span>
             ${state.plainOnly ? '' : `<span class="text-xs font-mono text-[var(--primary)]">${s.roman}</span>`}
           </div>
-          <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${s.vibe}</span>
+          <div class="flex items-center gap-1">
+            <span data-action="guide" class="text-xs px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-medium">Guide</span>
+            <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${s.vibe}</span>
+          </div>
         </div>
         <p class="text-xs text-[var(--muted-foreground)] leading-snug">${s.why}</p>
         <div class="text-xs font-mono text-[var(--foreground)] opacity-85 truncate">${s.vl.hint}</div>
       `;
-      card.addEventListener('mouseenter', () => setHints(s.vl.common, s.vl.moved));
-      card.addEventListener('mouseleave', () => setHints([], []));
-      card.addEventListener('click', () => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('[data-action="guide"]')) {
+          setHints(s.vl.common, s.vl.moved);
+          return;
+        }
         state.activeNotes = new Set(s.vl.notes);
         setHints([], []);
         sound.playChord(s.vl.notes);
@@ -1539,7 +1538,7 @@ export function initApp() {
           ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
           : isDone
           ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
-          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)] hover:border-[var(--primary)]'
+          : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
       }`;
       b.innerHTML = `
         <div class="flex items-center justify-between text-xs font-mono">
