@@ -476,9 +476,13 @@ def run_tests():
         page.locator("#waterfallCloseBtn").click()
         print("  PASS  MIDI Recorder & Positive Coach Review (record, Coach Note, Waterfall Replay, copy, clear)")
 
-        # 2b-song. Verify Expressive Two-Hand Song Player, Grand Staff Sheet Music & Gapped Metronome in Stage 4
+        # 2b-song. Verify Expressive Two-Hand Song Player, Chords vs Sheet Music Switcher & Gapped Metronome in Stage 4
         page.locator('.song-stage-btn[data-stage="play"]').click()
-        assert page.locator("#songSheetMusicWrap").is_visible(), "Song Builder Stage 4 should show Grand Staff Sheet Music"
+        assert page.locator("#songPlayBars").is_visible(), "Stage 4 should open cleanly in Chords view"
+        assert page.locator("#songSheetMusicWrap").is_hidden(), "Chords view and Sheet Music must NOT stack on top of each other"
+        page.locator('.song-view-btn[data-song-view="sheet"]').click()
+        assert page.locator("#songSheetMusicWrap").is_visible(), "Sheet Music view should show Grand Staff"
+        assert page.locator("#songPlayBars").is_hidden(), "Sheet Music view must hide Chord Chart so they never stack"
         assert page.locator('#songSheetMusicBody [data-sheet-system]').count() >= 1
         page.locator("#songStyleSelect").select_option("arpeggio")
         assert "Arpeggio" in page.locator("#songSheetMeta").inner_text(), "Changing style to Arpeggio should update sheet music header"
@@ -493,6 +497,8 @@ def run_tests():
         assert page.locator('#songSheetMusicBody .sheet-theory-tag').count() == 0, "Theory: Off should hide Roman numerals on Song staff"
         page.locator("#songTheoryToggleBtn").click()
         assert page.locator('#songSheetMusicBody .sheet-theory-tag').count() > 0
+        page.locator('.song-view-btn[data-song-view="chords"]').click()
+        assert page.locator("#songPlayBars").is_visible() and page.locator("#songSheetMusicWrap").is_hidden()
         page.locator("#songSpeedBtn").click()
         assert "75%" in page.locator("#songSpeedBtn").inner_text()
         page.locator("#songMetronomeBtn").click()

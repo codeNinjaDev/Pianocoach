@@ -786,15 +786,14 @@
         <!-- Stage 4: Play Through & Full Two-Hand Song Playback -->
         <div id="song-stage-play" class="hidden space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span class="text-[var(--muted-foreground)]">Tap any bar on the staff or chord chart to jump there, play along, or listen to the full two-hand arrangement.</span>
+            <span class="text-[var(--muted-foreground)]">Switch between Chord Chart and Grand Staff Sheet Music — tap any bar to jump there or press Play Song.</span>
             <div class="flex flex-wrap items-center gap-1.5">
-              <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Song Guide View">
-                <button type="button" class="song-view-btn px-2 py-1 rounded-md border cursor-pointer" data-view="sheet" data-active="false">Sheet</button>
-                <button type="button" class="song-view-btn px-2 py-1 rounded-md border cursor-pointer" data-view="waterfall" data-active="false">Waterfall</button>
-                <button type="button" class="song-view-btn px-2 py-1 rounded-md border cursor-pointer" data-view="both" data-active="true">Both</button>
+              <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Song Display View">
+                <button type="button" class="song-view-btn px-2.5 py-1 rounded-md border cursor-pointer" data-song-view="chords" data-active="true">Chords</button>
+                <button type="button" class="song-view-btn px-2.5 py-1 rounded-md border cursor-pointer" data-song-view="sheet" data-active="false">Sheet Music</button>
               </div>
               <button id="songTheoryToggleBtn" type="button" title="Show Roman numerals & connected Course theory lessons" class="px-2 py-1 rounded-md border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-mono font-semibold cursor-pointer">Theory: On</button>
-              <button id="songCueFadeBadge" type="button" title="Cycle note letters on Sheet Music: Full -> Ghost -> Memory" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full</button>
+              <button id="songCueFadeBadge" type="button" title="Cycle note letters on Sheet Music: Full -> Ghost -> Memory" class="hidden px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full</button>
               <button id="songHintBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Show Keys: On</button>
               <button id="songMetronomeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Click: Off</button>
               <select id="songStyleSelect" aria-label="Piano Arrangement Style" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs">
@@ -808,8 +807,8 @@
               <button id="songPreviewBtn" type="button" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">▶ Play Song</button>
             </div>
           </div>
-          <!-- Song Builder Grand Staff Arrangement Sheet Music -->
-          <div id="songSheetMusicWrap" class="rounded-xl bg-[var(--background)] border border-[var(--card-border)] p-2 sm:p-2.5 space-y-1.5 overflow-hidden">
+          <!-- Song Builder Grand Staff Arrangement Sheet Music (shown only in Sheet Music view) -->
+          <div id="songSheetMusicWrap" class="hidden rounded-xl bg-[var(--background)] border border-[var(--card-border)] p-2 sm:p-2.5 space-y-1.5 overflow-hidden">
             <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono text-[var(--muted-foreground)]">
               <span id="songSheetMeta" class="font-semibold text-[var(--foreground)]">Two-Hand Arrangement · Grand Staff</span>
               <span id="songSheetCueHint">Tap any measure to jump there</span>

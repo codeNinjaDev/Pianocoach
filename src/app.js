@@ -213,7 +213,10 @@ export function initApp() {
     // Repertoire Piece Player state (Phase 2 + Grand Staff Sheet Music)
     practiceViewMode: ['sheet', 'waterfall', 'both'].includes(rawSaved?.practiceViewMode)
       ? rawSaved.practiceViewMode
-      : 'both', // 'sheet' | 'waterfall' | 'both'
+      : 'both', // 'sheet' | 'waterfall' | 'both' (Repertoire)
+    songPlayView: ['chords', 'sheet'].includes(rawSaved?.songPlayView)
+      ? rawSaved.songPlayView
+      : 'chords', // 'chords' | 'sheet' (Song Builder Stage 4)
     showTheoryOverlay: rawSaved?.showTheoryOverlay !== false,
     repTheoryAnalysis: null,
     returnToSource: null,
@@ -377,6 +380,7 @@ export function initApp() {
       savedDrills: sanitizeSavedDrills(state.savedDrills),
       cueFadingMode: state.cueFadingMode,
       practiceViewMode: state.practiceViewMode,
+      songPlayView: state.songPlayView,
       showTheoryOverlay: state.showTheoryOverlay,
       repPassCounts: state.repPassCounts,
     });
@@ -1776,13 +1780,34 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
   function syncPracticeViewButtons() {
     const mode = state.practiceViewMode || 'both';
-    document.querySelectorAll('.rep-view-btn, .song-view-btn').forEach(b => {
+    document.querySelectorAll('.rep-view-btn').forEach(b => {
       b.dataset.active = b.dataset.view === mode ? 'true' : 'false';
     });
     const repSheetWrap = $('repSheetMusicWrap');
     if (repSheetWrap) repSheetWrap.classList.toggle('hidden', mode === 'waterfall');
-    const songSheetWrap = $('songSheetMusicWrap');
-    if (songSheetWrap) songSheetWrap.classList.toggle('hidden', mode === 'waterfall');
+  }
+
+  function syncSongViewButtons() {
+    const view = state.songPlayView === 'sheet' ? 'sheet' : 'chords';
+    document.querySelectorAll('.song-view-btn').forEach(b => {
+      b.dataset.active = b.dataset.songView === view ? 'true' : 'false';
+    });
+    const sheetWrap = $('songSheetMusicWrap');
+    const barsWrap = $('songPlayBars');
+    const cueBtn = $('songCueFadeBadge');
+    if (sheetWrap) sheetWrap.classList.toggle('hidden', view !== 'sheet');
+    if (barsWrap) barsWrap.classList.toggle('hidden', view !== 'chords');
+    if (cueBtn) cueBtn.classList.toggle('hidden', view !== 'sheet');
+  }
+
+  function setSongPlayView(view) {
+    if (!['chords', 'sheet'].includes(view)) return;
+    state.songPlayView = view;
+    syncSongViewButtons();
+    persist();
+    if (state.activeSong && state.songStage === 'play') {
+      renderSongPlayThrough(state.activeSong);
+    }
   }
 
   function syncTheoryToggleButtons() {
@@ -2805,7 +2830,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
   }
 
   function renderSongSheetMusic(song) {
-    syncPracticeViewButtons();
+    syncSongViewButtons();
     syncTheoryToggleButtons();
     const cueBtn = $('songCueFadeBadge');
     if (cueBtn) {
@@ -2832,7 +2857,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     const wrap = $('songSheetMusicWrap');
     const body = $('songSheetMusicBody');
     if (!wrap || !body || !song) return;
-    if (state.practiceViewMode === 'waterfall') return;
+    if (state.songPlayView !== 'sheet') return;
 
     const barsSig = (song.bars || []).map(b => `${b.symbol}:${b.beats || ''}`).join(',');
     const cacheKey = `${song.title}|${song.bars?.length || 0}|${state.songStyle}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}|${barsSig}`;
@@ -2897,8 +2922,11 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       const beatBadge = bCount !== (song.beatsPerMeasure || 4)
         ? `<span class="ml-1 text-[10px] font-mono opacity-65">${bCount}b</span>`
         : '';
+      const romanBadge = state.showTheoryOverlay && bar.roman
+        ? `<span class="ml-1.5 text-[10px] font-mono ${isCur ? 'opacity-90' : 'text-[var(--warning)]'}">${escapeHtml(bar.roman)}</span>`
+        : '';
       b.innerHTML = `
-        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${escapeHtml(bar.symbol)}${beatBadge}</div>
+        <div class="text-sm font-mono leading-tight">${isDone ? '✓ ' : ''}${escapeHtml(bar.symbol)}${romanBadge}${beatBadge}</div>
         ${bar.lyric ? `<div class="text-xs opacity-75 truncate max-w-[140px]">${escapeHtml(bar.lyric)}</div>` : ''}
       `;
       b.addEventListener('click', () => {
@@ -5254,8 +5282,11 @@ ${baseChart}`,
   $('returnToSourceBtn').addEventListener('click', returnToPreviousSource);
   $('repTheoryToggleBtn').addEventListener('click', toggleTheoryOverlay);
   $('songTheoryToggleBtn').addEventListener('click', toggleTheoryOverlay);
-  document.querySelectorAll('.rep-view-btn, .song-view-btn').forEach(btn => {
+  document.querySelectorAll('.rep-view-btn').forEach(btn => {
     btn.addEventListener('click', () => setPracticeViewMode(btn.dataset.view));
+  });
+  document.querySelectorAll('.song-view-btn').forEach(btn => {
+    btn.addEventListener('click', () => setSongPlayView(btn.dataset.songView));
   });
   $('repSheetMusicBody').addEventListener('click', (e) => {
     const hit = e.target.closest?.('[data-sheet-bar-hit]');
