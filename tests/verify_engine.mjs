@@ -1799,6 +1799,8 @@ import {
   buildSheetScoreFromSong,
   buildGrandStaffLayout,
   renderGrandStaffSvg,
+  analyzePieceTheory,
+  analyzeSongTheoryLinks,
 } from '../src/notation.js';
 
 console.log('\n14. Grand Staff Sheet Music Engraving Engine');
@@ -1871,11 +1873,67 @@ test('buildSheetScoreFromSong converts Song Builder two-hand arrangement (Let It
   assert.ok(score.notes.some(n => n.hand === 'lh'), 'Must include LH bass notes');
   assert.equal(score.chordMarkers.length, song.bars.length, 'Chord markers must align 1-to-1 with song bars');
 
-  const svg = renderGrandStaffSvg(score, { startBar: 1, endBar: Math.min(8, score.totalBars), barsPerSystem: 4, cueMode: 'full' });
+  const svg = renderGrandStaffSvg(score, { startBar: 1, endBar: Math.min(8, score.totalBars), barsPerSystem: 4, cueMode: 'full', showTheory: true });
   assert.ok(svg.includes('data-sheet-bar-hit="1"'));
   assert.ok(svg.includes('>C<') && svg.includes('>G<') && svg.includes('>Am<'), 'Song sheet SVG must display chord symbols above staff');
+  assert.ok(svg.includes('sheet-theory-tag'), 'Song sheet SVG must render Roman numeral theory tags when showTheory=true');
+  const svgOff = renderGrandStaffSvg(score, { startBar: 1, endBar: Math.min(8, score.totalBars), barsPerSystem: 4, cueMode: 'full', showTheory: false });
+  assert.ok(!svgOff.includes('sheet-theory-tag'), 'Song sheet SVG must hide Roman numeral tags when showTheory=false');
+});
+
+test('analyzePieceTheory & analyzeSongTheoryLinks connect classical pieces, custom MIDI & Song Builder songs to Course Units', () => {
+  // 1. All 4 curated repertoire pieces have 16 bar annotations, 4 section insights, and valid Course Unit links
+  for (const p of REPERTOIRE_PIECES) {
+    const theory = analyzePieceTheory(p, COURSE_UNITS);
+    assert.equal(theory.bars.length, 16, `${p.id} must have 16 bar theory annotations`);
+    assert.equal(theory.sections.length, 4, `${p.id} must have 4 phrase section summaries`);
+    assert.ok(theory.concepts.length >= 3, `${p.id} must link to >=3 Course Theory Units`);
+    for (const c of theory.concepts) {
+      assert.ok(c.day >= 1 && c.day <= COURSE_UNITS.length, `Invalid unit day for ${c.unitId}`);
+    }
+    const svgOn = renderGrandStaffSvg(p, { startBar: 1, endBar: 4, chordMarkers: theory.chordMarkers, showTheory: true });
+    assert.ok(svgOn.includes('sheet-theory-tag'), `${p.id} must render Roman numeral tags when showTheory=true`);
+    const svgOff = renderGrandStaffSvg(p, { startBar: 1, endBar: 4, chordMarkers: theory.chordMarkers, showTheory: false });
+    assert.ok(!svgOff.includes('sheet-theory-tag'), `${p.id} must hide Roman numeral tags when showTheory=false`);
+  }
+
+  // 2. Dynamic analysis on a custom 2-bar C -> G7 MIDI piece
+  const customPiece = {
+    id: 'custom_midi_test',
+    title: 'Custom Etude',
+    key: 'C Major',
+    beatsPerMeasure: 4,
+    totalBars: 2,
+    notes: [
+      { midi: 48, beat: 0, dur: 4, vel: 70, hand: 'lh', bar: 1 },
+      { midi: 60, beat: 0, dur: 2, vel: 80, hand: 'rh', bar: 1 },
+      { midi: 64, beat: 0, dur: 2, vel: 80, hand: 'rh', bar: 1 },
+      { midi: 67, beat: 0, dur: 2, vel: 80, hand: 'rh', bar: 1 },
+      { midi: 43, beat: 4, dur: 4, vel: 70, hand: 'lh', bar: 2 },
+      { midi: 59, beat: 4, dur: 2, vel: 80, hand: 'rh', bar: 2 },
+      { midi: 62, beat: 4, dur: 2, vel: 80, hand: 'rh', bar: 2 },
+      { midi: 65, beat: 4, dur: 2, vel: 80, hand: 'rh', bar: 2 },
+    ],
+  };
+  const dyn = analyzePieceTheory(customPiece, COURSE_UNITS);
+  assert.equal(dyn.bars[0].roman, 'I', 'Dynamic analyzer should detect Bar 1 as I (C Major)');
+  assert.ok(dyn.bars[1].roman === 'V7' || dyn.bars[1].roman === 'V', `Expected Bar 2 V/V7, got ${dyn.bars[1].roman}`);
+  assert.ok(dyn.concepts.some(c => c.unitId === 'L1U3' || c.unitId === 'L3U1'), 'Should link dominant 7th custom piece to magnet/7th unit');
+
+  // 3. Song Builder theory links for Let It Be (I-V-vi-IV + Gospel turnaround) & Autumn Leaves (7ths + ii-V-I)
+  const letItBe = SONG_LIBRARY.find(s => /let it be/i.test(s.title));
+  const libSong = buildLessonFromSong({ ...parseChordSheet(letItBe.sheet, letItBe.title), bpm: letItBe.bpm });
+  const libLinks = analyzeSongTheoryLinks(libSong, COURSE_UNITS);
+  assert.ok(libLinks.some(l => l.unitId === 'L2U1'), 'Let It Be should link to L2U1 (Hit-Song Loop)');
+  assert.ok(libLinks.some(l => l.unitId === 'L4U3' || l.unitId === 'L2U3'), 'Let It Be should link to turnaround / slash bass unit');
+
+  const autumn = SONG_LIBRARY.find(s => /autumn leaves/i.test(s.title));
+  const autSong = buildLessonFromSong({ ...parseChordSheet(autumn.sheet, autumn.title), bpm: autumn.bpm });
+  const autLinks = analyzeSongTheoryLinks(autSong, COURSE_UNITS);
+  assert.ok(autLinks.some(l => l.unitId === 'L3U1' || l.unitId === 'L4U1'), 'Autumn Leaves should link to 7th / Jazz ii-V-I unit');
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);
+
 
 

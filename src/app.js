@@ -89,6 +89,8 @@ import {
   buildSheetScoreFromSong,
   renderGrandStaffSvg,
   updateGrandStaffCursor,
+  analyzePieceTheory,
+  analyzeSongTheoryLinks,
 } from './notation.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
@@ -212,6 +214,9 @@ export function initApp() {
     practiceViewMode: ['sheet', 'waterfall', 'both'].includes(rawSaved?.practiceViewMode)
       ? rawSaved.practiceViewMode
       : 'both', // 'sheet' | 'waterfall' | 'both'
+    showTheoryOverlay: rawSaved?.showTheoryOverlay !== false,
+    repTheoryAnalysis: null,
+    returnToSource: null,
     repSheetCursorTimer: null,
     repSheetCacheKey: '',
     songSheetScore: null,
@@ -372,6 +377,7 @@ export function initApp() {
       savedDrills: sanitizeSavedDrills(state.savedDrills),
       cueFadingMode: state.cueFadingMode,
       practiceViewMode: state.practiceViewMode,
+      showTheoryOverlay: state.showTheoryOverlay,
       repPassCounts: state.repPassCounts,
     });
   }
@@ -1690,6 +1696,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     renderSkillProfileDrawer();
     renderTodaySessionCard();
     renderPlacementPanel();
+    syncReturnToSourceButton();
     updateTopBadges();
   }
 
@@ -1778,6 +1785,129 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     if (songSheetWrap) songSheetWrap.classList.toggle('hidden', mode === 'waterfall');
   }
 
+  function syncTheoryToggleButtons() {
+    const on = !!state.showTheoryOverlay;
+    ['repTheoryToggleBtn', 'songTheoryToggleBtn'].forEach(id => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.textContent = on ? 'Theory: On' : 'Theory: Off';
+      btn.classList.toggle('border-[var(--warning)]', on);
+      btn.classList.toggle('text-[var(--warning)]', on);
+      btn.classList.toggle('border-[var(--card-border)]', !on);
+      btn.classList.toggle('text-[var(--muted-foreground)]', !on);
+    });
+    const repCard = $('repTheoryCard');
+    if (repCard) repCard.classList.toggle('hidden', !on);
+    const songPlayTheory = $('songPlayTheoryWrap');
+    if (songPlayTheory) songPlayTheory.classList.toggle('hidden', !on);
+  }
+
+  function syncReturnToSourceButton() {
+    const btn = $('returnToSourceBtn');
+    if (!btn) return;
+    const src = state.returnToSource;
+    if (!src) {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.textContent = `← Back to ${src.label}`;
+    btn.classList.remove('hidden');
+  }
+
+  function openTheoryUnitFromSource(unitId, dayNum, sourceInfo) {
+    state.returnToSource = sourceInfo || null;
+    if (state.tab !== 'coach') {
+      switchTab('coach');
+    }
+    jumpToCourseUnit(dayNum, 0);
+    state.lessonBanner = sourceInfo?.why
+      ? `🎓 From ${sourceInfo.label}: ${sourceInfo.why}`
+      : `🎓 Reviewing ${unitId} from ${sourceInfo?.label || 'your song'}`;
+    renderCoachTab();
+    syncReturnToSourceButton();
+  }
+
+  function returnToPreviousSource() {
+    const src = state.returnToSource;
+    if (!src) return;
+    state.returnToSource = null;
+    syncReturnToSourceButton();
+    if (src.kind === 'song') {
+      switchTab('sheet');
+      state.songStage = src.stage || 'play';
+      if (Number.isFinite(src.barIdx) && state.activeSong?.bars?.length) {
+        state.songBarIdx = Math.max(0, Math.min(state.activeSong.bars.length - 1, src.barIdx));
+      }
+      renderSongTab();
+      return;
+    }
+    if (src.kind === 'piece') {
+      if (state.tab !== 'coach') switchTab('coach');
+      jumpToCourseUnit(src.day || state.currentDay, 0);
+      if (src.importedPiece) state.repImportedPiece = src.importedPiece;
+      state.repSectionIdx = Number.isFinite(src.sectionIdx) ? src.sectionIdx : -1;
+      state.repShowPrepSteps = false;
+      renderCoachTab();
+    }
+  }
+
+  function toggleTheoryOverlay() {
+    state.showTheoryOverlay = !state.showTheoryOverlay;
+    persist();
+    syncTheoryToggleButtons();
+    if (isRepertoirePanelVisible()) {
+      const piece = getActiveRepertoirePiece();
+      if (piece) renderRepertoireSheetMusic(piece, getActiveRepSectionBounds(piece));
+      if (state.pieceActive && state.repMode === 'wait') syncWaitModeVisuals();
+    }
+    if (state.tab === 'sheet' && state.activeSong) {
+      renderSongTab();
+    }
+  }
+
+  function updateRepTheorySpotlight(activeBar = null) {
+    syncTheoryToggleButtons();
+    const spotEl = $('repTheorySpotlight');
+    const analysis = state.repTheoryAnalysis;
+    if (!spotEl || !analysis || !state.showTheoryOverlay) return;
+
+    const barInfo = Number.isFinite(activeBar) && activeBar >= 1 ? analysis.bars[activeBar - 1] : null;
+    if (barInfo && (barInfo.tip || barInfo.symbol)) {
+      const tag = barInfo.symbol
+        ? `${barInfo.symbol}${barInfo.roman ? ` (${barInfo.roman})` : ''}${barInfo.role ? ` · ${barInfo.role}` : ''}`
+        : `Bar ${activeBar}`;
+      spotEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-[var(--card)] border border-[var(--warning)] font-mono font-bold text-[11px] text-[var(--warning)]">Bar ${activeBar} · ${escapeHtml(tag)}</span><span>${escapeHtml(barInfo.tip)}</span>`;
+      return;
+    }
+
+    const secIdx = state.repSectionIdx;
+    if (secIdx >= 0 && analysis.sections?.[secIdx]) {
+      const secObj = analysis.sections[secIdx];
+      spotEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-[var(--card)] border border-[var(--primary)] font-mono font-bold text-[11px] text-[var(--primary)]">${escapeHtml(secObj.title)}</span><span>${escapeHtml(secObj.summary)}</span>`;
+      return;
+    }
+
+    spotEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-[var(--card)] border border-[var(--primary)] font-mono font-bold text-[11px] text-[var(--primary)]">Harmony Map · ${escapeHtml(analysis.keyLabel)}</span><span>${escapeHtml(analysis.overview)}</span>`;
+  }
+
+  function renderTheoryUnitChips(containerEl, concepts, sourceFactory) {
+    if (!containerEl) return;
+    containerEl.innerHTML = '';
+    (concepts || []).forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.theoryUnit = c.unitId;
+      btn.title = c.why || `Open ${c.unitId}`;
+      btn.className = 'px-2 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-[11px] font-semibold text-[var(--foreground)] cursor-pointer text-left';
+      btn.innerHTML = `<span class="font-mono text-[var(--primary)]">${escapeHtml(c.unitId)}</span> · ${escapeHtml(c.label)}`;
+      btn.addEventListener('click', () => {
+        const src = typeof sourceFactory === 'function' ? sourceFactory(c) : null;
+        openTheoryUnitFromSource(c.unitId, c.day, src);
+      });
+      containerEl.appendChild(btn);
+    });
+  }
+
   function setPracticeViewMode(mode) {
     if (!['sheet', 'waterfall', 'both'].includes(mode)) return;
     state.practiceViewMode = mode;
@@ -1810,6 +1940,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       state.repSheetCursorTimer = null;
     }
     const msPerBeat = 60000 / Math.max(30, effectiveBpm || 90);
+    let lastSpotlightBar = -1;
     const tick = () => {
       if (!state.pieceActive && !state.repDemoPlaying) {
         clearInterval(state.repSheetCursorTimer);
@@ -1826,6 +1957,10 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         hand,
         cueMode,
       });
+      if (curBar !== lastSpotlightBar) {
+        lastSpotlightBar = curBar;
+        updateRepTheorySpotlight(curBar);
+      }
     };
     tick();
     state.repSheetCursorTimer = setInterval(tick, 75);
@@ -1833,10 +1968,24 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
   function renderRepertoireSheetMusic(piece, sec) {
     syncPracticeViewButtons();
+    syncTheoryToggleButtons();
     const wrap = $('repSheetMusicWrap');
     const body = $('repSheetMusicBody');
-    if (!wrap || !body || !piece) return;
-    if (state.practiceViewMode === 'waterfall') return;
+    if (!piece) return;
+
+    const analysis = analyzePieceTheory(piece, COURSE_UNITS);
+    state.repTheoryAnalysis = analysis;
+    updateRepTheorySpotlight(state.pieceActive && state.repSession?.getCurrentSlice() ? state.repSession.getCurrentSlice().bar : null);
+    renderTheoryUnitChips($('repTheoryUnits'), analysis.concepts, (c) => ({
+      kind: 'piece',
+      day: state.currentDay,
+      importedPiece: state.repImportedPiece,
+      sectionIdx: state.repSectionIdx,
+      label: piece.title,
+      why: c.why,
+    }));
+
+    if (!wrap || !body || state.practiceViewMode === 'waterfall') return;
 
     const cueLabels = { full: 'Full (note letters)', ghost: 'Ghost (ledger hints)', memory: 'Memory (sight-read)' };
     const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'C Major');
@@ -1848,10 +1997,10 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     if (hintEl) {
       hintEl.textContent = state.repSectionIdx === -1 && piece.sections?.length > 1
         ? 'Tap any bar to loop its 4-bar section'
-        : 'Tap any bar to hear that measure';
+        : 'Tap any bar to hear & inspect its harmony';
     }
 
-    const cacheKey = `${piece.id}|${sec.startBar}|${sec.endBar}|${state.repHand}|${state.cueFadingMode}|${piece.notes?.length || 0}`;
+    const cacheKey = `${piece.id}|${sec.startBar}|${sec.endBar}|${state.repHand}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}|${piece.notes?.length || 0}`;
     if (state.repSheetCacheKey !== cacheKey || !body.innerHTML) {
       state.repSheetCacheKey = cacheKey;
       delete body.dataset.lastScrolledSystem;
@@ -1861,6 +2010,8 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         barsPerSystem: 4,
         hand: state.repHand,
         cueMode: state.cueFadingMode,
+        chordMarkers: analysis.chordMarkers,
+        showTheory: state.showTheoryOverlay,
       });
     }
   }
@@ -1933,6 +2084,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       b.dataset.active = Math.abs(Number(b.dataset.speed) - state.repSpeed) < 0.01 ? 'true' : 'false';
     });
     syncPracticeViewButtons();
+    syncTheoryToggleButtons();
 
     $('repDemoBtn').textContent = state.repDemoPlaying ? '■ Stop Demo' : '▶ Audiate / Demo';
     $('repStartBtn').textContent = state.pieceActive ? '■ Stop' : '▶ Practice';
@@ -1965,7 +2117,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       });
     }
 
-    // Render interactive Grand Staff Sheet Music for the active section
+    // Render interactive Grand Staff Sheet Music + Theory Connections for the active section
     renderRepertoireSheetMusic(piece, sec);
 
     // Live status strip
@@ -2018,6 +2170,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         cueMode: state.cueFadingMode,
         autoScroll: false,
       });
+      updateRepTheorySpotlight(null);
       return;
     }
     waterfall.setPlaybackCursorMs(slice.startMs);
@@ -2029,6 +2182,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       hand: session.hand,
       cueMode: state.cueFadingMode,
     });
+    updateRepTheorySpotlight(slice.bar);
 
     const handLabel = session.hand === 'rh' ? 'RH' : (session.hand === 'lh' ? 'LH' : 'Both');
     const accompHint = session.hand === 'rh'
@@ -2576,6 +2730,15 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
   }
 
   function renderSongWhy(song) {
+    const links = analyzeSongTheoryLinks(song, COURSE_UNITS);
+    renderTheoryUnitChips($('songWhyTheoryLinks'), links, (c) => ({
+      kind: 'song',
+      title: song.title,
+      stage: 'why',
+      barIdx: state.songBarIdx,
+      label: song.title,
+      why: c.why,
+    }));
     const list = $('songInsightsList');
     list.innerHTML = '';
     song.insights.forEach(item => {
@@ -2643,6 +2806,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
   function renderSongSheetMusic(song) {
     syncPracticeViewButtons();
+    syncTheoryToggleButtons();
     const cueBtn = $('songCueFadeBadge');
     if (cueBtn) {
       const cueLabels = { full: 'Guides: Full', ghost: 'Guides: Ghost', memory: 'Guides: Memory' };
@@ -2653,13 +2817,25 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       cueBtn.classList.toggle('text-[var(--primary)]', state.cueFadingMode !== 'memory');
     }
 
+    if (song) {
+      const links = analyzeSongTheoryLinks(song, COURSE_UNITS);
+      renderTheoryUnitChips($('songPlayTheoryLinks'), links, (c) => ({
+        kind: 'song',
+        title: song.title,
+        stage: 'play',
+        barIdx: state.songBarIdx,
+        label: song.title,
+        why: c.why,
+      }));
+    }
+
     const wrap = $('songSheetMusicWrap');
     const body = $('songSheetMusicBody');
     if (!wrap || !body || !song) return;
     if (state.practiceViewMode === 'waterfall') return;
 
     const barsSig = (song.bars || []).map(b => `${b.symbol}:${b.beats || ''}`).join(',');
-    const cacheKey = `${song.title}|${song.bars?.length || 0}|${state.songStyle}|${state.cueFadingMode}|${barsSig}`;
+    const cacheKey = `${song.title}|${song.bars?.length || 0}|${state.songStyle}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}|${barsSig}`;
     if (state.songSheetCacheKey !== cacheKey || !body.innerHTML || !state.songSheetScore) {
       const arr = arrangeSongForPiano(song, { startBar: 0, style: state.songStyle, speed: 1.0 });
       const score = buildSheetScoreFromSong(song, arr);
@@ -2679,6 +2855,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         barsPerSystem: 4,
         hand: 'both',
         cueMode: state.cueFadingMode,
+        showTheory: state.showTheoryOverlay,
       });
     }
 
@@ -5074,6 +5251,9 @@ ${baseChart}`,
       renderRepertoirePanel();
     });
   });
+  $('returnToSourceBtn').addEventListener('click', returnToPreviousSource);
+  $('repTheoryToggleBtn').addEventListener('click', toggleTheoryOverlay);
+  $('songTheoryToggleBtn').addEventListener('click', toggleTheoryOverlay);
   document.querySelectorAll('.rep-view-btn, .song-view-btn').forEach(btn => {
     btn.addEventListener('click', () => setPracticeViewMode(btn.dataset.view));
   });
@@ -5090,10 +5270,11 @@ ${baseChart}`,
         state.repSectionIdx = secIdx;
         state.repLiveStatus = `Looping ${piece.sections[secIdx].label} — tap ▶ Practice or ▶ Audiate / Demo!`;
         renderRepertoirePanel();
+        updateRepTheorySpotlight(barNum);
         return;
       }
     }
-    // Otherwise audiate a crisp preview of the tapped measure
+    // Otherwise audiate a crisp preview of the tapped measure and spotlight its theory
     const bpm = Math.round((piece.bpm || 100) * state.repSpeed);
     const msPerBeat = 60000 / Math.max(40, bpm);
     const barStartBeat = (barNum - 1) * (piece.beatsPerMeasure || 4);
@@ -5113,6 +5294,7 @@ ${baseChart}`,
         cueMode: state.cueFadingMode,
         autoScroll: false,
       });
+      updateRepTheorySpotlight(barNum);
     }
   });
   $('repSaveDrillBtn').addEventListener('click', saveActiveAiDrill);

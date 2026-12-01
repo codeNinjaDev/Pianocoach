@@ -311,6 +311,18 @@ def run_tests():
         assert "Full" in page.locator("#repCueFadeBadge").inner_text()
         assert page.locator('#repSheetMusicBody .sheet-note-label').count() > 0, "Full mode should restore note letters on sheet music"
 
+        # Verify Live Theory Connections: Roman numerals on staff, live Bar spotlight, Theory: On/Off toggle & Course Unit jump + Return
+        assert page.locator("#repTheoryCard").is_visible(), "Theory card should be visible by default"
+        assert "Bar 1" in page.locator("#repTheorySpotlight").inner_text(), "Wait-Mode should spotlight Bar 1 harmony live"
+        assert page.locator('#repSheetMusicBody .sheet-theory-tag').count() > 0, "Theory: On must render Roman numerals on Repertoire staff"
+        page.locator("#repTheoryToggleBtn").click()
+        assert "Theory: Off" in page.locator("#repTheoryToggleBtn").inner_text()
+        assert page.locator("#repTheoryCard").is_hidden()
+        assert page.locator('#repSheetMusicBody .sheet-theory-tag').count() == 0, "Theory: Off must hide Roman numerals on staff"
+        page.locator("#repTheoryToggleBtn").click()
+        assert "Theory: On" in page.locator("#repTheoryToggleBtn").inner_text()
+        assert page.locator('#repTheoryUnits button').count() >= 3
+
         # Verify Sheet / Waterfall / Both view toggle
         page.locator('.rep-view-btn[data-view="waterfall"]').click()
         assert page.locator("#repSheetMusicWrap").is_hidden(), "Waterfall-only view should hide sheet music"
@@ -320,6 +332,13 @@ def run_tests():
         page.locator('.rep-view-btn[data-view="both"]').click()
         assert page.locator("#repSheetMusicWrap").is_visible() and page.locator("#waterfallWrap").is_visible()
         page.locator("#repStartBtn").click()  # stop practice
+
+        # Click a connected Theory Course chip -> jumps to that lesson with 1-tap Back button -> returns to Bach Minuet
+        page.locator('#repTheoryUnits button').first.click()
+        assert page.locator("#returnToSourceBtn").is_visible(), "Jumping from a piece to a theory lesson should show Back to Piece button"
+        assert "Minuet" in page.locator("#returnToSourceBtn").inner_text()
+        page.locator("#returnToSourceBtn").click()
+        assert page.locator("#repertoirePanel").is_visible() and "Minuet in G Major" in page.locator("#repPieceTitle").inner_text()
 
         # Verify .mid upload (#repUploadMidInput) with a valid generated SMF Format 0 buffer
         mid_bytes = bytes([
@@ -468,6 +487,12 @@ def run_tests():
         assert page.locator('#songSheetMusicBody .sheet-note-label').count() == 0, "Memory mode must hide note letters in Song sheet music"
         page.locator("#songCueFadeBadge").click()  # Memory -> Full
         assert page.locator('#songSheetMusicBody .sheet-note-label').count() > 0
+        assert page.locator('#songSheetMusicBody .sheet-theory-tag').count() > 0, "Song staff should show Roman numerals when Theory: On"
+        assert page.locator('#songPlayTheoryLinks button').count() >= 3, "Song Stage 4 should link to connected Course theory lessons"
+        page.locator("#songTheoryToggleBtn").click()
+        assert page.locator('#songSheetMusicBody .sheet-theory-tag').count() == 0, "Theory: Off should hide Roman numerals on Song staff"
+        page.locator("#songTheoryToggleBtn").click()
+        assert page.locator('#songSheetMusicBody .sheet-theory-tag').count() > 0
         page.locator("#songSpeedBtn").click()
         assert "75%" in page.locator("#songSpeedBtn").inner_text()
         page.locator("#songMetronomeBtn").click()

@@ -495,6 +495,7 @@
             <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 24</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
+            <button id="returnToSourceBtn" type="button" class="hidden px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-xs font-bold text-[var(--primary)] cursor-pointer">← Back to Piece</button>
             <div id="lessonStepDots" class="flex items-center gap-1"></div>
             <button id="toggleRoadmapBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--foreground)] cursor-pointer">All 4 Levels ▾</button>
             <button id="toggleSkillProfileBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--primary)] cursor-pointer">Skill Profile ▾</button>
@@ -604,6 +605,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <button id="repSaveDrillBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">★ Save Drill</button>
+            <button id="repTheoryToggleBtn" type="button" title="Show Roman numerals, chord jobs & live theory insights on the staff" class="px-2.5 py-1 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-mono font-semibold cursor-pointer">Theory: On</button>
             <button id="repCueFadeBadge" type="button" title="Adaptive Cue Fading: Full -> Ghost -> Memory (auto-advances after clean passes, or tap to cycle)" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full (0/2)</button>
             <label class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">
               Upload .mid
@@ -654,10 +656,19 @@
             <span id="repSheetMeta" class="font-semibold text-[var(--foreground)]">Sheet Music · Grand Staff</span>
             <span id="repSheetCueHint">Tap any bar to loop that 4-bar section</span>
           </div>
-          <div id="repSheetMusicBody" class="max-h-[250px] sm:max-h-[300px] overflow-y-auto overflow-x-hidden text-[var(--foreground)] space-y-1"></div>
+          <div id="repSheetMusicBody" class="max-h-[275px] sm:max-h-[320px] overflow-y-auto overflow-x-hidden snap-y snap-mandatory text-[var(--foreground)] space-y-1"></div>
         </div>
 
-        <!-- Row 5: Live Wait/Flow Status Strip -->
+        <!-- Row 5: Live Music Theory Connection (Bar/Phrase Spotlight + Clickable Course Lessons) -->
+        <div id="repTheoryCard" class="p-2.5 sm:p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2 text-xs">
+          <div id="repTheorySpotlight" class="text-[var(--foreground)] leading-relaxed"></div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-mono font-semibold text-[var(--muted-foreground)]">Theory Lessons in This Piece:</span>
+            <div id="repTheoryUnits" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- Row 6: Live Wait/Flow Status Strip -->
         <div id="repLivePrompt" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm font-medium text-[var(--foreground)] leading-snug"></div>
       </div>
 
@@ -788,7 +799,11 @@
         </div>
 
         <!-- Stage 2: Why It Works -->
-        <div id="song-stage-why" class="hidden space-y-2">
+        <div id="song-stage-why" class="hidden space-y-2.5">
+          <div id="songWhyTheoryWrap" class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1.5 text-xs">
+            <div class="font-bold text-[var(--foreground)]">🎓 Course Theory Inside This Song <span class="font-normal text-[var(--muted-foreground)]">(tap any lesson to practice the concept)</span></div>
+            <div id="songWhyTheoryLinks" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
           <div id="songInsightsList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
         </div>
 
@@ -811,6 +826,7 @@
                 <button type="button" class="song-view-btn px-2 py-1 rounded-md border cursor-pointer" data-view="waterfall" data-active="false">Waterfall</button>
                 <button type="button" class="song-view-btn px-2 py-1 rounded-md border cursor-pointer" data-view="both" data-active="true">Both</button>
               </div>
+              <button id="songTheoryToggleBtn" type="button" title="Show Roman numerals & connected Course theory lessons" class="px-2 py-1 rounded-md border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-mono font-semibold cursor-pointer">Theory: On</button>
               <button id="songCueFadeBadge" type="button" title="Cycle note letters on Sheet Music: Full -> Ghost -> Memory" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full</button>
               <button id="songHintBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Show Keys: On</button>
               <button id="songMetronomeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Click: Off</button>
@@ -831,10 +847,14 @@
               <span id="songSheetMeta" class="font-semibold text-[var(--foreground)]">Two-Hand Arrangement · Grand Staff</span>
               <span id="songSheetCueHint">Tap any measure to jump there</span>
             </div>
-            <div id="songSheetMusicBody" class="max-h-[250px] sm:max-h-[300px] overflow-y-auto overflow-x-hidden text-[var(--foreground)] space-y-1"></div>
+            <div id="songSheetMusicBody" class="max-h-[275px] sm:max-h-[320px] overflow-y-auto overflow-x-hidden snap-y snap-mandatory text-[var(--foreground)] space-y-1"></div>
           </div>
           <div id="songPlayBars" class="flex flex-wrap items-start gap-1.5"></div>
           <div id="songBarWhy" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--foreground)]"></div>
+          <div id="songPlayTheoryWrap" class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="text-[11px] font-mono font-semibold text-[var(--muted-foreground)]">🎓 Theory Lessons in This Song:</span>
+            <div id="songPlayTheoryLinks" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -10674,7 +10694,7 @@ function createPieceSession(piece, opts = {}) {
 // ----- notation.js -----
 // ============================================================================
 // KeySense Zero-Dependency Grand Staff Sheet Music Engraving Engine
-// Pure SVG generator + live Wait/Flow/Song cursor sync (offline, zero-DOM build)
+// Pure SVG generator + live Wait/Flow/Song cursor sync + Theory Connections
 // ============================================================================
 
 const NOTATION_SHARP_ORDER = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
@@ -10852,6 +10872,8 @@ function buildSheetScoreFromSong(song, arrangement = null) {
       offsetInBar,
       beats: chBeats,
       symbol: bar.symbol || '',
+      roman: bar.roman || '',
+      role: bar.job?.job || '',
       lyric: bar.lyric || '',
       section: bar.section || '',
     });
@@ -10972,18 +10994,22 @@ function buildGrandStaffLayout(score, opts = {}) {
   const systemWidth = Math.max(460, Math.round(notationNum(opts.systemWidth, 760)));
   const hand = opts.hand === 'lh' || opts.hand === 'rh' ? opts.hand : 'both';
   const cueMode = opts.cueMode === 'ghost' || opts.cueMode === 'memory' ? opts.cueMode : 'full';
+  const showTheory = opts.showTheory !== false;
   const keySig = parseKeySignature(score?.key);
-  const chordMarkers = Array.isArray(score?.chordMarkers) ? score.chordMarkers : [];
+  const chordMarkers = Array.isArray(opts.chordMarkers)
+    ? opts.chordMarkers
+    : (Array.isArray(score?.chordMarkers) ? score.chordMarkers : []);
 
-  const hasChords = chordMarkers.length > 0;
+  const hasTopLabels = chordMarkers.some(cm => cm.symbol || (showTheory && cm.roman));
+  const hasLyrics = chordMarkers.some(cm => !!cm.lyric);
   const geom = {
     lineGap: 8,
-    trebleTop: hasChords ? 52 : 30,
+    trebleTop: hasTopLabels ? 52 : 30,
     staffHeight: 32,
     staffGap: 44,
     get bassTop() { return this.trebleTop + this.staffHeight + this.staffGap; },
     get bassBottom() { return this.bassTop + this.staffHeight; },
-    get systemHeight() { return this.bassBottom + (hasChords ? 44 : 32); },
+    get systemHeight() { return this.bassBottom + (hasLyrics ? 44 : 32); },
     systemWidth,
     leftPad: 14,
     rightPad: 12,
@@ -11288,6 +11314,7 @@ function renderGrandStaffSvg(score, opts = {}) {
   const { geom, keySig, beatsPerMeasure, hand, cueMode, systems } = layout;
   const activeBeat = Number.isFinite(opts.activeBeat) ? opts.activeBeat : null;
   const activeBar = Number.isFinite(opts.activeBar) ? opts.activeBar : null;
+  const showTheory = opts.showTheory !== false;
 
   const htmlParts = [];
 
@@ -11297,7 +11324,7 @@ function renderGrandStaffSvg(score, opts = {}) {
     const x0 = geom.leftPad + 6;
     const xEnd = w - geom.rightPad;
 
-    let svg = `<div class="sheet-system-wrap" data-sheet-system="${sys.sysIdx}" data-start-bar="${sys.startBar}" data-end-bar="${sys.endBar}">`;
+    let svg = `<div class="sheet-system-wrap snap-start" data-sheet-system="${sys.sysIdx}" data-start-bar="${sys.startBar}" data-end-bar="${sys.endBar}">`;
     svg += `<svg viewBox="0 0 ${w} ${h}" class="w-full h-auto block select-none" role="img" aria-label="Sheet music bars ${sys.startBar} to ${sys.endBar}">`;
 
     // Active bar background tints + interactive bar click targets
@@ -11353,7 +11380,7 @@ function renderGrandStaffSvg(score, opts = {}) {
       svg += `<text x="${tx}" y="${geom.bassTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">4</text>`;
     }
 
-    // Render Each Bar: Bar Number, Barline, Chord Symbols, Beams & Notes
+    // Render Each Bar: Bar Number, Barline, Chord/Roman Theory Tags, Beams & Notes
     for (let bIdx = 0; bIdx < sys.bars.length; bIdx++) {
       const bar = sys.bars[bIdx];
       const barRight = bar.x + bar.width;
@@ -11362,11 +11389,17 @@ function renderGrandStaffSvg(score, opts = {}) {
       // Bar number above top-left of measure
       svg += `<text x="${(bar.x + 4).toFixed(1)}" y="${(geom.trebleTop - 10).toFixed(1)}" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" fill="var(--muted-foreground)" opacity="0.85">${bar.barNum}</text>`;
 
-      // Chord Symbols & short lyric cues (Song Builder)
+      // Chord Symbols, Roman Numeral Theory Tags & short lyric cues
       const maxLyricChars = bar.chordMarkers.length >= 2 ? 12 : 22;
       for (const cm of bar.chordMarkers) {
-        if (cm.symbol) {
-          svg += `<text x="${cm.x.toFixed(1)}" y="${(geom.trebleTop - 32).toFixed(1)}" font-size="11.5" font-weight="800" font-family="ui-monospace,monospace" fill="var(--primary)">${notationEscapeXml(cm.symbol)}</text>`;
+        const showThisSymbol = cm.symbol && (!cm.theoryOnly || showTheory);
+        const showThisRoman = showTheory && cm.roman;
+        if (showThisSymbol || showThisRoman) {
+          const symPart = showThisSymbol ? notationEscapeXml(cm.symbol) : '';
+          const romPart = showThisRoman
+            ? `<tspan class="sheet-theory-tag" font-size="9.2" font-weight="700" fill="var(--warning)">${symPart ? ' ' : ''}${notationEscapeXml(cm.roman)}</tspan>`
+            : '';
+          svg += `<text x="${cm.x.toFixed(1)}" y="${(geom.trebleTop - 32).toFixed(1)}" font-size="11.2" font-weight="800" font-family="ui-monospace,monospace" fill="var(--primary)">${symPart}${romPart}</text>`;
         }
         if (cm.lyric) {
           const shortLyric = cm.lyric.length > maxLyricChars ? `${cm.lyric.slice(0, maxLyricChars - 1)}…` : cm.lyric;
@@ -11574,6 +11607,377 @@ function updateGrandStaffCursor(containerEl, opts = {}) {
   }
 }
 
+// ============================================================================
+// MUSIC THEORY CONNECTIONS: Piece & Song Harmonic Analysis -> 24-Unit Course
+// ============================================================================
+
+const CURATED_PIECE_THEORY = {
+  reinagle_op1_no1: {
+    overview: 'Classic Question-and-Answer form built from just the 3 core chords in C Major — Home (I: C), Journey (IV: F), and Tension (V: G) — plus a broken Alberti bass contrast in Bars 9–12.',
+    concepts: [
+      { unitId: 'L1U1', label: '5-Finger Home Shape', why: 'RH stays cleanly inside C–D–E–F–G so you read by step and skip.' },
+      { unitId: 'L1U2', label: '3 Chord Jobs (I–IV–V)', why: 'Every single bar is C (Home), F (Journey), or G (Tension).' },
+      { unitId: 'L1U3', label: 'Half-Step Magnet (B→C)', why: 'Bar 15 lands on B3 pulling half a step up to C4 for the finale.' },
+      { unitId: 'L1U4', label: 'Shared Notes', why: 'G is shared between C (I) and G (V), anchoring your LH bass.' },
+    ],
+    sections: [
+      { title: 'Question Phrase (I → IV–V → V)', summary: 'Bars 1–2 establish C Major (Home), Bar 3 climbs through F (IV) to G (V), and Bar 4 pauses on G (Half Cadence) — asking a musical question.' },
+      { title: 'Answer Phrase (I → IV–V → I)', summary: 'Starts just like Bars 1–4, then resolves G (V) home to C (I) in Bar 8 — an Authentic Cadence that finishes the thought.' },
+      { title: 'Alberti Bass Contrast (V → I → IV–V)', summary: 'Left hand wakes up with broken G–B–G–B (V) motion in Bar 9 to add energy before settling back on an open Half Cadence in Bar 12.' },
+      { title: 'Reprise & Leading-Tone Magnet', summary: 'Bar 14 adds a warm F (IV) color, then Bar 15 hits the B3 half-step magnet pulling straight into the peaceful C Major (I) close.' },
+    ],
+    bars: [
+      { symbol: 'C', roman: 'I', role: 'Home', tip: 'C Major (I · Home): RH outlines E–G–F–D over a calm C–G bass fifth.' },
+      { symbol: 'C', roman: 'I', role: 'Home', tip: 'C Major (I · Home): RH skips E–C then climbs to G, staying relaxed in 5-finger position.' },
+      { symbol: 'F→G', roman: 'IV→V', role: 'Lift & Pull', tip: 'F (IV · Journey) steps up to G (V · Tension) — hear the bass climb F → G.' },
+      { symbol: 'G', roman: 'V', role: 'Half Cadence', tip: 'Half Cadence on G (V): pausing on the 5th degree leaves the phrase open like a question.' },
+      { symbol: 'C', roman: 'I', role: 'Home', tip: 'Return to C (I · Home): notice how this mirrors Bar 1 to start the "Answer" phrase.' },
+      { symbol: 'C', roman: 'I', role: 'Home', tip: 'C Major (I · Home): LH shifts to C–E (1st inversion color) while RH blooms up to G.' },
+      { symbol: 'F→G', roman: 'IV→V', role: 'Lift & Pull', tip: 'F (IV) → G (V): building strong dominant pull right before the resolution.' },
+      { symbol: 'C', roman: 'I', role: 'Authentic Cadence', tip: 'Authentic Cadence (V → I): full, settled C Major resolution answering Bar 4.' },
+      { symbol: 'G', roman: 'V', role: 'Alberti Tension', tip: 'Broken G–B–G–B (V) Alberti bass creates momentum without adding new chords.' },
+      { symbol: 'C', roman: 'I', role: 'Broken Home', tip: 'LH outlines a broken C–G–E–G (I) triad under a rising scalar melody.' },
+      { symbol: 'F→G', roman: 'IV→V', role: 'Broken Lift', tip: 'Broken F–A (IV) walks cleanly into G–B (V) — same 3-chord jobs, new texture!' },
+      { symbol: 'G', roman: 'V', role: 'Half Cadence', tip: 'Open Half Cadence on G (V) — primes your ear for the final reprise in Bar 13.' },
+      { symbol: 'C', roman: 'I', role: 'Reprise Home', tip: 'Bright return to C (I · Home) — the main theme comes back like a familiar chorus.' },
+      { symbol: 'C→F', roman: 'I→IV', role: 'Warm Lift', tip: 'Quick C (I) to F (IV) subdominant lift adds warmth before the final cadence.' },
+      { symbol: 'G', roman: 'V', role: 'Magnet Pull', tip: 'Leading-tone magnet: RH dips to B3 (just a half step below C4!) pulling home.' },
+      { symbol: 'C', roman: 'I', role: 'Final Home', tip: 'Final Authentic Cadence (V → I): complete C–G bass + C4 melody at rest.' },
+    ],
+  },
+  bach_minuet_g: {
+    overview: 'Baroque 3/4 counterpoint in G Major (1 sharp: F♯). Notice how 1st-inversion bass notes (G/B = I⁶) make the left hand sing a smooth stepwise line instead of jumping.',
+    concepts: [
+      { unitId: 'L2U5', label: '3/4 Waltz Flow', why: 'Feel the graceful ONE-two-three dance pulse across every bar.' },
+      { unitId: 'L2U3', label: 'Slash Bass (G/B)', why: 'Bars 2, 4, 10, 12 put B in the bass (I⁶) so the LH glides G → B → C → B → A → G.' },
+      { unitId: 'L1U3', label: 'F♯ Leading-Tone Magnet', why: 'In G Major, F♯ is the half-step magnet pulling into G (Bar 3, 7, 15).' },
+      { unitId: 'L4U2', label: 'G Major Fluency', why: '1 sharp (F♯) in the key signature automatically shapes every F into F♯.' },
+    ],
+    sections: [
+      { title: 'G Major Scale & Walking Bass (I → I⁶ → IV → I⁶)', summary: 'Bar 1 leaps down a 5th (D5→G4) then walks up the G Major scale while the LH glides smoothly from G (I) → B (I⁶) → C (IV) → B (I⁶).' },
+      { title: 'Stepwise Descent & Half Cadence (ii → I → V)', summary: 'RH cascades down through Am (ii) and G (I) into Bar 7’s F♯ magnet, landing on a D Major (V) Half Cadence with a Baroque descending bass run in Bar 8.' },
+      { title: 'Graceful Reprise (I → I⁶ → IV → I⁶)', summary: 'The opening 4-bar theme returns — listen for the exact same G–B–C–B bass contour underneath.' },
+      { title: 'Authentic Cadence in G Major (IV → V → I)', summary: 'Bars 15–16 tighten the rhythm into C (IV) → D (V) with F♯4 pulling straight into the home G4 tonic.' },
+    ],
+    bars: [
+      { symbol: 'G', roman: 'I', role: 'Home', tip: 'G Major (I): iconic 5th leap D5→G4 followed by an ascending G Major scale.' },
+      { symbol: 'G/B', roman: 'I⁶', role: 'Slash Bass', tip: '1st inversion G/B (I⁶): B in the bass lets the LH walk smoothly into C next bar.' },
+      { symbol: 'C', roman: 'IV', role: 'Journey Lift', tip: 'C Major (IV): bright melodic lift climbing to F♯5 (the key signature’s 1 sharp!).' },
+      { symbol: 'G/B', roman: 'I⁶', role: 'Return Step', tip: 'G/B (I⁶): peaks on high G5 before stepping gracefully back down.' },
+      { symbol: 'Am', roman: 'ii', role: 'Pre-Dominant', tip: 'A Minor (ii): gentle minor color bridging IV down toward the cadence.' },
+      { symbol: 'G', roman: 'I', role: 'Passing Home', tip: 'G Major (I): mirrors Bar 5’s rhythm one scale step lower — a Baroque sequence!' },
+      { symbol: 'D→G', roman: 'V→I', role: 'Magnet Motion', tip: 'F♯4 leading-tone magnet pulls right up to G4 over D→G bass.' },
+      { symbol: 'D', roman: 'V', role: 'Half Cadence', tip: 'Half Cadence on D (V): RH rests on A4 while LH takes over with a descending scale!' },
+      { symbol: 'G', roman: 'I', role: 'Reprise Home', tip: 'Main motif returns on G (I) — notice how Bar 8’s bass walked right into this.' },
+      { symbol: 'G/B', roman: 'I⁶', role: 'Slash Bass', tip: 'Smooth G/B (I⁶) bass sustains for all 3 beats of the waltz bar.' },
+      { symbol: 'C', roman: 'IV', role: 'Journey Lift', tip: 'C Major (IV): scale climb with F♯5 sparkling on the last eighth note.' },
+      { symbol: 'G/B', roman: 'I⁶', role: 'Crest', tip: 'G/B (I⁶) high G5 crest — keep the repeated G4 quarters light and buoyant.' },
+      { symbol: 'Am', roman: 'ii', role: 'Sequence 1', tip: 'A Minor (ii): first step of the closing descending sequence.' },
+      { symbol: 'G', roman: 'I', role: 'Sequence 2', tip: 'G Major (I): second step of the sequence, leading into the cadence.' },
+      { symbol: 'C→D', roman: 'IV→V', role: 'Cadence Setup', tip: 'C (IV) → D (V): F♯4 on the final beat creates magnetic pull into Bar 16.' },
+      { symbol: 'G', roman: 'I', role: 'Authentic Cadence', tip: 'Authentic Cadence (V → I): full dotted-half G4 over resonant G3→G2 octave.' },
+    ],
+  },
+  burgmuller_la_candeur: {
+    overview: 'Romantic C Major phrasing built around legato arches, syncopated pedal, and the classic F → C/E → Dm → G7 descending bass progression in Bars 9–12 (just like Let It Be!).',
+    concepts: [
+      { unitId: 'L3U4', label: 'Singing Top Melody', why: 'Shape the legato RH arch louder toward its peak and softer at phrase ends.' },
+      { unitId: 'L1U6', label: 'Syncopated Pedal', why: 'Lift and re-press CC 64 cleanly on every harmony change so chords never blur.' },
+      { unitId: 'L4U3', label: 'F → C/E → Dm → G7', why: 'Bars 9–12 use the exact descending bass turnaround found in gospel & pop ballads.' },
+      { unitId: 'L2U4', label: 'Velvet LH Balance', why: 'Keep the pulsing LH triads warm and soft under the singing right hand.' },
+    ],
+    sections: [
+      { title: 'Lyrical Arch & Half Cadence (I → IV–ii → V)', summary: 'C Major (I) rises gently in 8th notes, warms through F (IV) and Dm (ii) in Bar 3, and exhales on a soft G (V) Half Cadence.' },
+      { title: 'Soaring Peak & Authentic Cadence (I → V → IV → ii–V → I)', summary: 'Bar 5 climbs a full octave to C5, then glides down through F (IV) → C (I) → Dm (ii) → G (V) → C (I).' },
+      { title: 'Descending Bass Turnaround (IV → I⁶ → ii → V7)', summary: 'Listen to the bass walk down F → E → D → G (F → C/E → Dm → G7) — the same magical voice leading used in Let It Be!' },
+      { title: 'Tender Reprise & Soft Close (I → IV → V7 → I)', summary: 'Opening melody returns with gentle diminuendo into a warm G7 (V7) → C (I) cadence.' },
+    ],
+    bars: [
+      { symbol: 'C', roman: 'I', role: 'Home Arch', tip: 'C Major (I): scalar 8th-note arch blooming gently from C4 up to A4.' },
+      { symbol: 'C→G', roman: 'I→V', role: 'Gentle Lift', tip: 'C (I) touches G (V) color on beat 3 to keep forward lyrical motion.' },
+      { symbol: 'F→Dm', roman: 'IV→ii', role: 'Pre-Dominant', tip: 'F (IV) shares two notes (F, A) with Dm (ii) — classic smooth pre-dominant!' },
+      { symbol: 'G', roman: 'V', role: 'Half Cadence', tip: 'Tender Half Cadence on G (V): taper your volume as the phrase breathes.' },
+      { symbol: 'C→G', roman: 'I→V', role: 'Octave Climb', tip: 'C (I) → G (V): full ascending C Major scale surging up to high C5!' },
+      { symbol: 'F→C', roman: 'IV→I', role: 'Plagal Glow', tip: 'F (IV) → C (I): warm "Amen" plagal color at the emotional peak.' },
+      { symbol: 'Dm→G', roman: 'ii→V', role: 'Cadence Drive', tip: 'Classic ii → V (Dm → G) setting up the big mid-piece resolution.' },
+      { symbol: 'C', roman: 'I', role: 'Authentic Cadence', tip: 'Authentic Cadence (ii–V–I): warm C Major triad sustained with clean pedal.' },
+      { symbol: 'F', roman: 'IV', role: 'Turnaround Step 1', tip: 'F Major (IV): starts the famous F → C/E → Dm → G7 descending bass line!' },
+      { symbol: 'C/E', roman: 'I⁶', role: 'Turnaround Step 2', tip: 'C/E (I⁶): E in the bass steps smoothly down a half step from F.' },
+      { symbol: 'Dm→G', roman: 'ii→V', role: 'Turnaround Step 3', tip: 'Bass continues down to D (Dm · ii), then resolves into G (V).' },
+      { symbol: 'G7', roman: 'V7', role: 'Tritone Magnet', tip: 'G7 (V7): F + B tritone magnet pulls irresistibly back to C Major in Bar 13!' },
+      { symbol: 'C', roman: 'I', role: 'Tender Reprise', tip: 'Main theme returns softly in C Major (I).' },
+      { symbol: 'C→F', roman: 'I→IV', role: 'Warm Swell', tip: 'C (I) opens into F (IV) for one last expressive swell to C5.' },
+      { symbol: 'G7', roman: 'V7', role: 'Closing Pull', tip: 'G7 (V7): B + F magnet gently prepares the final home chord.' },
+      { symbol: 'C', roman: 'I', role: 'Final Home', tip: 'Peaceful Authentic Cadence (V7 → I): let the final C Major ring softly.' },
+    ],
+  },
+  burgmuller_arabesque: {
+    overview: 'Dramatic A Minor 2/4 etude showcasing the Harmonic Minor leading tone (G♯ in E7 → Am) and a bright modulation to the Relative Major (C Major) in Bars 9–12.',
+    concepts: [
+      { unitId: 'L3U3', label: 'E7 → Am Magnet', why: 'G♯ in E7 (V7) is a half-step magnet pulling sharply into A Minor (i).' },
+      { unitId: 'L3U2', label: 'Minor vs Relative Major', why: 'Bars 1–8 are fiery A Minor (i); Bars 9–10 burst into bright C Major (III)!' },
+      { unitId: 'L2U4', label: 'Staccato LH Balance', why: 'Crisp, light pizzicato LH chords let the 16th-note RH motifs sparkle.' },
+      { unitId: 'L4U1', label: 'Dominant Resolution', why: 'Hear how Dm (iv) → E7 (V7) → Am (i) creates classic minor-key drama.' },
+    ],
+    sections: [
+      { title: 'A Minor Vamp & 16th Motif (i)', summary: 'Two bars of crisp staccato A Minor (i) chords set a pulsing groove before the iconic A–B–C–B–A–E 16th-note motif leaps in.' },
+      { title: 'Harmonic Minor Cadence (i → iv → V7 → i)', summary: 'Bar 6 introduces Dm (iv) → E7 (V7) with the spicy G♯ leading tone — hear how sharply G♯ pulls home to A Minor in Bar 7–8!' },
+      { title: 'Relative Major Burst (III → VII → i → V7)', summary: 'Bar 9 shifts brightly into C Major (the Relative Major of A Minor, sharing all white keys!) before G7 and E7 swing you dramatically back to A Minor.' },
+      { title: 'Fiery Reprise & Staccato Finale (i → iv → V7 → i)', summary: 'Full-speed return of the A Minor motif driving through Dm (iv) → E7 (V7) into a crisp staccato A Minor chord.' },
+    ],
+    bars: [
+      { symbol: 'Am', roman: 'i', role: 'Minor Pulse', tip: 'A Minor (i): crisp staccato LH vamp establishes the fiery 2/4 pulse.' },
+      { symbol: 'Am', roman: 'i', role: 'Minor Pulse', tip: 'A Minor (i): keep the bounce light and springy — coiled energy before RH enters!' },
+      { symbol: 'Am', roman: 'i', role: 'Arabesque Motif', tip: 'A Minor (i): crisp 16th-note turn (A–B–C–B–A) leaping up a 5th to E5.' },
+      { symbol: 'Am', roman: 'i', role: 'Motif Repeat', tip: 'A Minor (i): repeating the motif builds tension before the rising run.' },
+      { symbol: 'Am', roman: 'i', role: 'Rising Scale', tip: 'A Minor (i): A–B–C–D–E scale surge launching toward the phrase peak.' },
+      { symbol: 'Dm→E7', roman: 'iv→V7', role: 'Harmonic Minor', tip: 'Dm (iv) → E7 (V7): spot the G♯ accidental! That harmonic-minor magnet pulls hard to A.' },
+      { symbol: 'Am', roman: 'i', role: 'Resolution', tip: 'A Minor (i): G♯ resolves cleanly up a half step to A4.' },
+      { symbol: 'Am', roman: 'i', role: 'Cadence Stop', tip: 'Settled on A Minor (i) — ready for the bright Relative Major contrast!' },
+      { symbol: 'C', roman: 'III', role: 'Relative Major', tip: 'C Major (III · Relative Major): same white keys as A Minor, suddenly sunny and bright!' },
+      { symbol: 'G', roman: 'VII', role: 'Major Pull', tip: 'G Major (VII in Am, V of C): sparkling descending 16ths answering Bar 9.' },
+      { symbol: 'Am', roman: 'i', role: 'Minor Return', tip: 'Back to A Minor (i): hear the instant mood shift from sunny C back to minor.' },
+      { symbol: 'E7', roman: 'V7', role: 'Dramatic Half Cadence', tip: 'Bold E7 (V7) with G♯ in both hands — maximum tension before the reprise!' },
+      { symbol: 'Am', roman: 'i', role: 'Fiery Reprise', tip: 'A Minor (i): main 16th-note motif bursts back at full energy.' },
+      { symbol: 'Dm', roman: 'iv', role: 'Minor Lift', tip: 'D Minor (iv): darker subdominant peak on high F5 cascading downward.' },
+      { symbol: 'E7', roman: 'V7', role: 'Final Magnet', tip: 'E7 (V7): G♯–B–E outlines the dominant chord pulling straight into the finale.' },
+      { symbol: 'Am', roman: 'i', role: 'Final Home', tip: 'Crisp staccato Authentic Cadence (V7 → i) in A Minor!' },
+    ],
+  },
+};
+
+function resolveUnitDay(courseUnits, unitId) {
+  if (!Array.isArray(courseUnits)) return 1;
+  const u = courseUnits.find(x => x.id === unitId);
+  return u ? u.day : 1;
+}
+
+function parsePieceKeyObj(keyInput) {
+  if (keyInput && typeof keyInput === 'object' && Number.isFinite(keyInput.root)) {
+    return {
+      root: ((Math.round(keyInput.root) % 12) + 12) % 12,
+      mode: keyInput.mode === 'min' ? 'min' : 'maj',
+      label: keyInput.label || 'C Major',
+    };
+  }
+  const str = String(keyInput || 'C Major').trim();
+  const m = str.match(/^([A-G])([#b♯♭]?)\s*(min|minor|m\b)?/i);
+  const roots = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  if (!m) return { root: 0, mode: 'maj', label: str || 'C Major' };
+  let r = roots[m[1].toUpperCase()] ?? 0;
+  if (m[2] === '#' || m[2] === '♯') r = (r + 1) % 12;
+  else if (m[2] === 'b' || m[2] === '♭') r = (r + 11) % 12;
+  const isMin = !!m[3];
+  return { root: r, mode: isMin ? 'min' : 'maj', label: str };
+}
+
+/**
+ * Analyze any Repertoire piece (curated classical, uploaded .mid, or AI 4-bar drill)
+ * into bar-by-bar Chord/Roman markers, section theory summaries, and clickable Course Unit links.
+ */
+function analyzePieceTheory(piece, courseUnits = []) {
+  const keyObj = parsePieceKeyObj(piece?.key);
+  const beatsPerMeasure = Math.max(2, Math.min(6, Math.round(notationNum(piece?.beatsPerMeasure, 4))));
+  const totalBars = Math.max(1, Math.round(notationNum(piece?.totalBars, 4)));
+  const flat = useFlats(keyObj.root, keyObj.mode);
+
+  const curated = piece?.id ? CURATED_PIECE_THEORY[piece.id] : null;
+  if (curated) {
+    const chordMarkers = curated.bars.slice(0, totalBars).map((b, idx) => ({
+      bar: idx + 1,
+      beat: idx * beatsPerMeasure,
+      offsetInBar: 0,
+      symbol: b.symbol,
+      roman: b.roman,
+      role: b.role,
+      tip: b.tip,
+      theoryOnly: true,
+    }));
+    const concepts = curated.concepts.map(c => ({
+      ...c,
+      day: resolveUnitDay(courseUnits, c.unitId),
+    }));
+    return {
+      keyLabel: keyObj.label,
+      overview: curated.overview,
+      bars: curated.bars.slice(0, totalBars),
+      sections: curated.sections,
+      concepts,
+      chordMarkers,
+    };
+  }
+
+  // Dynamic theory analysis for ANY uploaded .mid or AI 4-bar micro-etude!
+  const rawNotes = Array.isArray(piece?.notes) ? piece.notes : [];
+  const bars = [];
+  const chordMarkers = [];
+  let has7th = false;
+  let hasSlash = false;
+  let hasMinorColor = keyObj.mode === 'min';
+  let hasDominantV = false;
+  let hasBrokenBass = false;
+
+  for (let b = 1; b <= totalBars; b++) {
+    const barNotes = rawNotes.filter(n => (n.bar || (Math.floor(n.beat / beatsPerMeasure) + 1)) === b);
+    const midis = [...new Set(barNotes.map(n => Math.round(n.midi)))].sort((a, b2) => a - b2);
+    const lhNotes = barNotes.filter(n => n.hand === 'lh');
+    if (lhNotes.length >= 3) hasBrokenBass = true;
+
+    let symbol = '';
+    let roman = '';
+    let role = '';
+    let tip = `Bar ${b}: listen to how the left and right hands outline ${keyObj.label}.`;
+
+    if (midis.length >= 2) {
+      const ch = detectChord(midis, flat);
+      if (ch) {
+        symbol = ch.symbol;
+        roman = getRomanNumeral(ch, keyObj);
+        const jobObj = getChordJob(ch, keyObj);
+        role = jobObj?.job || '';
+        if (/7/.test(ch.q || '')) has7th = true;
+        if (ch.slash) hasSlash = true;
+        if (roman === 'V' || roman === 'V7') hasDominantV = true;
+        if (roman === 'iv' || roman === 'bVI' || roman === 'bVII') hasMinorColor = true;
+        tip = `Bar ${b} · ${symbol} (${roman}${role ? ` · ${role}` : ''}): ${jobObj?.tip || `Outlines ${symbol} in ${keyObj.label}.`}`;
+      }
+    }
+    bars.push({ symbol, roman, role, tip });
+    if (symbol || roman) {
+      chordMarkers.push({
+        bar: b,
+        beat: (b - 1) * beatsPerMeasure,
+        offsetInBar: 0,
+        symbol,
+        roman,
+        role,
+        tip,
+        theoryOnly: true,
+      });
+    }
+  }
+
+  // Pick top 3-4 Course Theory Units that match what's actually inside this piece
+  const conceptList = [];
+  const addConcept = (unitId, label, why) => {
+    if (conceptList.length >= 4 || conceptList.some(c => c.unitId === unitId)) return;
+    conceptList.push({ unitId, day: resolveUnitDay(courseUnits, unitId), label, why });
+  };
+  if (beatsPerMeasure === 3) addConcept('L2U5', '3/4 Waltz Flow', 'This piece moves in a 3-beat waltz pulse.');
+  if (has7th) addConcept('L3U1', 'Warm 7th Chords', 'Contains 4-note 7th chord harmonies for richer color.');
+  if (hasSlash) addConcept('L2U3', 'Slash Chords & Walking Bass', 'Uses inverted bass notes for smoother left-hand motion.');
+  if (hasMinorColor) addConcept('L3U2', 'Minor Emotional Color', 'Uses minor/borrowed harmonies for expressive tension.');
+  if (hasDominantV) addConcept('L1U3', 'Half-Step Magnets (V → I)', 'Dominant tension pulls your ear naturally back to Home.');
+  if (hasBrokenBass) addConcept('L2U2', 'LH Bass Patterns', 'Active left-hand accompaniment supports the melody.');
+  if (keyObj.root !== 0) addConcept('L4U2', `${keyObj.label} Fluency`, `Practices reading and playing cleanly in ${keyObj.label}.`);
+  addConcept('L1U2', '3 Chord Jobs (I–IV–V)', 'Spot Home, Journey, and Tension harmonies as you play.');
+  addConcept('L1U4', 'Shared Notes', 'Look for common tones between bars so your hands glide smoothly.');
+
+  // Build concise section summaries (4 bars per section)
+  const sections = [];
+  for (let start = 1; start <= totalBars; start += 4) {
+    const end = Math.min(totalBars, start + 3);
+    const sliceChords = bars.slice(start - 1, end).map(x => x.roman ? `${x.symbol} (${x.roman})` : x.symbol).filter(Boolean);
+    const prog = sliceChords.length ? sliceChords.join(' → ') : keyObj.label;
+    sections.push({
+      title: `Bars ${start}–${end} Harmony`,
+      summary: `Harmonic map: ${prog}. Follow the Roman numerals above the staff to feel how each bar pulls toward or rests at Home (${keyObj.label}).`,
+    });
+  }
+
+  return {
+    keyLabel: keyObj.label,
+    overview: `Key of ${keyObj.label} (${beatsPerMeasure}/4) — watch the Roman numerals above each bar to connect the notes you're playing with their harmonic job.`,
+    bars,
+    sections,
+    concepts: conceptList,
+    chordMarkers,
+  };
+}
+
+/**
+ * Analyze any Song Builder song and return concrete clickable Course Theory Unit connections.
+ */
+function analyzeSongTheoryLinks(song, courseUnits = []) {
+  const bars = Array.isArray(song?.bars) ? song.bars : [];
+  if (!bars.length) return [];
+  const keyObj = parsePieceKeyObj(song?.key);
+  const romans = bars.map(b => b.roman || '');
+  const symbols = bars.map(b => b.symbol || '');
+  const links = [];
+  const addLink = (unitId, label, why) => {
+    if (links.length >= 4 || links.some(x => x.unitId === unitId)) return;
+    links.push({ unitId, day: resolveUnitDay(courseUnits, unitId), label, why });
+  };
+
+  // 1. Hit-Song Loop (I, V, vi, IV all present)
+  const romSet = new Set(romans);
+  if (romSet.has('I') && romSet.has('V') && romSet.has('vi') && romSet.has('IV')) {
+    addLink('L2U1', 'Hit-Song Loop (I–V–vi–IV)', 'Uses the 4-chord pop backbone (Home → Tension → Emotional → Journey).');
+  }
+
+  // 2. Gospel / Pop Turnaround (IV -> I/3 slash bass OR classic IV -> I plagal turnaround)
+  const slashExample = symbols.find(s => s.includes('/'));
+  const hasPlagalTurnaround = bars.some((b, i) => i > 0 && b.roman === 'I' && bars[i - 1].roman === 'IV');
+  if (slashExample) {
+    const hasSlashTurnaround = bars.some((b, i) => i > 0 && b.symbol.includes('/') && bars[i - 1].roman === 'IV');
+    if (hasSlashTurnaround) {
+      addLink('L4U3', 'Gospel/Pop Turnaround', `Walks smoothly through ${slashExample} in the bass.`);
+    }
+    addLink('L2U3', 'Slash Chords & Walking Bass', `Uses ${slashExample} so the left hand glides by step.`);
+  } else if (hasPlagalTurnaround) {
+    addLink('L4U3', 'Gospel/Pop Turnaround (IV → I)', 'Walks smoothly from IV back to Home (I) — try adding the descending bass line!');
+  }
+
+  // 3. Jazz ii-V-I
+  const hasIiVI = romans.some((r, i) => /^ii/.test(r) && /^V/.test(romans[i + 1] || '') && /^I($|maj)/.test(romans[i + 2] || ''));
+  if (hasIiVI) {
+    addLink('L4U1', 'Silky Jazz ii–V–I', 'Features a classic ii → V → I cadence that melts smoothly home.');
+  }
+
+  // 4. Borrowed minor (iv, bVII, bVI)
+  const borrowedBar = bars.find(b => ['iv', 'bVII', 'bVI', 'bIII'].includes(b.roman));
+  if (borrowedBar) {
+    addLink('L3U2', 'Borrowed Minor Color', `Borrows ${borrowedBar.symbol} (${borrowedBar.roman}) for bittersweet emotional lift.`);
+  }
+
+  // 5. Secondary Dominant (V/vi, V/ii, V/V, V/IV, or non-diatonic dom7)
+  const secDomBar = bars.find(b => /^V\//.test(b.roman || ''));
+  if (secDomBar) {
+    addLink('L3U3', 'Secondary Dominant Spice', `${secDomBar.symbol} (${secDomBar.roman}) acts as a magnetic pull into the next chord.`);
+  }
+
+  // 6. Warm 7th chords
+  const seventhBar = bars.find(b => /(maj7|m7|dim7|7)$/.test(b.baseSymbol || b.symbol || ''));
+  if (seventhBar) {
+    addLink('L3U1', 'Warm 7th Chords', `Colors the progression with ${seventhBar.symbol} for lush 4-note warmth.`);
+  }
+
+  // 7. Sus / add9 colors
+  const susBar = bars.find(b => /(sus|add9|9)/.test(b.baseSymbol || b.symbol || ''));
+  if (susBar) {
+    addLink('L3U5', 'Sus & Add9 Colors', `Uses ${susBar.symbol} to add shimmer and gentle suspension.`);
+  }
+
+  // 8. 3/4 Meter
+  if (song?.beatsPerMeasure === 3) {
+    addLink('L2U5', '3/4 Waltz Flow', 'Flows in 3/4 time — feel the warm 1-2-3 sway.');
+  }
+
+  // 9. Non-C key fluency
+  if (keyObj.root !== 0) {
+    addLink('L4U2', `${keyObj.label} Fluency`, `Great real-song workout for playing smoothly in ${keyObj.label}.`);
+  }
+
+  // Always fill up to 3 solid theory connections with foundational lessons
+  addLink('L1U4', 'Shared-Note Voice Leading', 'Hold common notes between chords so your right hand barely jumps.');
+  addLink('L1U2', '3 Chord Jobs (I–IV–V)', 'Hear how every bar plays Home, Journey, or Tension.');
+  addLink('L1U3', 'Half-Step Magnets', 'Notice the half-step pulls that make chord changes feel inevitable.');
+
+  return links.slice(0, 4);
+}
+
+
 
 // ----- app.js -----
 // ============================================================================
@@ -11711,6 +12115,9 @@ function initApp() {
     practiceViewMode: ['sheet', 'waterfall', 'both'].includes(rawSaved?.practiceViewMode)
       ? rawSaved.practiceViewMode
       : 'both', // 'sheet' | 'waterfall' | 'both'
+    showTheoryOverlay: rawSaved?.showTheoryOverlay !== false,
+    repTheoryAnalysis: null,
+    returnToSource: null,
     repSheetCursorTimer: null,
     repSheetCacheKey: '',
     songSheetScore: null,
@@ -11871,6 +12278,7 @@ function initApp() {
       savedDrills: sanitizeSavedDrills(state.savedDrills),
       cueFadingMode: state.cueFadingMode,
       practiceViewMode: state.practiceViewMode,
+      showTheoryOverlay: state.showTheoryOverlay,
       repPassCounts: state.repPassCounts,
     });
   }
@@ -13189,6 +13597,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     renderSkillProfileDrawer();
     renderTodaySessionCard();
     renderPlacementPanel();
+    syncReturnToSourceButton();
     updateTopBadges();
   }
 
@@ -13277,6 +13686,129 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     if (songSheetWrap) songSheetWrap.classList.toggle('hidden', mode === 'waterfall');
   }
 
+  function syncTheoryToggleButtons() {
+    const on = !!state.showTheoryOverlay;
+    ['repTheoryToggleBtn', 'songTheoryToggleBtn'].forEach(id => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.textContent = on ? 'Theory: On' : 'Theory: Off';
+      btn.classList.toggle('border-[var(--warning)]', on);
+      btn.classList.toggle('text-[var(--warning)]', on);
+      btn.classList.toggle('border-[var(--card-border)]', !on);
+      btn.classList.toggle('text-[var(--muted-foreground)]', !on);
+    });
+    const repCard = $('repTheoryCard');
+    if (repCard) repCard.classList.toggle('hidden', !on);
+    const songPlayTheory = $('songPlayTheoryWrap');
+    if (songPlayTheory) songPlayTheory.classList.toggle('hidden', !on);
+  }
+
+  function syncReturnToSourceButton() {
+    const btn = $('returnToSourceBtn');
+    if (!btn) return;
+    const src = state.returnToSource;
+    if (!src) {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.textContent = `← Back to ${src.label}`;
+    btn.classList.remove('hidden');
+  }
+
+  function openTheoryUnitFromSource(unitId, dayNum, sourceInfo) {
+    state.returnToSource = sourceInfo || null;
+    if (state.tab !== 'coach') {
+      switchTab('coach');
+    }
+    jumpToCourseUnit(dayNum, 0);
+    state.lessonBanner = sourceInfo?.why
+      ? `🎓 From ${sourceInfo.label}: ${sourceInfo.why}`
+      : `🎓 Reviewing ${unitId} from ${sourceInfo?.label || 'your song'}`;
+    renderCoachTab();
+    syncReturnToSourceButton();
+  }
+
+  function returnToPreviousSource() {
+    const src = state.returnToSource;
+    if (!src) return;
+    state.returnToSource = null;
+    syncReturnToSourceButton();
+    if (src.kind === 'song') {
+      switchTab('sheet');
+      state.songStage = src.stage || 'play';
+      if (Number.isFinite(src.barIdx) && state.activeSong?.bars?.length) {
+        state.songBarIdx = Math.max(0, Math.min(state.activeSong.bars.length - 1, src.barIdx));
+      }
+      renderSongTab();
+      return;
+    }
+    if (src.kind === 'piece') {
+      if (state.tab !== 'coach') switchTab('coach');
+      jumpToCourseUnit(src.day || state.currentDay, 0);
+      if (src.importedPiece) state.repImportedPiece = src.importedPiece;
+      state.repSectionIdx = Number.isFinite(src.sectionIdx) ? src.sectionIdx : -1;
+      state.repShowPrepSteps = false;
+      renderCoachTab();
+    }
+  }
+
+  function toggleTheoryOverlay() {
+    state.showTheoryOverlay = !state.showTheoryOverlay;
+    persist();
+    syncTheoryToggleButtons();
+    if (isRepertoirePanelVisible()) {
+      const piece = getActiveRepertoirePiece();
+      if (piece) renderRepertoireSheetMusic(piece, getActiveRepSectionBounds(piece));
+      if (state.pieceActive && state.repMode === 'wait') syncWaitModeVisuals();
+    }
+    if (state.tab === 'sheet' && state.activeSong) {
+      renderSongTab();
+    }
+  }
+
+  function updateRepTheorySpotlight(activeBar = null) {
+    syncTheoryToggleButtons();
+    const spotEl = $('repTheorySpotlight');
+    const analysis = state.repTheoryAnalysis;
+    if (!spotEl || !analysis || !state.showTheoryOverlay) return;
+
+    const barInfo = Number.isFinite(activeBar) && activeBar >= 1 ? analysis.bars[activeBar - 1] : null;
+    if (barInfo && (barInfo.tip || barInfo.symbol)) {
+      const tag = barInfo.symbol
+        ? `${barInfo.symbol}${barInfo.roman ? ` (${barInfo.roman})` : ''}${barInfo.role ? ` · ${barInfo.role}` : ''}`
+        : `Bar ${activeBar}`;
+      spotEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-[var(--card)] border border-[var(--warning)] font-mono font-bold text-[11px] text-[var(--warning)]">Bar ${activeBar} · ${escapeHtml(tag)}</span><span>${escapeHtml(barInfo.tip)}</span>`;
+      return;
+    }
+
+    const secIdx = state.repSectionIdx;
+    if (secIdx >= 0 && analysis.sections?.[secIdx]) {
+      const secObj = analysis.sections[secIdx];
+      spotEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-[var(--card)] border border-[var(--primary)] font-mono font-bold text-[11px] text-[var(--primary)]">${escapeHtml(secObj.title)}</span><span>${escapeHtml(secObj.summary)}</span>`;
+      return;
+    }
+
+    spotEl.innerHTML = `<span class="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-[var(--card)] border border-[var(--primary)] font-mono font-bold text-[11px] text-[var(--primary)]">Harmony Map · ${escapeHtml(analysis.keyLabel)}</span><span>${escapeHtml(analysis.overview)}</span>`;
+  }
+
+  function renderTheoryUnitChips(containerEl, concepts, sourceFactory) {
+    if (!containerEl) return;
+    containerEl.innerHTML = '';
+    (concepts || []).forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.theoryUnit = c.unitId;
+      btn.title = c.why || `Open ${c.unitId}`;
+      btn.className = 'px-2 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-[11px] font-semibold text-[var(--foreground)] cursor-pointer text-left';
+      btn.innerHTML = `<span class="font-mono text-[var(--primary)]">${escapeHtml(c.unitId)}</span> · ${escapeHtml(c.label)}`;
+      btn.addEventListener('click', () => {
+        const src = typeof sourceFactory === 'function' ? sourceFactory(c) : null;
+        openTheoryUnitFromSource(c.unitId, c.day, src);
+      });
+      containerEl.appendChild(btn);
+    });
+  }
+
   function setPracticeViewMode(mode) {
     if (!['sheet', 'waterfall', 'both'].includes(mode)) return;
     state.practiceViewMode = mode;
@@ -13309,6 +13841,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       state.repSheetCursorTimer = null;
     }
     const msPerBeat = 60000 / Math.max(30, effectiveBpm || 90);
+    let lastSpotlightBar = -1;
     const tick = () => {
       if (!state.pieceActive && !state.repDemoPlaying) {
         clearInterval(state.repSheetCursorTimer);
@@ -13325,6 +13858,10 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         hand,
         cueMode,
       });
+      if (curBar !== lastSpotlightBar) {
+        lastSpotlightBar = curBar;
+        updateRepTheorySpotlight(curBar);
+      }
     };
     tick();
     state.repSheetCursorTimer = setInterval(tick, 75);
@@ -13332,10 +13869,24 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
   function renderRepertoireSheetMusic(piece, sec) {
     syncPracticeViewButtons();
+    syncTheoryToggleButtons();
     const wrap = $('repSheetMusicWrap');
     const body = $('repSheetMusicBody');
-    if (!wrap || !body || !piece) return;
-    if (state.practiceViewMode === 'waterfall') return;
+    if (!piece) return;
+
+    const analysis = analyzePieceTheory(piece, COURSE_UNITS);
+    state.repTheoryAnalysis = analysis;
+    updateRepTheorySpotlight(state.pieceActive && state.repSession?.getCurrentSlice() ? state.repSession.getCurrentSlice().bar : null);
+    renderTheoryUnitChips($('repTheoryUnits'), analysis.concepts, (c) => ({
+      kind: 'piece',
+      day: state.currentDay,
+      importedPiece: state.repImportedPiece,
+      sectionIdx: state.repSectionIdx,
+      label: piece.title,
+      why: c.why,
+    }));
+
+    if (!wrap || !body || state.practiceViewMode === 'waterfall') return;
 
     const cueLabels = { full: 'Full (note letters)', ghost: 'Ghost (ledger hints)', memory: 'Memory (sight-read)' };
     const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'C Major');
@@ -13347,10 +13898,10 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     if (hintEl) {
       hintEl.textContent = state.repSectionIdx === -1 && piece.sections?.length > 1
         ? 'Tap any bar to loop its 4-bar section'
-        : 'Tap any bar to hear that measure';
+        : 'Tap any bar to hear & inspect its harmony';
     }
 
-    const cacheKey = `${piece.id}|${sec.startBar}|${sec.endBar}|${state.repHand}|${state.cueFadingMode}|${piece.notes?.length || 0}`;
+    const cacheKey = `${piece.id}|${sec.startBar}|${sec.endBar}|${state.repHand}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}|${piece.notes?.length || 0}`;
     if (state.repSheetCacheKey !== cacheKey || !body.innerHTML) {
       state.repSheetCacheKey = cacheKey;
       delete body.dataset.lastScrolledSystem;
@@ -13360,6 +13911,8 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         barsPerSystem: 4,
         hand: state.repHand,
         cueMode: state.cueFadingMode,
+        chordMarkers: analysis.chordMarkers,
+        showTheory: state.showTheoryOverlay,
       });
     }
   }
@@ -13432,6 +13985,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       b.dataset.active = Math.abs(Number(b.dataset.speed) - state.repSpeed) < 0.01 ? 'true' : 'false';
     });
     syncPracticeViewButtons();
+    syncTheoryToggleButtons();
 
     $('repDemoBtn').textContent = state.repDemoPlaying ? '■ Stop Demo' : '▶ Audiate / Demo';
     $('repStartBtn').textContent = state.pieceActive ? '■ Stop' : '▶ Practice';
@@ -13464,7 +14018,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       });
     }
 
-    // Render interactive Grand Staff Sheet Music for the active section
+    // Render interactive Grand Staff Sheet Music + Theory Connections for the active section
     renderRepertoireSheetMusic(piece, sec);
 
     // Live status strip
@@ -13517,6 +14071,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         cueMode: state.cueFadingMode,
         autoScroll: false,
       });
+      updateRepTheorySpotlight(null);
       return;
     }
     waterfall.setPlaybackCursorMs(slice.startMs);
@@ -13528,6 +14083,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       hand: session.hand,
       cueMode: state.cueFadingMode,
     });
+    updateRepTheorySpotlight(slice.bar);
 
     const handLabel = session.hand === 'rh' ? 'RH' : (session.hand === 'lh' ? 'LH' : 'Both');
     const accompHint = session.hand === 'rh'
@@ -14075,6 +14631,15 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
   }
 
   function renderSongWhy(song) {
+    const links = analyzeSongTheoryLinks(song, COURSE_UNITS);
+    renderTheoryUnitChips($('songWhyTheoryLinks'), links, (c) => ({
+      kind: 'song',
+      title: song.title,
+      stage: 'why',
+      barIdx: state.songBarIdx,
+      label: song.title,
+      why: c.why,
+    }));
     const list = $('songInsightsList');
     list.innerHTML = '';
     song.insights.forEach(item => {
@@ -14142,6 +14707,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
   function renderSongSheetMusic(song) {
     syncPracticeViewButtons();
+    syncTheoryToggleButtons();
     const cueBtn = $('songCueFadeBadge');
     if (cueBtn) {
       const cueLabels = { full: 'Guides: Full', ghost: 'Guides: Ghost', memory: 'Guides: Memory' };
@@ -14152,13 +14718,25 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       cueBtn.classList.toggle('text-[var(--primary)]', state.cueFadingMode !== 'memory');
     }
 
+    if (song) {
+      const links = analyzeSongTheoryLinks(song, COURSE_UNITS);
+      renderTheoryUnitChips($('songPlayTheoryLinks'), links, (c) => ({
+        kind: 'song',
+        title: song.title,
+        stage: 'play',
+        barIdx: state.songBarIdx,
+        label: song.title,
+        why: c.why,
+      }));
+    }
+
     const wrap = $('songSheetMusicWrap');
     const body = $('songSheetMusicBody');
     if (!wrap || !body || !song) return;
     if (state.practiceViewMode === 'waterfall') return;
 
     const barsSig = (song.bars || []).map(b => `${b.symbol}:${b.beats || ''}`).join(',');
-    const cacheKey = `${song.title}|${song.bars?.length || 0}|${state.songStyle}|${state.cueFadingMode}|${barsSig}`;
+    const cacheKey = `${song.title}|${song.bars?.length || 0}|${state.songStyle}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}|${barsSig}`;
     if (state.songSheetCacheKey !== cacheKey || !body.innerHTML || !state.songSheetScore) {
       const arr = arrangeSongForPiano(song, { startBar: 0, style: state.songStyle, speed: 1.0 });
       const score = buildSheetScoreFromSong(song, arr);
@@ -14178,6 +14756,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         barsPerSystem: 4,
         hand: 'both',
         cueMode: state.cueFadingMode,
+        showTheory: state.showTheoryOverlay,
       });
     }
 
@@ -16573,6 +17152,9 @@ ${baseChart}`,
       renderRepertoirePanel();
     });
   });
+  $('returnToSourceBtn').addEventListener('click', returnToPreviousSource);
+  $('repTheoryToggleBtn').addEventListener('click', toggleTheoryOverlay);
+  $('songTheoryToggleBtn').addEventListener('click', toggleTheoryOverlay);
   document.querySelectorAll('.rep-view-btn, .song-view-btn').forEach(btn => {
     btn.addEventListener('click', () => setPracticeViewMode(btn.dataset.view));
   });
@@ -16589,10 +17171,11 @@ ${baseChart}`,
         state.repSectionIdx = secIdx;
         state.repLiveStatus = `Looping ${piece.sections[secIdx].label} — tap ▶ Practice or ▶ Audiate / Demo!`;
         renderRepertoirePanel();
+        updateRepTheorySpotlight(barNum);
         return;
       }
     }
-    // Otherwise audiate a crisp preview of the tapped measure
+    // Otherwise audiate a crisp preview of the tapped measure and spotlight its theory
     const bpm = Math.round((piece.bpm || 100) * state.repSpeed);
     const msPerBeat = 60000 / Math.max(40, bpm);
     const barStartBeat = (barNum - 1) * (piece.beatsPerMeasure || 4);
@@ -16612,6 +17195,7 @@ ${baseChart}`,
         cueMode: state.cueFadingMode,
         autoScroll: false,
       });
+      updateRepTheorySpotlight(barNum);
     }
   });
   $('repSaveDrillBtn').addEventListener('click', saveActiveAiDrill);

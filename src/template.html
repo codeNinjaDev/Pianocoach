@@ -462,6 +462,7 @@
             <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 24</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
+            <button id="returnToSourceBtn" type="button" class="hidden px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-xs font-bold text-[var(--primary)] cursor-pointer">← Back to Piece</button>
             <div id="lessonStepDots" class="flex items-center gap-1"></div>
             <button id="toggleRoadmapBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--foreground)] cursor-pointer">All 4 Levels ▾</button>
             <button id="toggleSkillProfileBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--primary)] cursor-pointer">Skill Profile ▾</button>
@@ -571,6 +572,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <button id="repSaveDrillBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">★ Save Drill</button>
+            <button id="repTheoryToggleBtn" type="button" title="Show Roman numerals, chord jobs & live theory insights on the staff" class="px-2.5 py-1 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-mono font-semibold cursor-pointer">Theory: On</button>
             <button id="repCueFadeBadge" type="button" title="Adaptive Cue Fading: Full -> Ghost -> Memory (auto-advances after clean passes, or tap to cycle)" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full (0/2)</button>
             <label class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">
               Upload .mid
@@ -621,10 +623,19 @@
             <span id="repSheetMeta" class="font-semibold text-[var(--foreground)]">Sheet Music · Grand Staff</span>
             <span id="repSheetCueHint">Tap any bar to loop that 4-bar section</span>
           </div>
-          <div id="repSheetMusicBody" class="max-h-[250px] sm:max-h-[300px] overflow-y-auto overflow-x-hidden text-[var(--foreground)] space-y-1"></div>
+          <div id="repSheetMusicBody" class="max-h-[275px] sm:max-h-[320px] overflow-y-auto overflow-x-hidden snap-y snap-mandatory text-[var(--foreground)] space-y-1"></div>
         </div>
 
-        <!-- Row 5: Live Wait/Flow Status Strip -->
+        <!-- Row 5: Live Music Theory Connection (Bar/Phrase Spotlight + Clickable Course Lessons) -->
+        <div id="repTheoryCard" class="p-2.5 sm:p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2 text-xs">
+          <div id="repTheorySpotlight" class="text-[var(--foreground)] leading-relaxed"></div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-mono font-semibold text-[var(--muted-foreground)]">Theory Lessons in This Piece:</span>
+            <div id="repTheoryUnits" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- Row 6: Live Wait/Flow Status Strip -->
         <div id="repLivePrompt" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm font-medium text-[var(--foreground)] leading-snug"></div>
       </div>
 
@@ -755,7 +766,11 @@
         </div>
 
         <!-- Stage 2: Why It Works -->
-        <div id="song-stage-why" class="hidden space-y-2">
+        <div id="song-stage-why" class="hidden space-y-2.5">
+          <div id="songWhyTheoryWrap" class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1.5 text-xs">
+            <div class="font-bold text-[var(--foreground)]">🎓 Course Theory Inside This Song <span class="font-normal text-[var(--muted-foreground)]">(tap any lesson to practice the concept)</span></div>
+            <div id="songWhyTheoryLinks" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
           <div id="songInsightsList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
         </div>
 
@@ -778,6 +793,7 @@
                 <button type="button" class="song-view-btn px-2 py-1 rounded-md border cursor-pointer" data-view="waterfall" data-active="false">Waterfall</button>
                 <button type="button" class="song-view-btn px-2 py-1 rounded-md border cursor-pointer" data-view="both" data-active="true">Both</button>
               </div>
+              <button id="songTheoryToggleBtn" type="button" title="Show Roman numerals & connected Course theory lessons" class="px-2 py-1 rounded-md border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-mono font-semibold cursor-pointer">Theory: On</button>
               <button id="songCueFadeBadge" type="button" title="Cycle note letters on Sheet Music: Full -> Ghost -> Memory" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full</button>
               <button id="songHintBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Show Keys: On</button>
               <button id="songMetronomeBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">Click: Off</button>
@@ -798,10 +814,14 @@
               <span id="songSheetMeta" class="font-semibold text-[var(--foreground)]">Two-Hand Arrangement · Grand Staff</span>
               <span id="songSheetCueHint">Tap any measure to jump there</span>
             </div>
-            <div id="songSheetMusicBody" class="max-h-[250px] sm:max-h-[300px] overflow-y-auto overflow-x-hidden text-[var(--foreground)] space-y-1"></div>
+            <div id="songSheetMusicBody" class="max-h-[275px] sm:max-h-[320px] overflow-y-auto overflow-x-hidden snap-y snap-mandatory text-[var(--foreground)] space-y-1"></div>
           </div>
           <div id="songPlayBars" class="flex flex-wrap items-start gap-1.5"></div>
           <div id="songBarWhy" class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--foreground)]"></div>
+          <div id="songPlayTheoryWrap" class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="text-[11px] font-mono font-semibold text-[var(--muted-foreground)]">🎓 Theory Lessons in This Song:</span>
+            <div id="songPlayTheoryLinks" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
         </div>
       </div>
     </section>
