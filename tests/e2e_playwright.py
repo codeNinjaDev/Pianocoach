@@ -961,8 +961,55 @@ def run_tests():
         open_roadmap_unit("level4Grid", "L4U5")
         assert bc_page.locator("#repertoirePanel").is_visible() and "Prelude in C Major" in bc_page.locator("#repPieceTitle").inner_text()
         assert bc_page.locator("#repSheetMusicBody .sheet-theory-tag").count() >= 4
+
+        # =====================================================================
+        # 13. Jam Studio: Uncluttered 2-Mode Switch, 4 Voicing Flavors,
+        #     Bar Editor, Safe Notes Keyboard Guide, Melody Partner & Looper
+        # =====================================================================
+        bc_page.locator('.main-tab-btn[data-tab="jam"]').click()
+        assert bc_page.locator("#jamCompassPane").is_visible() and bc_page.locator("#jamStudioPane").is_hidden()
+        bc_page.locator('.jam-sub-btn[data-jam-sub="studio"]').click()
+        assert bc_page.locator("#jamStudioPane").is_visible() and bc_page.locator("#jamCompassPane").is_hidden(), "Jam Studio must swap cleanly without stacking over Compass"
+        assert bc_page.locator("#jamLoopBarsGrid button").count() == 4, "Jam Studio should display 4 chord bars"
+
+        # Test Voicing Flavors: Pop -> Cadd9 / Fmaj7, Jazz -> Cmaj7 / G7
+        bc_page.locator('.jam-flavor-btn[data-flavor="pop"]').click()
+        bars_pop_txt = bc_page.locator("#jamLoopBarsGrid").inner_text()
+        assert "Cadd9" in bars_pop_txt and "Fmaj7" in bars_pop_txt, f"Pop flavor should upgrade triads, got {bars_pop_txt}"
+        bc_page.locator('.jam-flavor-btn[data-flavor="jazz"]').click()
+        assert "Cmaj7" in bc_page.locator("#jamLoopBarsGrid").inner_text()
+
+        # Test Safe Notes keyboard highlighting & dock legend switch
+        assert bc_page.locator("#hintLegendGreen").inner_text() == "Chord Tone"
+        assert bc_page.locator("#hintLegendAmber").inner_text() == "Safe Scale"
+        assert bc_page.locator("#pianoKeys button.is-hint-common").count() >= 3
+
+        # Test Inline Bar Chord Editor
+        bc_page.locator('#jamLoopBarsGrid button[data-jam-bar="1"]').click()
+        assert bc_page.locator("#jamBarEditorRow").is_visible()
+        bc_page.locator('#jamBarPaletteChips button[data-palette-chord="Dm"]').click()
+        assert bc_page.locator("#jamBarEditorRow").is_hidden()
+        assert "Dm7" in bc_page.locator('#jamLoopBarsGrid button[data-jam-bar="1"]').inner_text()
+
+        # Test Generate Melody Partner + Live Grand Staff + Start/Stop Loop
+        bc_page.locator("#jamGenMelodyBtn").click()
+        assert bc_page.locator("#jamClearMelodyBtn").is_visible(), "Clear Melody should appear once melody is generated"
+        assert "Theory Melody" in bc_page.locator("#jamMelodyBadge").inner_text()
+        assert bc_page.locator("#jamSheetBody .sheet-note-col").count() >= 10
+        bc_page.locator("#jamPlayLoopBtn").click()
+        assert "Stop Loop" in bc_page.locator("#jamPlayLoopBtn").inner_text()
+        bc_page.wait_for_timeout(250)
+        bc_page.screenshot(path=f"{SCREENSHOT_DIR}/10_jam_studio_tablet.png", full_page=False)
+        bc_page.locator("#jamPlayLoopBtn").click()
+        assert "Start Loop" in bc_page.locator("#jamPlayLoopBtn").inner_text()
+
+        # Verify zero horizontal overflow on mobile 390x844 in Jam Studio
+        bc_page.set_viewport_size({"width": 390, "height": 844})
+        bc_page.wait_for_timeout(100)
+        jam_overflow = bc_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert jam_overflow <= 2, f"Mobile horizontal overflow on Jam Studio: {jam_overflow}px"
         bc_page.close()
-        print("  PASS  Blended Course Live Chord Staff, Rests, Staccato, Multi-Drill Labs, 6/8, 12-Bar Blues, Für Elise & Bach Prelude verified")
+        print(f"  PASS  Blended Course + Jam Studio (Flavors, Bar Editor, Safe Notes, AI/Local Melody Partner, Looper, mobile={jam_overflow}px) verified")
 
         browser.close()
 

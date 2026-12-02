@@ -2035,6 +2035,98 @@ test('analyzePieceTheory & analyzeSongTheoryLinks connect classical pieces, cust
   assert.ok(autLinks.some(l => l.unitId === 'L3U1' || l.unitId === 'L4U1'), 'Autumn Leaves should link to 7th / Jazz ii-V-I unit');
 });
 
+// ============================================================================
+// 15. Jam Studio: Voicing Flavors, MIDI Loop Extraction, Safe Notes & Melody Partner
+// ============================================================================
+import {
+  JAM_GROOVES,
+  JAM_FLAVORS,
+  JAM_PRESETS,
+  buildPresetBars,
+  getDiatonicPaletteForKey,
+  applyVoicingFlavor,
+  extractChordLoopFromMidiTake,
+  getSafeNotesForChordBar,
+  generateOfflineMelodyForLoop,
+  buildGeminiMelodyPromptPayload,
+  parseAndValidateAiMelody,
+  buildJamSheetScore,
+} from '../src/jam_studio.js';
+
+console.log('\n15. Jam Studio: Looper, 4 Voicing Flavors, Safe Notes & AI Melody Partner');
+
+test('applyVoicingFlavor transforms 1-5-6-4 across Triads, Smooth, Pop (add9/7) and Jazz Shell voicings', () => {
+  const key = { root: 0, mode: 'maj', label: 'C Major' };
+  const raw = buildPresetBars('pop_1564', key);
+  assert.deepEqual(raw.map(b => b.symbol), ['C', 'G', 'Am', 'F']);
+
+  const triads = applyVoicingFlavor(raw, 'triads', key);
+  assert.equal(triads[0].symbol, 'C');
+
+  const smooth = applyVoicingFlavor(raw, 'smooth', key);
+  assert.ok(smooth[1].sharedMidis.length >= 1, 'Smooth C -> G must keep shared note G');
+  assert.ok(smooth[3].sharedMidis.length >= 2, 'Smooth Am -> F must keep 2 shared notes (A, C)');
+
+  const pop = applyVoicingFlavor(raw, 'pop', key);
+  assert.deepEqual(pop.map(b => b.symbol), ['Cadd9', 'G6', 'Am7', 'Fmaj7']);
+
+  const jazz = applyVoicingFlavor(raw, 'jazz', key);
+  assert.deepEqual(jazz.map(b => b.symbol), ['Cmaj7', 'G7', 'Am7', 'Fmaj7']);
+  assert.equal(jazz[0].lhMidis.length, 2, 'Jazz flavor should build 2-note LH shell bass');
+});
+
+test('extractChordLoopFromMidiTake detects 4-bar chord loop from raw MIDI events & getSafeNotesForChordBar separates chord vs scale tones', () => {
+  const events = [
+    { t: 0, type: 'noteOn', midi: 60 }, { t: 10, type: 'noteOn', midi: 64 }, { t: 20, type: 'noteOn', midi: 67 },
+    { t: 1000, type: 'noteOn', midi: 55 }, { t: 1010, type: 'noteOn', midi: 59 }, { t: 1020, type: 'noteOn', midi: 62 },
+    { t: 2000, type: 'noteOn', midi: 57 }, { t: 2010, type: 'noteOn', midi: 60 }, { t: 2020, type: 'noteOn', midi: 64 },
+    { t: 3000, type: 'noteOn', midi: 53 }, { t: 3010, type: 'noteOn', midi: 57 }, { t: 3020, type: 'noteOn', midi: 60 },
+  ];
+  const key = { root: 0, mode: 'maj', label: 'C Major' };
+  const loop = extractChordLoopFromMidiTake(events, key, 4);
+  assert.equal(loop.length, 4);
+  assert.deepEqual(loop.map(b => b.symbol), ['C', 'G', 'Am', 'F']);
+
+  const safePop = getSafeNotesForChordBar(loop[0], key, 'ballad', 60, 72);
+  assert.ok(safePop.chordToneMidis.includes(60) && safePop.chordToneMidis.includes(64) && safePop.chordToneMidis.includes(67));
+  assert.ok(safePop.scaleMidis.includes(62) && !safePop.scaleMidis.includes(61), 'D4 is safe in C Major, C#4 is not');
+
+  const safeBlues = getSafeNotesForChordBar(loop[0], key, 'blues', 60, 72);
+  assert.ok(safeBlues.blueNoteMidis.includes(63), 'Blues mode must include blue note Eb4 (63)');
+});
+
+test('Offline + Gemini 4 Hydrogen AI Melody Partner generate valid, playable melodies and engrave cleanly on Grand Staff', () => {
+  const key = { root: 0, mode: 'maj', label: 'C Major' };
+  const bars = applyVoicingFlavor(buildPresetBars('pop_1564', key), 'pop', key);
+
+  const mel1 = generateOfflineMelodyForLoop(bars, { key, groove: 'ballad', variation: 1 });
+  const mel2 = generateOfflineMelodyForLoop(bars, { key, groove: 'waltz', variation: 2 });
+  assert.equal(mel1.source, 'local');
+  assert.ok(mel1.notes.length >= 10, '4-bar ballad melody should have >=10 notes');
+  assert.equal(mel2.beatsPerMeasure, 3, 'Waltz melody must use 3/4 meter');
+  assert.ok(mel1.notes.every(n => n.midi >= 60 && n.midi <= 84 && n.dur > 0));
+
+  const payload = buildGeminiMelodyPromptPayload(bars, { key, groove: 'bossa', bpm: 98, variation: 1 });
+  assert.equal(payload.generationConfig.responseMimeType, 'application/json');
+  assert.equal(payload.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
+
+  const aiMel = parseAndValidateAiMelody(
+    '```json\n{"title":"Sunset Hook","tip":"Targets chord 3rds on downbeats.","notes":[{"bar":1,"offset":0,"dur":1,"midi":76},{"bar":1,"offset":2,"dur":1,"midi":72},{"bar":2,"offset":0,"dur":2,"midi":74},{"bar":3,"offset":0,"dur":1,"midi":72},{"bar":4,"offset":0,"dur":2,"midi":69}]}\n```',
+    bars,
+    'ballad'
+  );
+  assert.equal(aiMel.source, 'ai');
+  assert.equal(aiMel.title, 'Sunset Hook');
+  assert.equal(aiMel.notes.length, 5);
+  assert.throws(() => parseAndValidateAiMelody('not json', bars, 'ballad'));
+
+  const score = buildJamSheetScore(bars, aiMel, { key, groove: 'ballad', bpm: 84 });
+  const svg = renderGrandStaffSvg(score, { startBar: 1, endBar: 4, chordMarkers: score.chordMarkers, showTheory: true });
+  assert.ok(svg.includes('Cadd9') && svg.includes('Fmaj7') && svg.includes('sheet-note-col'));
+  const palette = getDiatonicPaletteForKey(key);
+  assert.ok(palette.length >= 8 && palette.some(c => c.symbol === 'Dm' && c.roman === 'ii') && palette.some(c => c.symbol === 'G7' && c.roman === 'V7'));
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);
 
 

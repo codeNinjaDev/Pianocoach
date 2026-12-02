@@ -65,7 +65,11 @@
     .rep-mode-btn[data-active="true"],
     .rep-speed-btn[data-active="true"],
     .rep-view-btn[data-active="true"],
-    .song-view-btn[data-active="true"] {
+    .song-view-btn[data-active="true"],
+    .jam-sub-btn[data-active="true"],
+    .jam-flavor-btn[data-active="true"],
+    .jam-groove-btn[data-active="true"],
+    .jam-role-btn[data-active="true"] {
       background: var(--background);
       color: var(--foreground);
       border-color: var(--primary);
@@ -79,7 +83,11 @@
     .rep-mode-btn[data-active="false"],
     .rep-speed-btn[data-active="false"],
     .rep-view-btn[data-active="false"],
-    .song-view-btn[data-active="false"] {
+    .song-view-btn[data-active="false"],
+    .jam-sub-btn[data-active="false"],
+    .jam-flavor-btn[data-active="false"],
+    .jam-groove-btn[data-active="false"],
+    .jam-role-btn[data-active="false"] {
       color: var(--muted-foreground);
       border-color: transparent;
     }
@@ -938,60 +946,160 @@
     <!-- ================================================================ -->
     <!-- VIEW 4: FREE JAM & LIVE CHORD COMPASS                            -->
     <!-- ================================================================ -->
-    <section id="view-jam" class="hidden space-y-4">
-      <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-bold text-[var(--foreground)]">Live Chord Compass — What Goes Next &amp; Why</h2>
-            <p id="jamHeader" class="text-xs text-[var(--muted-foreground)]">Play keys below or pick a starter chord to explore progressions:</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <button id="jamDetectedKeyPill" type="button" title="Tap to hear &amp; highlight Home base for this key" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Detected: C Major</button>
-            <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
-              <span>Key</span>
-              <select id="keySelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs">
-                <option value="auto">Auto-Detect</option>
-                <option value="0:maj">C Major</option>
-                <option value="7:maj">G Major</option>
-                <option value="2:maj">D Major</option>
-                <option value="9:maj">A Major</option>
-                <option value="4:maj">E Major</option>
-                <option value="5:maj">F Major</option>
-                <option value="10:maj">Bb Major</option>
-                <option value="3:maj">Eb Major</option>
-                <option value="8:maj">Ab Major</option>
-                <option value="9:min">A Minor</option>
-                <option value="4:min">E Minor</option>
-                <option value="2:min">D Minor</option>
-                <option value="7:min">G Minor</option>
-                <option value="0:min">C Minor</option>
-              </select>
-            </label>
-          </div>
+    <section id="view-jam" class="hidden space-y-3">
+      <!-- Clean Top Switcher: Chord Compass vs Jam Studio + Shared Key Control -->
+      <div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="tablist" aria-label="Jam Mode">
+          <button type="button" class="jam-sub-btn px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="compass" data-active="true">🧭 Chord Compass</button>
+          <button type="button" class="jam-sub-btn px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="studio" data-active="false">🎹 Jam Studio · AI Melody</button>
         </div>
-
-        <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--card-border)] text-xs">
-          <label for="jamSongInput" class="text-[var(--muted-foreground)] font-medium shrink-0">Practicing:</label>
-          <input id="jamSongInput" type="text" list="jamSongDatalist" placeholder="Optional song name (e.g. Hey Jude, Let It Be, Vienna)…" class="flex-1 min-w-[180px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1 text-xs focus:outline-none focus:border-[var(--primary)]" />
-          <datalist id="jamSongDatalist"></datalist>
-          <button id="jamSongClearBtn" type="button" aria-label="Clear song" class="hidden px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
-          <span id="jamSongContextBadge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)]"></span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="jamDetectedKeyPill" type="button" title="Tap to hear &amp; highlight Home base for this key" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Detected: C Major</button>
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+            <span>Key</span>
+            <select id="keySelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2 py-1 text-xs">
+              <option value="auto">Auto-Detect</option>
+              <option value="0:maj">C Major</option>
+              <option value="7:maj">G Major</option>
+              <option value="2:maj">D Major</option>
+              <option value="9:maj">A Major</option>
+              <option value="4:maj">E Major</option>
+              <option value="5:maj">F Major</option>
+              <option value="10:maj">Bb Major</option>
+              <option value="3:maj">Eb Major</option>
+              <option value="8:maj">Ab Major</option>
+              <option value="9:min">A Minor</option>
+              <option value="4:min">E Minor</option>
+              <option value="2:min">D Minor</option>
+              <option value="7:min">G Minor</option>
+              <option value="0:min">C Minor</option>
+            </select>
+          </label>
         </div>
-
-        <div id="jamSuggestionsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
       </div>
 
-      <!-- Ask Coach Why -->
-      <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-bold text-[var(--foreground)]">Ask Your Theory Coach “Why?”</h3>
-          <span class="text-xs text-[var(--muted-foreground)]">Works offline + upgrades automatically with an AI Key</span>
+      <!-- SUB-VIEW A: Live Chord Compass & Ask Coach -->
+      <div id="jamCompassPane" class="space-y-3">
+        <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-[var(--foreground)]">Live Chord Compass — What Goes Next &amp; Why</h2>
+              <p id="jamHeader" class="text-xs text-[var(--muted-foreground)]">Play keys below or pick a starter chord to explore progressions:</p>
+            </div>
+            <button id="jamSendToStudioBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold cursor-pointer">🎹 Open in Jam Studio →</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--card-border)] text-xs">
+            <label for="jamSongInput" class="text-[var(--muted-foreground)] font-medium shrink-0">Practicing:</label>
+            <input id="jamSongInput" type="text" list="jamSongDatalist" placeholder="Optional song name (e.g. Hey Jude, Let It Be, Vienna)…" class="flex-1 min-w-[180px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1 text-xs focus:outline-none focus:border-[var(--primary)]" />
+            <datalist id="jamSongDatalist"></datalist>
+            <button id="jamSongClearBtn" type="button" aria-label="Clear song" class="hidden px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
+            <span id="jamSongContextBadge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)]"></span>
+          </div>
+
+          <div id="jamSuggestionsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
         </div>
-        <div class="flex gap-2">
-          <input id="coachAskInput" type="text" placeholder="e.g. Why did my last chord sound good? How do I make this jazzier or sadder?" class="flex-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
-          <button id="coachAskBtn" type="button" class="px-3.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Ask</button>
+
+        <!-- Ask Coach Why -->
+        <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-[var(--foreground)]">Ask Your Theory Coach “Why?”</h3>
+            <span class="text-xs text-[var(--muted-foreground)]">Works offline + upgrades automatically with an AI Key</span>
+          </div>
+          <div class="flex gap-2">
+            <input id="coachAskInput" type="text" placeholder="e.g. Why did my last chord sound good? How do I make this jazzier or sadder?" class="flex-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
+            <button id="coachAskBtn" type="button" class="px-3.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Ask</button>
+          </div>
+          <div id="coachAskOutput" class="hidden p-3 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line"></div>
         </div>
-        <div id="coachAskOutput" class="hidden p-3 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line"></div>
+      </div>
+
+      <!-- SUB-VIEW B: Uncluttered 3-Zone Jam Studio (Loop · Flavors · Grooves · AI Melody · Safe Notes) -->
+      <div id="jamStudioPane" class="hidden p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3 overflow-hidden">
+        <!-- Zone 1: Starters, Import from Recording/Trail & Tempo -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-[var(--foreground)] mr-0.5">Loop:</span>
+            <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="pop_1564">1–5–6–4 Pop</button>
+            <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="jazz_251">ii–V–I Jazz</button>
+            <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="blues_groove">Blues</button>
+            <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="sad_ballad">Emotional</button>
+            <button id="jamImportRecBtn" type="button" title="Build your loop from your latest MIDI Recording or Chord Trail" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">● Use My Chords</button>
+          </div>
+          <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-mono">
+            <button id="jamBpmDownBtn" type="button" aria-label="Decrease tempo" class="px-1.5 py-0.5 text-[var(--foreground)] cursor-pointer">−</button>
+            <span id="jamBpmVal" class="min-w-[54px] text-center font-bold text-[var(--foreground)]">82 BPM</span>
+            <button id="jamBpmUpBtn" type="button" aria-label="Increase tempo" class="px-1.5 py-0.5 text-[var(--foreground)] cursor-pointer">+</button>
+          </div>
+        </div>
+
+        <!-- Visual 4-Bar Chord Strip (Tap any bar to edit or punch-in a chord from your piano!) -->
+        <div id="jamLoopBarsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+        <!-- Inline Single-Bar Chord Picker (appears only when you tap a bar) -->
+        <div id="jamBarEditorRow" class="hidden p-2.5 rounded-xl bg-[var(--background)] border border-[var(--primary)] space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="jamBarEditorLabel" class="font-bold text-[var(--primary)]">Editing Bar 1 — tap a chord or play one on your piano:</span>
+            <button id="jamBarEditorCloseBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Done ✕</button>
+          </div>
+          <div id="jamBarPaletteChips" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+
+        <!-- Zone 2: Voicing Flavor + Groove + Role Flip (Compact Segmented Controls) -->
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--card-border)] text-xs">
+          <div class="inline-flex items-center gap-1 flex-wrap">
+            <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Flavor:</span>
+            <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="group" aria-label="Voicing Flavor">
+              <button type="button" class="jam-flavor-btn px-2 py-1 rounded-md border cursor-pointer" data-flavor="triads" data-active="false">Triads</button>
+              <button type="button" class="jam-flavor-btn px-2 py-1 rounded-md border cursor-pointer" data-flavor="smooth" data-active="true">Smooth</button>
+              <button type="button" class="jam-flavor-btn px-2 py-1 rounded-md border cursor-pointer" data-flavor="pop" data-active="false">Pop</button>
+              <button type="button" class="jam-flavor-btn px-2 py-1 rounded-md border cursor-pointer" data-flavor="jazz" data-active="false">Jazz</button>
+            </div>
+          </div>
+
+          <div class="inline-flex items-center gap-1 flex-wrap">
+            <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Groove:</span>
+            <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="group" aria-label="Groove Style">
+              <button type="button" class="jam-groove-btn px-2 py-1 rounded-md border cursor-pointer" data-groove="ballad" data-active="true">Ballad</button>
+              <button type="button" class="jam-groove-btn px-2 py-1 rounded-md border cursor-pointer" data-groove="blues" data-active="false">Blues</button>
+              <button type="button" class="jam-groove-btn px-2 py-1 rounded-md border cursor-pointer" data-groove="waltz" data-active="false">Waltz 3/4</button>
+              <button type="button" class="jam-groove-btn px-2 py-1 rounded-md border cursor-pointer" data-groove="bossa" data-active="false">Bossa</button>
+            </div>
+          </div>
+
+          <div class="inline-flex items-center gap-1 flex-wrap">
+            <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Role:</span>
+            <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="group" aria-label="Jam Role">
+              <button type="button" class="jam-role-btn px-2 py-1 rounded-md border cursor-pointer" data-role="play_chords" data-active="false">🎹 I Play Chords</button>
+              <button type="button" class="jam-role-btn px-2 py-1 rounded-md border cursor-pointer" data-role="play_melody" data-active="true">🎵 I Play Melody</button>
+              <button type="button" class="jam-role-btn px-2 py-1 rounded-md border cursor-pointer" data-role="listen_both" data-active="false">▶ Both</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Zone 3: Transport, AI Melody Partner, Safe Notes & Live Grand Staff -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="jamPlayLoopBtn" type="button" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">▶ Start Loop</button>
+            <button id="jamGenMelodyBtn" type="button" class="px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">✨ Generate Melody</button>
+            <button id="jamClearMelodyBtn" type="button" class="hidden px-2.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] font-medium cursor-pointer">Clear Melody</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="jamSafeNotesBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">🎯 Safe Notes: On</button>
+            <button id="jamSheetToggleBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">🎼 Staff: On</button>
+          </div>
+        </div>
+
+        <div id="jamStudioTip" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--foreground)] leading-relaxed"></div>
+
+        <!-- Compact Live Grand Staff for Your Chord Loop + Generated Melody -->
+        <div id="jamSheetWrap" class="rounded-xl bg-[var(--background)] border border-[var(--card-border)] p-2 sm:p-2.5 space-y-1 overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono text-[var(--muted-foreground)]">
+            <span id="jamSheetMeta" class="font-semibold text-[var(--foreground)]">Jam Loop · Grand Staff</span>
+            <span id="jamMelodyBadge">Chords ready — tap ✨ Generate Melody to add a right-hand partner!</span>
+          </div>
+          <div id="jamSheetBody" class="overflow-x-hidden text-[var(--foreground)]"></div>
+        </div>
       </div>
     </section>
 
@@ -1024,8 +1132,8 @@
           <button id="playTrailBtn" type="button" class="hidden px-2 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">▶ Loop</button>
 
           <span class="hidden md:inline-flex items-center gap-2 px-1.5 text-[var(--muted-foreground)]">
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>Keep</span>
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--warning)]"></span>Move</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--success)]"></span><span id="hintLegendGreen">Keep</span></span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--warning)]"></span><span id="hintLegendAmber">Move</span></span>
           </span>
 
           <button id="waterfallBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Waterfall</button>

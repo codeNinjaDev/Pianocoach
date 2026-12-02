@@ -19,6 +19,7 @@ const moduleOrder = [
   'skill_profile.js',
   'repertoire.js',
   'notation.js',
+  'jam_studio.js',
   'app.js',
 ];
 
