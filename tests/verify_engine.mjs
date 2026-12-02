@@ -2051,6 +2051,12 @@ import {
   buildGeminiMelodyPromptPayload,
   parseAndValidateAiMelody,
   buildJamSheetScore,
+  parseNoteNameToMidi,
+  extractChordTimelineFromRecording,
+  generateOfflineRecordingMelody,
+  buildGeminiRecordingMelodyPromptPayload,
+  parseAndValidateRecordingMelody,
+  buildRecordingMelodySheetScore,
   CIRCLE_OF_FIFTHS,
   getWheelKeyNeighborhood,
   findChordOnWheel,
@@ -2152,6 +2158,57 @@ test('Interactive Circle of Fifths Chord Wheel computes 6-chord key neighborhood
   const path = [findChordOnWheel({ root: 0, q: '' }), findChordOnWheel({ root: 7, q: '' }), findChordOnWheel({ root: 9, q: 'm' }), findChordOnWheel({ root: 5, q: '' })];
   const wheelSvg = renderChordWheelSvg({ key: { root: 0, mode: 'maj' }, activeSlice: path[0], pathSlices: path });
   assert.ok(wheelSvg.includes('data-wheel-slice="1"') && wheelSvg.includes('wheel-prog-path') && wheelSvg.includes('C Major'));
+});
+
+test('Recording-Aligned Melody Partner extracts exact chord timeline, parses flexible Gemini JSON & stays above recorded chords', () => {
+  assert.equal(parseNoteNameToMidi('E5'), 76);
+  assert.equal(parseNoteNameToMidi('F#4'), 66);
+  assert.equal(parseNoteNameToMidi('Bb4'), 70);
+
+  const take = {
+    durationMs: 6000,
+    events: [
+      { t: 0, type: 'noteOn', midi: 48 }, { t: 10, type: 'noteOn', midi: 60 }, { t: 15, type: 'noteOn', midi: 64 }, { t: 20, type: 'noteOn', midi: 67 },
+      { t: 1600, type: 'noteOn', midi: 45 }, { t: 1610, type: 'noteOn', midi: 57 }, { t: 1615, type: 'noteOn', midi: 60 }, { t: 1620, type: 'noteOn', midi: 64 },
+      { t: 3200, type: 'noteOn', midi: 41 }, { t: 3210, type: 'noteOn', midi: 53 }, { t: 3215, type: 'noteOn', midi: 57 }, { t: 3220, type: 'noteOn', midi: 60 },
+      { t: 4600, type: 'noteOn', midi: 43 }, { t: 4610, type: 'noteOn', midi: 55 }, { t: 4615, type: 'noteOn', midi: 59 }, { t: 4620, type: 'noteOn', midi: 62 },
+    ],
+  };
+  const key = { root: 0, mode: 'maj', label: 'C Major' };
+  const timeline = extractChordTimelineFromRecording(take, key);
+  assert.equal(timeline.spans.length, 4, 'Should extract 4 exact recorded chord spans');
+  assert.deepEqual(timeline.spans.map(s => s.symbol), ['C', 'Am', 'F', 'G']);
+
+  const offlineMel = generateOfflineRecordingMelody(timeline, { key, groove: 'ballad', variation: 1 });
+  assert.ok(offlineMel.notes.length >= 8, 'Offline recording melody should generate rich singing notes across all spans');
+  assert.ok(offlineMel.notes.every(n => n.midi >= 66 && n.tMs >= 0 && n.tMs < 6000 && n.durMs >= 200));
+
+  const geminiPayload = buildGeminiRecordingMelodyPromptPayload(timeline, { key, groove: 'ballad', variation: 1 });
+  assert.ok(geminiPayload.systemInstruction?.parts?.[0]?.text?.includes('"tMs"'), 'Gemini recording payload must carry camelCase systemInstruction with tMs schema');
+
+  // Verify flexible parsing (note strings like "E5", seconds vs ms, "melody" array key)
+  const parsedRec = parseAndValidateRecordingMelody(
+    '{"title":"Take Partner","tip":"Sings above chords.","melody":[{"timeSec":0.1,"durSec":0.8,"note":"E5"},{"timeSec":1.6,"durSec":0.7,"note":"G5"},{"timeSec":3.2,"durSec":0.9,"note":"A5"},{"timeSec":4.6,"durSec":1.0,"note":"G5"}]}',
+    6000
+  );
+  assert.equal(parsedRec.source, 'ai');
+  assert.equal(parsedRec.notes.length, 4);
+  assert.equal(parsedRec.notes[0].midi, 76);
+  assert.equal(parsedRec.notes[0].tMs, 100);
+
+  // Also verify hardened loop melody parser accepts note strings & nested bars!
+  const loopBars = applyVoicingFlavor(buildPresetBars('pop_1564', key), 'smooth', key);
+  const loopFlex = parseAndValidateAiMelody(
+    '{"title":"Flex","bars":[{"bar":1,"notes":[{"offset":0,"dur":2,"note":"E5"},{"offset":2,"dur":2,"note":"G5"}]},{"bar":2,"notes":[{"offset":0,"dur":2,"note":"D5"},{"offset":2,"dur":2,"note":"B4"}]}]}',
+    loopBars,
+    'ballad'
+  );
+  assert.equal(loopFlex.notes.length, 4);
+  assert.equal(loopFlex.notes[0].midi, 76);
+
+  const recScore = buildRecordingMelodySheetScore(timeline, parsedRec, key);
+  const recSvg = renderGrandStaffSvg(recScore, { startBar: 1, endBar: 4, chordMarkers: recScore.chordMarkers, showTheory: true });
+  assert.ok(recSvg.includes('sheet-note-col') && recSvg.includes('>C<') && recSvg.includes('>Am<'));
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);

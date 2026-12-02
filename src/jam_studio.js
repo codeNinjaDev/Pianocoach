@@ -512,23 +512,63 @@ export function generateOfflineMelodyForLoop(flavoredBars, opts = {}) {
   };
 }
 
+const NOTE_NAME_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+export function parseNoteNameToMidi(val, fallback = 72) {
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return Math.round(jamClamp(val, 48, 96, fallback));
+  }
+  const s = String(val ?? '').trim();
+  if (/^-?\d+(\.\d+)?$/.test(s)) {
+    return Math.round(jamClamp(Number(s), 48, 96, fallback));
+  }
+  const m = s.match(/^([A-Ga-g])([#b♯♭]?)(-?\d)$/);
+  if (!m) return fallback;
+  let pc = NOTE_NAME_SEMITONES[m[1].toUpperCase()];
+  if (m[2] === '#' || m[2] === '♯') pc += 1;
+  else if (m[2] === 'b' || m[2] === '♭') pc -= 1;
+  const oct = Number(m[3]);
+  return Math.round(jamClamp((oct + 1) * 12 + pc, 48, 96, fallback));
+}
+
+function extractRawNotesArrayFromAiObj(obj) {
+  if (Array.isArray(obj)) return obj;
+  if (!obj || typeof obj !== 'object') return [];
+  if (Array.isArray(obj.notes)) return obj.notes;
+  if (Array.isArray(obj.melody)) return obj.melody;
+  if (Array.isArray(obj.melodyNotes)) return obj.melodyNotes;
+  if (Array.isArray(obj.bars)) {
+    const flat = [];
+    obj.bars.forEach((b, idx) => {
+      if (b && Array.isArray(b.notes)) {
+        b.notes.forEach(n => flat.push({ bar: b.bar || idx + 1, ...n }));
+      }
+    });
+    return flat;
+  }
+  return [];
+}
+
 /**
- * Build Gemini 4 Hydrogen strict-JSON payload for AI Melody Partner.
+ * Build Gemini 4 Hydrogen strict-JSON payload for 4-Bar Loop AI Melody Partner.
  */
 export function buildGeminiMelodyPromptPayload(flavoredBars, opts = {}) {
   const k = jamNormKey(opts.key || { root: 0, mode: 'maj' });
   const grooveCfg = JAM_GROOVES[opts.groove] || JAM_GROOVES.ballad;
   const bpm = Math.round(jamClamp(opts.bpm, 50, 160, grooveCfg.defaultBpm));
+  const barCount = Math.max(1, Array.isArray(flavoredBars) ? flavoredBars.length : 4);
   const barsDesc = (flavoredBars || []).map((b, i) => `Bar ${i + 1}: ${b.symbol} (${b.roman || 'chord'})`).join(', ');
 
+  const schemaExample = '{"title":"Midnight Glow","tip":"Targets chord 3rds on downbeats with smooth passing steps.","notes":[{"bar":1,"offset":0,"dur":1,"midi":76},{"bar":1,"offset":1,"dur":0.5,"midi":74},{"bar":1,"offset":1.5,"dur":0.5,"midi":72},{"bar":1,"offset":2,"dur":2,"midi":76}]}';
   const systemInstruction =
-    'You are an inspiring piano composer and teacher. Compose a singable, musical right-hand piano melody over the user’s chord progression. ' +
-    'Return ONLY valid JSON with no markdown fences: {"title":"short title","tip":"1 concise sentence explaining why the melody fits the chords","notes":[{"bar":1,"offset":0,"dur":1,"midi":72}]}. ' +
-    `Rules: MIDI pitches 62..82 (treble clef), bar 1..${flavoredBars.length}, offset >= 0 and < ${grooveCfg.beatsPerMeasure}, dur in [0.5, 1, 1.5, 2, 3], 3 to 6 notes per bar, strong beats favor chord tones, smooth melodic motion.`;
+    'You are an inspiring piano composer. Compose a singable right-hand melody over the given chord bars. ' +
+    `Return ONLY a single valid JSON object matching this exact schema: ${schemaExample}. ` +
+    `Required: include 12 to 24 notes total (3 to 6 notes in every bar 1..${barCount}), MIDI integers 62..82, offset in [0..${grooveCfg.beatsPerMeasure - 0.5}], dur in [0.5, 1, 1.5, 2, 3]. No markdown fences or extra text.`;
 
   const prompt =
-    `Compose a ${grooveCfg.label} right-hand melody in ${k.label} (${grooveCfg.timeSig}, ${bpm} BPM) over these ${flavoredBars.length} bars: ${barsDesc}. ` +
-    `Variation hint #${(Number(opts.variation) || 0) + 1}: create a memorable motif in Bars 1-2 and answer/resolve it smoothly in Bars 3-${flavoredBars.length}.`;
+    `Compose a ${grooveCfg.label} right-hand melody in ${k.label} (${grooveCfg.timeSig}, ${bpm} BPM) over these ${barCount} bars: ${barsDesc}. ` +
+    `Variation #${(Number(opts.variation) || 0) + 1}: craft a memorable motif in Bars 1-2 and resolve smoothly in Bars 3-${barCount}. ` +
+    `Respond ONLY with JSON containing "title", "tip", and a "notes" array of 12-20 objects {"bar", "offset", "dur", "midi"}.`;
 
   return buildGeminiRequestPayload({
     prompt,
@@ -536,7 +576,6 @@ export function buildGeminiMelodyPromptPayload(flavoredBars, opts = {}) {
     thinkingLevel: 'LOW',
     useGrounding: false,
     responseMimeType: 'application/json',
-    maxOutputTokens: 1200,
   });
 }
 
@@ -552,9 +591,13 @@ export function parseAndValidateAiMelody(rawText, flavoredBars, groove = 'ballad
   const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch) cleaned = fenceMatch[1].trim();
   const firstBrace = cleaned.indexOf('{');
-  const lastBrace = cleaned.lastIndexOf('}');
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+  const firstBracket = cleaned.indexOf('[');
+  if (firstBrace >= 0 && (firstBracket < 0 || firstBrace < firstBracket)) {
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (lastBrace > firstBrace) cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+  } else if (firstBracket >= 0) {
+    const lastBracket = cleaned.lastIndexOf(']');
+    if (lastBracket > firstBracket) cleaned = cleaned.slice(firstBracket, lastBracket + 1);
   }
 
   let obj;
@@ -563,19 +606,35 @@ export function parseAndValidateAiMelody(rawText, flavoredBars, groove = 'ballad
   } catch {
     throw new Error('Could not parse AI melody JSON');
   }
-  if (!obj || !Array.isArray(obj.notes) || obj.notes.length < 4) {
+  const rawNotes = extractRawNotesArrayFromAiObj(obj);
+  if (!rawNotes.length || rawNotes.length < 3) {
     throw new Error('AI melody returned too few notes');
   }
 
   const validNotes = [];
-  for (const n of obj.notes) {
+  for (const n of rawNotes) {
     if (!n || typeof n !== 'object') continue;
-    const bar = Math.round(jamClamp(n.bar, 1, totalBars, 1));
-    const rawOff = Number.isFinite(Number(n.offset)) ? Number(n.offset) : (Number.isFinite(Number(n.beat)) ? Number(n.beat) % beatsPerMeasure : 0);
-    const off = Math.round(jamClamp(rawOff, 0, beatsPerMeasure - 0.5, 0) * 2) / 2;
+    const rawPitch = n.midi ?? n.pitch ?? n.note ?? n.key;
+    if (rawPitch === undefined || rawPitch === null) continue;
+    const midi = Math.round(jamClamp(parseNoteNameToMidi(rawPitch, 72), 60, 84, 72));
+    let bar;
+    let off;
+    if (Number.isFinite(Number(n.bar))) {
+      bar = Math.round(jamClamp(n.bar, 1, totalBars, 1));
+      const rawOff = Number.isFinite(Number(n.offset))
+        ? Number(n.offset)
+        : (Number.isFinite(Number(n.beat)) ? (Number(n.beat) % beatsPerMeasure) : 0);
+      off = Math.round(jamClamp(rawOff, 0, beatsPerMeasure - 0.5, 0) * 2) / 2;
+    } else if (Number.isFinite(Number(n.beat))) {
+      const absBeat = Math.max(0, Number(n.beat));
+      bar = Math.round(jamClamp(Math.floor(absBeat / beatsPerMeasure) + 1, 1, totalBars, 1));
+      off = Math.round(jamClamp(absBeat % beatsPerMeasure, 0, beatsPerMeasure - 0.5, 0) * 2) / 2;
+    } else {
+      bar = Math.min(totalBars, Math.floor(validNotes.length / 3) + 1);
+      off = Math.min(beatsPerMeasure - 0.5, (validNotes.length % beatsPerMeasure));
+    }
     const maxDur = Math.max(0.5, beatsPerMeasure - off);
-    const dur = Math.round(jamClamp(n.dur, 0.5, maxDur, 1) * 2) / 2;
-    const midi = Math.round(jamClamp(n.midi, 60, 84, 72));
+    const dur = Math.round(jamClamp(n.dur ?? n.duration ?? n.beats, 0.5, maxDur, 1) * 2) / 2;
     validNotes.push({
       midi,
       beat: Number(((bar - 1) * beatsPerMeasure + off).toFixed(4)),
@@ -586,13 +645,13 @@ export function parseAndValidateAiMelody(rawText, flavoredBars, groove = 'ballad
     });
   }
 
-  if (validNotes.length < 4) {
-    throw new Error('AI melody contained fewer than 4 valid notes');
+  if (validNotes.length < 3) {
+    throw new Error('AI melody contained fewer than 3 valid notes');
   }
   validNotes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
 
-  const title = String(obj.title || `AI ${grooveCfg.label} Melody`).replace(/[<>]/g, '').slice(0, 60);
-  const tip = String(obj.tip || 'Generated by Gemini 4 Hydrogen to highlight chord tones over your progression.').replace(/[<>]/g, '').slice(0, 220);
+  const title = String(obj?.title || `AI ${grooveCfg.label} Melody`).replace(/[<>]/g, '').slice(0, 60);
+  const tip = String(obj?.tip || 'Generated by Gemini 4 Hydrogen to highlight chord tones over your progression.').replace(/[<>]/g, '').slice(0, 220);
 
   return {
     title,
@@ -601,6 +660,362 @@ export function parseAndValidateAiMelody(rawText, flavoredBars, groove = 'ballad
     beatsPerMeasure,
     notes: validNotes,
     tip,
+  };
+}
+
+// ============================================================================
+// RECORDING-ALIGNED MELODY PARTNER (Plays Alongside YOUR Exact MIDI Recording!)
+// ============================================================================
+
+/**
+ * Extract millisecond-accurate chord spans from a real MIDI recording take
+ * so an AI or offline melody can play directly alongside the user's exact rubato,
+ * phrasing, dynamics, and sustain pedal!
+ */
+export function extractChordTimelineFromRecording(take, keyObj = { root: 0, mode: 'maj' }) {
+  const k = jamNormKey(keyObj);
+  const events = Array.isArray(take?.events) ? take.events : [];
+  const noteOns = events
+    .filter(e => e && e.type === 'noteOn' && Number.isFinite(e.midi) && Number.isFinite(e.t))
+    .sort((a, b) => a.t - b.t);
+  const durationMs = Math.max(1200, Math.round(Number(take?.durationMs) || (noteOns.length ? noteOns[noteOns.length - 1].t + 800 : 4000)));
+  if (!noteOns.length) {
+    return { durationMs, key: k, spans: [] };
+  }
+
+  // Group simultaneous / arpeggiated notes within 260ms attack windows into harmonic clusters
+  const clusters = [];
+  for (const ev of noteOns) {
+    const prev = clusters[clusters.length - 1];
+    if (!prev || ev.t - prev.lastT > 260) {
+      clusters.push({ startMs: ev.t, lastT: ev.t, midis: [ev.midi] });
+    } else {
+      prev.lastT = ev.t;
+      prev.midis.push(ev.midi);
+    }
+  }
+
+  // Detect chord per cluster, then merge adjacent identical chords into clean spans
+  const rawSpans = [];
+  let lastValid = null;
+  clusters.forEach((cl, idx) => {
+    const nextStart = idx + 1 < clusters.length ? clusters[idx + 1].startMs : durationMs;
+    const endMs = Math.max(cl.startMs + 250, nextStart);
+    const uniq = [...new Set(cl.midis)].sort((a, b) => a - b);
+    const topMidi = uniq[uniq.length - 1] || 64;
+    let detected = uniq.length >= 2 ? detectChord(uniq, k.flat) : null;
+
+    let chordInfo;
+    if (detected && Number.isFinite(detected.root)) {
+      const qNorm = jamNormQ(detected.q);
+      chordInfo = {
+        root: detected.root,
+        q: qNorm,
+        symbol: detected.symbol,
+        roman: getRomanNumeral({ ...detected, q: qNorm }, k) || '',
+      };
+      lastValid = chordInfo;
+    } else if (lastValid && uniq.length === 1) {
+      chordInfo = { ...lastValid };
+    } else {
+      const root = (uniq[0] ?? k.root) % 12;
+      const qNorm = k.mode === 'min' && root === k.root ? 'm' : '';
+      chordInfo = {
+        root,
+        q: qNorm,
+        symbol: `${pcName(root, k.flat)}${qNorm}`,
+        roman: getRomanNumeral({ root, q: qNorm }, k) || '',
+      };
+      lastValid = chordInfo;
+    }
+
+    const prevSpan = rawSpans[rawSpans.length - 1];
+    if (prevSpan && prevSpan.symbol === chordInfo.symbol && (endMs - prevSpan.startMs) <= 4500) {
+      prevSpan.endMs = endMs;
+      prevSpan.topMidi = Math.max(prevSpan.topMidi, topMidi);
+    } else {
+      rawSpans.push({
+        startMs: Math.round(cl.startMs),
+        endMs: Math.round(endMs),
+        ...chordInfo,
+        topMidi,
+      });
+    }
+  });
+
+  // Cap at 16 spans for ultra-clean UI & prompt size
+  const spans = rawSpans.slice(0, 16);
+  if (spans.length) {
+    spans[0].startMs = Math.min(spans[0].startMs, 150);
+    spans[spans.length - 1].endMs = Math.max(spans[spans.length - 1].endMs, durationMs);
+  }
+  return { durationMs, key: k, spans };
+}
+
+/**
+ * Offline millisecond-aligned melody composer that sings directly over the user's exact recording!
+ */
+export function generateOfflineRecordingMelody(timeline, opts = {}) {
+  const k = jamNormKey(opts.key || timeline?.key || { root: 0, mode: 'maj' });
+  const grooveId = JAM_GROOVES[opts.groove] ? opts.groove : 'ballad';
+  const variation = Math.abs(Math.round(Number(opts.variation) || 0));
+  const spans = Array.isArray(timeline?.spans) ? timeline.spans : [];
+  const durationMs = Math.max(1200, Math.round(Number(timeline?.durationMs) || 4000));
+  if (!spans.length) {
+    return { title: 'Recording Melody', source: 'local', durationMs, notes: [], tip: 'Record 2+ chords first!' };
+  }
+
+  const notes = [];
+  const avgTop = spans.reduce((s, sp) => s + (sp.topMidi || 64), 0) / spans.length;
+  const floorMidi = Math.max(66, Math.min(74, Math.round(avgTop + 3)));
+  const ceilMidi = Math.min(86, floorMidi + 14);
+  let prevMidi = Math.min(ceilMidi - 2, floorMidi + 5 + (variation % 3) * 2);
+
+  spans.forEach((sp, spIdx) => {
+    const spanMs = Math.max(350, sp.endMs - sp.startMs);
+    const isLast = spIdx === spans.length - 1;
+    const safe = getSafeNotesForChordBar(sp, k, grooveId, floorMidi, ceilMidi);
+    const chordTones = safe.chordToneMidis.length ? safe.chordToneMidis : [floorMidi, floorMidi + 4, floorMidi + 7];
+    const allSafe = [...new Set([...chordTones, ...safe.scaleMidis])].sort((a, b) => a - b);
+
+    // Choose natural number of singing notes proportional to how long you held this chord!
+    const noteCount = isLast
+      ? (spanMs >= 1600 ? 3 : 2)
+      : Math.max(2, Math.min(6, Math.round(spanMs / 560)));
+
+    const ratios = noteCount === 2 ? [0, 0.55]
+      : noteCount === 3 ? (variation % 2 === 0 ? [0, 0.45, 0.72] : [0, 0.35, 0.68])
+      : noteCount === 4 ? [0, 0.3, 0.52, 0.76]
+      : Array.from({ length: noteCount }, (_, i) => i / noteCount);
+
+    const archCenter = spIdx === 0 ? floorMidi + 5
+      : (spIdx === Math.max(1, spans.length - 2) ? floorMidi + 10
+      : (isLast ? floorMidi + 5 : floorMidi + 7));
+
+    ratios.forEach((r, idx) => {
+      const tMs = Math.round(sp.startMs + r * spanMs);
+      const nextRatio = idx + 1 < ratios.length ? ratios[idx + 1] : 0.96;
+      const durMs = Math.max(220, Math.round((nextRatio - r) * spanMs * 0.92));
+      const isStrong = idx === 0 || (idx === ratios.length - 1 && isLast);
+      const pool = isStrong ? chordTones : allSafe;
+
+      let chosen;
+      if (isLast && idx === ratios.length - 1) {
+        const homePcs = new Set([sp.root, (sp.root + (sp.q === 'm' ? 3 : 4)) % 12]);
+        const cands = chordTones.filter(m => homePcs.has(m % 12));
+        const resolvePool = cands.length ? cands : chordTones;
+        chosen = resolvePool.reduce((b, m) => (Math.abs(m - prevMidi) < Math.abs(b - prevMidi) ? m : b), resolvePool[0]);
+      } else {
+        const ranked = pool
+          .map(m => {
+            const dist = Math.abs(m - prevMidi);
+            const repPen = m === prevMidi ? 3.5 : 0;
+            const leapPen = dist > 5 ? (dist - 5) * 2.2 : 0;
+            const arch = Math.abs(m - archCenter) * 0.4;
+            const jitter = (((m * 7 + spIdx * 11 + idx * 5 + variation * 13) % 5) - 2) * 0.5;
+            return { m, score: dist + repPen + leapPen + arch + jitter };
+          })
+          .sort((a, b) => a.score - b.score);
+        chosen = ranked[0].m;
+      }
+
+      prevMidi = chosen;
+      notes.push({
+        midi: chosen,
+        tMs,
+        durMs,
+        vel: isStrong ? 92 : 82,
+        spanIdx: spIdx,
+      });
+    });
+  });
+
+  return {
+    title: `Melody for Your Take #${(variation % 9) + 1}`,
+    source: 'local',
+    durationMs,
+    notes,
+    tip: `Synced directly to your ${(durationMs / 1000).toFixed(1)}s recording (${spans.map(s => s.symbol).join(' → ')}) and voiced above your highest chords.`,
+  };
+}
+
+/**
+ * Build Gemini 4 Hydrogen strict-JSON payload for a melody aligned to the user's exact MIDI recording!
+ */
+export function buildGeminiRecordingMelodyPromptPayload(timeline, opts = {}) {
+  const k = jamNormKey(opts.key || timeline?.key || { root: 0, mode: 'maj' });
+  const grooveCfg = JAM_GROOVES[opts.groove] || JAM_GROOVES.ballad;
+  const spans = Array.isArray(timeline?.spans) ? timeline.spans : [];
+  const durationMs = Math.max(1200, Math.round(Number(timeline?.durationMs) || 4000));
+  const avgTop = spans.length ? spans.reduce((s, sp) => s + (sp.topMidi || 64), 0) / spans.length : 64;
+  const minMelodyMidi = Math.max(66, Math.min(74, Math.round(avgTop + 2)));
+  const maxMelodyMidi = Math.min(86, minMelodyMidi + 14);
+
+  const timelineDesc = spans
+    .map(sp => `${(sp.startMs / 1000).toFixed(2)}s–${(sp.endMs / 1000).toFixed(2)}s: ${sp.symbol}${sp.roman ? ` (${sp.roman})` : ''}`)
+    .join(' | ');
+
+  const schemaExample = '{"title":"Velvet Countermelody","tip":"Sings above your recorded chords, landing on chord tones at each change.","notes":[{"tMs":0,"durMs":650,"midi":76},{"tMs":680,"durMs":420,"midi":74},{"tMs":1120,"durMs":900,"midi":72}]}';
+  const systemInstruction =
+    'You are an inspiring piano accompanist and composer. The user recorded a real piano chord take and wants a lyrical right-hand melody that plays right alongside their exact recording timestamps. ' +
+    `Return ONLY a single valid JSON object matching this exact schema: ${schemaExample}. ` +
+    `Required: 10 to 32 notes spread across 0..${durationMs} ms, MIDI integers ${minMelodyMidi}..${maxMelodyMidi}, tMs >= 0 and < ${durationMs}, durMs between 220 and 2400. No markdown fences or extra text.`;
+
+  const prompt =
+    `Compose a ${grooveCfg.label}-style singing melody in ${k.label} to play directly alongside the user's ${(durationMs / 1000).toFixed(1)}s piano recording. ` +
+    `Exact recorded chord timeline: ${timelineDesc}. ` +
+    `Variation #${(Number(opts.variation) || 0) + 1}: stay in MIDI range ${minMelodyMidi}..${maxMelodyMidi} so the melody floats cleanly above their recorded chords, hit chord tones when chords change, and resolve warmly at the end. ` +
+    'Return ONLY JSON with "title", "tip", and "notes" array of {"tMs", "durMs", "midi"}.';
+
+  return buildGeminiRequestPayload({
+    prompt,
+    systemInstruction,
+    thinkingLevel: 'LOW',
+    useGrounding: false,
+    responseMimeType: 'application/json',
+  });
+}
+
+/**
+ * Strictly parse & sanitize Gemini Recording-Aligned Melody JSON.
+ */
+export function parseAndValidateRecordingMelody(rawText, durationMs = 6000) {
+  const safeDur = Math.max(1200, Math.round(Number(durationMs) || 6000));
+  let cleaned = String(rawText || '').trim();
+  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch) cleaned = fenceMatch[1].trim();
+  const firstBrace = cleaned.indexOf('{');
+  const firstBracket = cleaned.indexOf('[');
+  if (firstBrace >= 0 && (firstBracket < 0 || firstBrace < firstBracket)) {
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (lastBrace > firstBrace) cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+  } else if (firstBracket >= 0) {
+    const lastBracket = cleaned.lastIndexOf(']');
+    if (lastBracket > firstBracket) cleaned = cleaned.slice(firstBracket, lastBracket + 1);
+  }
+
+  let obj;
+  try {
+    obj = JSON.parse(cleaned);
+  } catch {
+    throw new Error('Could not parse AI recording melody JSON');
+  }
+  const rawNotes = extractRawNotesArrayFromAiObj(obj);
+  if (!rawNotes.length || rawNotes.length < 3) {
+    throw new Error('AI recording melody returned too few notes');
+  }
+
+  const validNotes = [];
+  for (const n of rawNotes) {
+    if (!n || typeof n !== 'object') continue;
+    const rawPitch = n.midi ?? n.pitch ?? n.note ?? n.key;
+    if (rawPitch === undefined || rawPitch === null) continue;
+    const midi = Math.round(jamClamp(parseNoteNameToMidi(rawPitch, 74), 60, 88, 74));
+
+    let tMs;
+    if (Number.isFinite(Number(n.tMs))) tMs = Number(n.tMs);
+    else if (Number.isFinite(Number(n.timeMs))) tMs = Number(n.timeMs);
+    else if (Number.isFinite(Number(n.timeSec))) tMs = Number(n.timeSec) * 1000;
+    else if (Number.isFinite(Number(n.time))) tMs = Number(n.time) <= safeDur / 100 ? Number(n.time) * 1000 : Number(n.time);
+    else if (Number.isFinite(Number(n.t))) tMs = Number(n.t) <= safeDur / 100 ? Number(n.t) * 1000 : Number(n.t);
+    else tMs = Math.round((validNotes.length / Math.max(1, rawNotes.length)) * (safeDur - 400));
+
+    let durMs;
+    if (Number.isFinite(Number(n.durMs))) durMs = Number(n.durMs);
+    else if (Number.isFinite(Number(n.durSec))) durMs = Number(n.durSec) * 1000;
+    else if (Number.isFinite(Number(n.dur))) durMs = Number(n.dur) <= 12 ? Number(n.dur) * 1000 : Number(n.dur);
+    else if (Number.isFinite(Number(n.duration))) durMs = Number(n.duration) <= 12 ? Number(n.duration) * 1000 : Number(n.duration);
+    else durMs = 550;
+
+    tMs = Math.round(jamClamp(tMs, 0, Math.max(0, safeDur - 150), 0));
+    durMs = Math.round(jamClamp(durMs, 180, Math.max(250, safeDur - tMs), 500));
+
+    validNotes.push({
+      midi,
+      tMs,
+      durMs,
+      vel: 90,
+    });
+  }
+
+  if (validNotes.length < 3) {
+    throw new Error('AI recording melody contained fewer than 3 valid notes');
+  }
+  validNotes.sort((a, b) => (a.tMs - b.tMs) || (a.midi - b.midi));
+
+  return {
+    title: String(obj?.title || 'AI Recording Melody').replace(/[<>]/g, '').slice(0, 60),
+    source: 'ai',
+    durationMs: safeDur,
+    notes: validNotes,
+    tip: String(obj?.tip || 'Generated by Gemini 4 Hydrogen to sing cleanly above your recorded chords.').replace(/[<>]/g, '').slice(0, 220),
+  };
+}
+
+/**
+ * Build a readable Grand Staff score from a Recording Timeline + Generated Recording Melody
+ * (1 bar per chord span, quantized cleanly to eighth-note grid for crisp sight-reading!).
+ */
+export function buildRecordingMelodySheetScore(timeline, recMelody, keyObj = { root: 0, mode: 'maj' }) {
+  const k = jamNormKey(keyObj || timeline?.key || { root: 0, mode: 'maj' });
+  const spans = Array.isArray(timeline?.spans) && timeline.spans.length ? timeline.spans : [];
+  const totalBars = Math.max(1, spans.length);
+  const beatsPerMeasure = 4;
+  const notes = [];
+  const chordMarkers = [];
+
+  spans.forEach((sp, idx) => {
+    const barNum = idx + 1;
+    const barStartBeat = idx * beatsPerMeasure;
+    const bassMidi = 36 + ((sp.root + 12) % 12);
+    const lhMidi = bassMidi < 40 ? bassMidi + 12 : bassMidi;
+    chordMarkers.push({
+      bar: barNum,
+      beat: barStartBeat,
+      offsetInBar: 0,
+      symbol: sp.symbol,
+      roman: sp.roman || '',
+      songBarIdx: idx,
+    });
+    notes.push({ midi: lhMidi, beat: barStartBeat, dur: beatsPerMeasure, vel: 66, hand: 'lh', bar: barNum });
+
+    const spanDur = Math.max(250, sp.endMs - sp.startMs);
+    const melInSpan = (recMelody?.notes || []).filter(n => n.tMs >= sp.startMs - 40 && n.tMs < sp.endMs - 20);
+    if (melInSpan.length) {
+      melInSpan.forEach(n => {
+        const rel = Math.max(0, Math.min(0.95, (n.tMs - sp.startMs) / spanDur));
+        const off = Math.round(rel * beatsPerMeasure * 2) / 2;
+        const safeOff = Math.min(beatsPerMeasure - 0.5, off);
+        const durBeats = Math.max(0.5, Math.min(beatsPerMeasure - safeOff, Math.round((n.durMs / spanDur) * beatsPerMeasure * 2) / 2));
+        notes.push({
+          midi: n.midi,
+          beat: Number((barStartBeat + safeOff).toFixed(4)),
+          dur: Number(durBeats.toFixed(4)),
+          vel: n.vel || 88,
+          hand: 'rh',
+          bar: barNum,
+        });
+      });
+    } else {
+      const ivs = getChordIntervals(sp.q);
+      const anchor = 60 + sp.root > 68 ? 48 + sp.root : 60 + sp.root;
+      ivs.forEach(iv => {
+        notes.push({ midi: anchor + iv, beat: barStartBeat, dur: beatsPerMeasure, vel: 76, hand: 'rh', bar: barNum });
+      });
+    }
+  });
+
+  notes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
+  return {
+    id: `rec_melody_sheet_${totalBars}`,
+    title: recMelody?.title || 'Your Recorded Take',
+    key: k.label,
+    bpm: 86,
+    beatsPerMeasure,
+    timeSig: '4/4',
+    totalBars,
+    notes,
+    chordMarkers,
   };
 }
 

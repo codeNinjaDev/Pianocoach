@@ -69,7 +69,8 @@
     .jam-sub-btn[data-active="true"],
     .jam-flavor-btn[data-active="true"],
     .jam-groove-btn[data-active="true"],
-    .jam-role-btn[data-active="true"] {
+    .jam-role-btn[data-active="true"],
+    .jam-source-btn[data-active="true"] {
       background: var(--background);
       color: var(--foreground);
       border-color: var(--primary);
@@ -87,7 +88,8 @@
     .jam-sub-btn[data-active="false"],
     .jam-flavor-btn[data-active="false"],
     .jam-groove-btn[data-active="false"],
-    .jam-role-btn[data-active="false"] {
+    .jam-role-btn[data-active="false"],
+    .jam-source-btn[data-active="false"] {
       color: var(--muted-foreground);
       border-color: transparent;
     }
@@ -1016,29 +1018,43 @@
         </div>
       </div>
 
-      <!-- SUB-VIEW B: Uncluttered 3-Zone Jam Studio (Loop · Flavors · Grooves · AI Melody · Safe Notes) -->
+      <!-- SUB-VIEW B: Uncluttered 3-Zone Jam Studio (Loop OR My Recording · AI Melody · Flavors · Safe Notes) -->
       <div id="jamStudioPane" class="hidden p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3 overflow-hidden">
-        <!-- Zone 1: Starters, Import from Recording/Trail & Tempo -->
+        <!-- Zone 1: Source Switcher (4-Bar Loop vs My Recording) + Starters / Tempo -->
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="font-bold text-[var(--foreground)] mr-0.5">Loop:</span>
-            <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="pop_1564">1–5–6–4 Pop</button>
-            <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="jazz_251">ii–V–I Jazz</button>
-            <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="blues_groove">Blues</button>
-            <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="sad_ballad">Emotional</button>
-            <button id="jamImportRecBtn" type="button" title="Build your loop from your latest MIDI Recording or Chord Trail" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">● Use My Chords</button>
+            <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="group" aria-label="Jam Backing Source">
+              <button type="button" class="jam-source-btn px-2.5 py-1 rounded-md border cursor-pointer" data-jam-source="loop" data-active="true">🔁 4-Bar Loop</button>
+              <button type="button" class="jam-source-btn px-2.5 py-1 rounded-md border cursor-pointer" data-jam-source="recording" data-active="false">🎙️ My Recording</button>
+            </div>
+            <div id="jamLoopPresetsRow" class="flex flex-wrap items-center gap-1.5">
+              <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="pop_1564">1–5–6–4 Pop</button>
+              <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="jazz_251">ii–V–I Jazz</button>
+              <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="blues_groove">Blues</button>
+              <button type="button" class="jam-preset-btn px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer" data-jam-preset="sad_ballad">Emotional</button>
+              <button id="jamImportRecBtn" type="button" title="Build a 4-bar loop from your latest MIDI Recording or Chord Trail" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">● Use My Chords</button>
+            </div>
           </div>
-          <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-mono">
+          <div id="jamBpmWrap" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-mono">
             <button id="jamBpmDownBtn" type="button" aria-label="Decrease tempo" class="px-1.5 py-0.5 text-[var(--foreground)] cursor-pointer">−</button>
             <span id="jamBpmVal" class="min-w-[54px] text-center font-bold text-[var(--foreground)]">82 BPM</span>
             <button id="jamBpmUpBtn" type="button" aria-label="Increase tempo" class="px-1.5 py-0.5 text-[var(--foreground)] cursor-pointer">+</button>
           </div>
         </div>
 
-        <!-- Visual 4-Bar Chord Strip (Tap any bar to edit or punch-in a chord from your piano!) -->
+        <!-- Visual 4-Bar Chord Strip (Loop Mode) -->
         <div id="jamLoopBarsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
 
-        <!-- Inline Single-Bar Chord Picker (appears only when you tap a bar) -->
+        <!-- Recording Timeline Strip (My Recording Mode: plays alongside YOUR exact take!) -->
+        <div id="jamRecTimelineWrap" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="jamRecSummary" class="font-bold text-[var(--foreground)]">🎙️ No recording yet — tap ● Rec below, play any chords at your own tempo, then tap ✨ Generate Melody!</span>
+            <span id="jamRecDurationBadge" class="hidden px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] font-mono font-bold"></span>
+          </div>
+          <div id="jamRecSpansChips" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+
+        <!-- Inline Single-Bar Chord Picker (appears only when you tap a bar in Loop Mode) -->
         <div id="jamBarEditorRow" class="hidden p-2.5 rounded-xl bg-[var(--background)] border border-[var(--primary)] space-y-1.5 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span id="jamBarEditorLabel" class="font-bold text-[var(--primary)]">Editing Bar 1 — tap a chord or play one on your piano:</span>
@@ -1049,7 +1065,7 @@
 
         <!-- Zone 2: Voicing Flavor + Groove + Role Flip (Compact Segmented Controls) -->
         <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--card-border)] text-xs">
-          <div class="inline-flex items-center gap-1 flex-wrap">
+          <div id="jamFlavorControlWrap" class="inline-flex items-center gap-1 flex-wrap">
             <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Flavor:</span>
             <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="group" aria-label="Voicing Flavor">
               <button type="button" class="jam-flavor-btn px-2 py-1 rounded-md border cursor-pointer" data-flavor="triads" data-active="false">Triads</button>
@@ -1060,7 +1076,7 @@
           </div>
 
           <div class="inline-flex items-center gap-1 flex-wrap">
-            <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Groove:</span>
+            <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Style:</span>
             <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="group" aria-label="Groove Style">
               <button type="button" class="jam-groove-btn px-2 py-1 rounded-md border cursor-pointer" data-groove="ballad" data-active="true">Ballad</button>
               <button type="button" class="jam-groove-btn px-2 py-1 rounded-md border cursor-pointer" data-groove="blues" data-active="false">Blues</button>
@@ -1069,7 +1085,7 @@
             </div>
           </div>
 
-          <div class="inline-flex items-center gap-1 flex-wrap">
+          <div id="jamRoleControlWrap" class="inline-flex items-center gap-1 flex-wrap">
             <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Role:</span>
             <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="group" aria-label="Jam Role">
               <button type="button" class="jam-role-btn px-2 py-1 rounded-md border cursor-pointer" data-role="play_chords" data-active="false">🎹 I Play Chords</button>
@@ -1179,6 +1195,8 @@
           <button id="recBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">● Rec</button>
           <div id="recActions" class="hidden inline-flex flex-wrap items-center gap-1">
             <button id="recPlayBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">▶ Play</button>
+            <button id="recMelodyBtn" type="button" title="Generate a singing melody that plays right alongside your exact recording!" class="px-2.5 py-1.5 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-semibold cursor-pointer">✨ + Melody</button>
+            <button id="recPlayWithMelodyBtn" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">▶ Take + Melody</button>
             <button id="recCoachBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">Coach</button>
             <button id="recCopyBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Copy MIDI</button>
             <button id="recDownloadBtn" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-mono cursor-pointer">.mid</button>

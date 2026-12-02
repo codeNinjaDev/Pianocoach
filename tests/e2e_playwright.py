@@ -1031,8 +1031,31 @@ def run_tests():
         bc_page.wait_for_timeout(100)
         wheel_overflow = bc_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         assert wheel_overflow <= 2, f"Mobile horizontal overflow on Chord Wheel: {wheel_overflow}px"
+        # Test Recording-Aligned Melody Partner (My Recording mode + Dock ✨ + Melody button!)
+        bc_page.set_viewport_size({"width": 1180, "height": 820})
+        bc_page.locator('.jam-sub-btn[data-jam-sub="studio"]').click()
+        bc_page.locator("#recBtn").click()
+        for chord_midis in ([60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]):
+            for m in chord_midis:
+                bc_page.locator(f'#pianoKeys button[data-midi="{m}"]').click()
+            bc_page.wait_for_timeout(320)
+            bc_page.locator("#clearBtn").click()
+        bc_page.locator("#recBtn").click()
+        assert bc_page.locator("#recMelodyBtn").is_visible(), "Recorder strip must show ✨ + Melody button after recording"
+
+        bc_page.locator('.jam-source-btn[data-jam-source="recording"]').click()
+        assert bc_page.locator("#jamRecTimelineWrap").is_visible() and bc_page.locator("#jamLoopBarsGrid").is_hidden()
+        assert bc_page.locator("#jamRecSpansChips span").count() >= 3, "Recording timeline should show detected chord spans"
+        bc_page.locator("#jamGenMelodyBtn").click()
+        assert bc_page.locator("#recPlayWithMelodyBtn").is_visible(), "▶ Take + Melody button must appear once recording melody is generated"
+        assert "Recording Melody" in bc_page.locator("#jamMelodyBadge").inner_text()
+        assert bc_page.locator("#jamSheetBody .sheet-note-col").count() >= 4
+        bc_page.locator("#jamPlayLoopBtn").click()
+        assert "Stop" in bc_page.locator("#jamPlayLoopBtn").inner_text()
+        bc_page.wait_for_timeout(150)
+        bc_page.locator("#jamPlayLoopBtn").click()
         bc_page.close()
-        print(f"  PASS  Blended Course + Jam Studio + Chord Wheel (studio={jam_overflow}px, wheel={wheel_overflow}px) verified")
+        print(f"  PASS  Blended Course + Jam Studio + Recording Melody Partner + Chord Wheel (studio={jam_overflow}px, wheel={wheel_overflow}px) verified")
 
         browser.close()
 

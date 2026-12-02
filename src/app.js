@@ -108,6 +108,11 @@ import {
   buildGeminiMelodyPromptPayload,
   parseAndValidateAiMelody,
   buildJamSheetScore,
+  extractChordTimelineFromRecording,
+  generateOfflineRecordingMelody,
+  buildGeminiRecordingMelodyPromptPayload,
+  parseAndValidateRecordingMelody,
+  buildRecordingMelodySheetScore,
   CIRCLE_OF_FIFTHS,
   getWheelKeyNeighborhood,
   findChordOnWheel,
@@ -252,7 +257,8 @@ export function initApp() {
     repShowPrepSteps: false,
     coachShowStepSheet: true,
     coachStepSheetCacheKey: '',
-    jamSubTab: 'compass', // 'compass' | 'studio'
+    jamSubTab: 'compass', // 'compass' | 'studio' | 'wheel'
+    jamSource: 'loop', // 'loop' | 'recording'
     jamPresetId: 'pop_1564',
     jamRawBars: null,
     jamFlavor: 'smooth', // 'triads' | 'smooth' | 'pop' | 'jazz'
@@ -273,6 +279,9 @@ export function initApp() {
     jamStatusNote: '',
     jamWheelActiveSlice: null,
     jamWheelPath: [],
+    recMelody: null,
+    recMelodyVariation: 0,
+    recMelodyLoading: false,
     repHand: 'both', // 'lh' | 'rh' | 'both'
     repMode: 'wait', // 'wait' | 'flow'
     repSpeed: 1.0, // 0.6 | 0.75 | 1.0
@@ -4706,7 +4715,72 @@ ${baseChart}`,
     renderJamStudio();
   }
 
+  async function generateRecordingMelody({ autoPlay = false } = {}) {
+    if (state.recMelodyLoading) return;
+    const take = recorder.lastTake;
+    if (!take || !take.events?.length) {
+      state.jamStatusNote = 'Record a chord take with ● Rec first — then tap ✨ Generate Melody to play a melody alongside your exact recording!';
+      renderJamStudio();
+      return;
+    }
+    const key = getJamStudioKey();
+    const timeline = extractChordTimelineFromRecording(take, key);
+    if (!timeline.spans.length) {
+      state.jamStatusNote = 'Play at least 2 notes/chords in your recording first!';
+      renderJamStudio();
+      return;
+    }
+    const nextVar = state.recMelodyVariation + 1;
+    state.recMelodyVariation = nextVar;
+
+    const jamBtn = $('jamGenMelodyBtn');
+    const recBtn = $('recMelodyBtn');
+    state.recMelodyLoading = true;
+    if (jamBtn) jamBtn.textContent = '✨ Composing…';
+    if (recBtn) recBtn.textContent = '✨ Composing…';
+
+    try {
+      if (state.aiKey) {
+        const payload = buildGeminiRecordingMelodyPromptPayload(timeline, {
+          key,
+          groove: state.jamGroove,
+          variation: nextVar,
+        });
+        const rawReply = await callOptionalAiTutor({
+          provider: state.aiProvider,
+          apiKey: state.aiKey,
+          prompt: payload.contents[0].parts[0].text,
+          systemInstruction: payload.systemInstruction?.parts?.[0]?.text,
+          thinkingLevel: 'LOW',
+          responseMimeType: 'application/json',
+          useSearch: false,
+        });
+        state.recMelody = parseAndValidateRecordingMelody(rawReply, timeline.durationMs);
+        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.recMelody.title}" (${state.recMelody.notes.length} notes) synced to your exact recording!`;
+      } else {
+        state.recMelody = generateOfflineRecordingMelody(timeline, { key, groove: state.jamGroove, variation: nextVar });
+        state.jamStatusNote = `✨ Composed "${state.recMelody.title}" (${state.recMelody.notes.length} notes) synced to your exact recording!`;
+      }
+    } catch (err) {
+      state.recMelody = generateOfflineRecordingMelody(timeline, { key, groove: state.jamGroove, variation: nextVar });
+      state.jamStatusNote = `Composed offline melody for your recording (AI note: ${err.message}).`;
+    } finally {
+      state.recMelodyLoading = false;
+      if (jamBtn) jamBtn.textContent = '✨ Generate Melody';
+      if (recBtn) recBtn.textContent = '✨ + Melody';
+    }
+
+    updateRecUI();
+    renderJamStudio();
+    if (autoPlay && state.recMelody?.notes?.length) {
+      playRecordedRange(0, null, 1.0, false, true);
+    }
+  }
+
   async function generateJamMelody() {
+    if (state.jamSource === 'recording') {
+      return generateRecordingMelody({ autoPlay: false });
+    }
     if (state.jamMelodyLoading) return;
     const bars = getJamFlavoredBars();
     const key = getJamStudioKey();
@@ -4730,10 +4804,10 @@ ${baseChart}`,
           provider: state.aiProvider,
           apiKey: state.aiKey,
           prompt: payload.contents[0].parts[0].text,
-          systemInstruction: payload.system_instruction?.parts?.[0]?.text,
+          systemInstruction: payload.systemInstruction?.parts?.[0]?.text,
           thinkingLevel: 'LOW',
           responseMimeType: 'application/json',
-          useGrounding: false,
+          useSearch: false,
         });
         state.jamMelody = parseAndValidateAiMelody(rawReply, bars, state.jamGroove);
         state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.jamMelody.title}" — tap ▶ Start Loop to hear it with your chords!`;
@@ -4749,7 +4823,6 @@ ${baseChart}`,
       state.jamStatusNote = `✨ Composed "${state.jamMelody.title}" over ${bars.map(b => b.symbol).join(' → ')} — tap ▶ Start Loop or flip Role to 🎹 I Play Chords!`;
     }
 
-    // If user was in "I Play Melody" and generated a melody, gently default to "Both" so hitting Play lets them immediately hear it!
     if (state.jamRole === 'play_melody' && !state.jamLoopPlaying) {
       state.jamRole = 'listen_both';
     }
@@ -4948,12 +5021,60 @@ ${baseChart}`,
     if (!isStudio) return;
 
     const key = getJamStudioKey();
+    const isRecMode = state.jamSource === 'recording';
+    const take = recorder.lastTake;
+    const recTimeline = take?.events?.length ? extractChordTimelineFromRecording(take, key) : null;
     const bars = getJamFlavoredBars();
     const grooveCfg = JAM_GROOVES[state.jamGroove] || JAM_GROOVES.ballad;
 
+    document.querySelectorAll('.jam-source-btn').forEach(b => {
+      b.dataset.active = b.dataset.jamSource === state.jamSource ? 'true' : 'false';
+    });
+    $('jamLoopPresetsRow')?.classList.toggle('hidden', isRecMode);
+    $('jamBpmWrap')?.classList.toggle('hidden', isRecMode);
+    $('jamLoopBarsGrid')?.classList.toggle('hidden', isRecMode);
+    $('jamFlavorControlWrap')?.classList.toggle('hidden', isRecMode);
+    $('jamRoleControlWrap')?.classList.toggle('hidden', isRecMode);
+    $('jamRecTimelineWrap')?.classList.toggle('hidden', !isRecMode);
+    if (isRecMode) $('jamBarEditorRow')?.classList.add('hidden');
+
+    if (isRecMode) {
+      const sumEl = $('jamRecSummary');
+      const durBadge = $('jamRecDurationBadge');
+      const chipsWrap = $('jamRecSpansChips');
+      if (recTimeline && recTimeline.spans.length) {
+        if (sumEl) sumEl.textContent = `🎙️ Your Recorded Take (${take.noteCount} notes · ${recTimeline.spans.length} chord spans):`;
+        if (durBadge) {
+          durBadge.textContent = `${(recTimeline.durationMs / 1000).toFixed(1)}s`;
+          durBadge.classList.remove('hidden');
+        }
+        if (chipsWrap) {
+          chipsWrap.innerHTML = '';
+          recTimeline.spans.forEach((sp, idx) => {
+            if (idx > 0) {
+              const sep = document.createElement('span');
+              sep.className = 'text-[var(--muted-foreground)]';
+              sep.textContent = '→';
+              chipsWrap.appendChild(sep);
+            }
+            const chip = document.createElement('span');
+            chip.className = 'px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--card-border)] font-mono text-[11px] text-[var(--foreground)]';
+            chip.innerHTML = `<span class="font-bold">${sp.symbol}</span> <span class="text-[var(--muted-foreground)]">${(sp.startMs / 1000).toFixed(1)}s</span>`;
+            chipsWrap.appendChild(chip);
+          });
+        }
+      } else {
+        if (sumEl) sumEl.textContent = '🎙️ No recording yet — tap ● Rec below, play any chords at your own tempo, then tap ✨ Generate Melody!';
+        if (durBadge) durBadge.classList.add('hidden');
+        if (chipsWrap) chipsWrap.innerHTML = '';
+      }
+    }
+
     $('jamBpmVal').textContent = `${state.jamBpm} BPM`;
-    $('jamPlayLoopBtn').textContent = state.jamLoopPlaying ? '■ Stop Loop' : '▶ Start Loop';
-    $('jamClearMelodyBtn')?.classList.toggle('hidden', !state.jamMelody);
+    $('jamPlayLoopBtn').textContent = isRecMode
+      ? (state.recPlaying ? '■ Stop Playback' : (state.recMelody ? '▶ Play Take + Melody' : '▶ Play Recording'))
+      : (state.jamLoopPlaying ? '■ Stop Loop' : '▶ Start Loop');
+    $('jamClearMelodyBtn')?.classList.toggle('hidden', isRecMode ? !state.recMelody : !state.jamMelody);
 
     document.querySelectorAll('.jam-flavor-btn').forEach(b => {
       b.dataset.active = b.dataset.flavor === state.jamFlavor ? 'true' : 'false';
@@ -5031,30 +5152,63 @@ ${baseChart}`,
     if (sheetWrap && sheetBody) {
       sheetWrap.classList.toggle('hidden', !state.jamShowSheet);
       if (state.jamShowSheet) {
-        const score = buildJamSheetScore(bars, state.jamMelody, { key, groove: state.jamGroove, bpm: state.jamBpm });
-        if (sheetMeta) {
-          sheetMeta.textContent = `${score.key} · ${score.timeSig} · ${state.jamBpm} BPM · ${JAM_FLAVORS.find(f => f.id === state.jamFlavor)?.label || 'Smooth'}`;
-        }
-        if (melBadge) {
-          melBadge.textContent = state.jamMelody
-            ? `${state.jamMelody.source === 'ai' ? '✨ Gemini Melody' : '🎵 Theory Melody'}: ${state.jamMelody.tip}`
-            : 'Showing your chord voicings — tap ✨ Generate Melody to add a right-hand melody!';
-        }
-        const melSig = state.jamMelody ? `${state.jamMelody.title}|${state.jamMelody.notes.length}|${state.jamMelody.notes[0]?.midi}` : 'none';
-        const cacheKey = `${bars.map(b => b.symbol + ':' + b.rhMidis.join(',')).join('|')}|${grooveCfg.id}|${melSig}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}`;
-        if (state.jamSheetCacheKey !== cacheKey || !sheetBody.innerHTML) {
-          state.jamSheetCacheKey = cacheKey;
-          sheetBody.innerHTML = renderGrandStaffSvg(score, {
-            startBar: 1,
-            endBar: score.totalBars,
-            barsPerSystem: Math.min(4, Math.max(2, score.totalBars)),
-            hand: 'both',
-            cueMode: state.cueFadingMode,
-            chordMarkers: score.chordMarkers,
-            showTheory: state.showTheoryOverlay,
-            activeBar: state.jamActiveBarIdx + 1,
-            activeBeat: state.jamActiveBarIdx * grooveCfg.beatsPerMeasure + state.jamActiveBeatInBar,
-          });
+        if (isRecMode) {
+          if (recTimeline && recTimeline.spans.length) {
+            const score = buildRecordingMelodySheetScore(recTimeline, state.recMelody, key);
+            if (sheetMeta) {
+              sheetMeta.textContent = `Your Recording · ${score.key} · ${(recTimeline.durationMs / 1000).toFixed(1)}s · ${score.totalBars} chord spans`;
+            }
+            if (melBadge) {
+              melBadge.textContent = state.recMelody
+                ? `${state.recMelody.source === 'ai' ? '✨ Gemini Recording Melody' : '🎵 Recording Melody'}: ${state.recMelody.tip}`
+                : 'Tap ✨ Generate Melody to compose a singing melody aligned to your exact recording!';
+            }
+            const recSig = state.recMelody ? `${state.recMelody.title}|${state.recMelody.notes.length}|${state.recMelody.notes[0]?.midi}` : 'none';
+            const cacheKey = `REC|${recTimeline.spans.map(s => s.symbol + s.startMs).join(',')}| ${recSig}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}`;
+            if (state.jamSheetCacheKey !== cacheKey || !sheetBody.innerHTML) {
+              state.jamSheetCacheKey = cacheKey;
+              sheetBody.innerHTML = renderGrandStaffSvg(score, {
+                startBar: 1,
+                endBar: Math.min(8, score.totalBars),
+                barsPerSystem: Math.min(4, Math.max(2, score.totalBars)),
+                hand: 'both',
+                cueMode: state.cueFadingMode,
+                chordMarkers: score.chordMarkers,
+                showTheory: state.showTheoryOverlay,
+              });
+            }
+          } else {
+            if (sheetMeta) sheetMeta.textContent = 'Your Recording · Grand Staff';
+            if (melBadge) melBadge.textContent = 'Record chords with ● Rec below to generate a melody alongside your take.';
+            sheetBody.innerHTML = '';
+            state.jamSheetCacheKey = '';
+          }
+        } else {
+          const score = buildJamSheetScore(bars, state.jamMelody, { key, groove: state.jamGroove, bpm: state.jamBpm });
+          if (sheetMeta) {
+            sheetMeta.textContent = `${score.key} · ${score.timeSig} · ${state.jamBpm} BPM · ${JAM_FLAVORS.find(f => f.id === state.jamFlavor)?.label || 'Smooth'}`;
+          }
+          if (melBadge) {
+            melBadge.textContent = state.jamMelody
+              ? `${state.jamMelody.source === 'ai' ? '✨ Gemini Melody' : '🎵 Theory Melody'}: ${state.jamMelody.tip}`
+              : 'Showing your chord voicings — tap ✨ Generate Melody to add a right-hand melody!';
+          }
+          const melSig = state.jamMelody ? `${state.jamMelody.title}|${state.jamMelody.notes.length}|${state.jamMelody.notes[0]?.midi}` : 'none';
+          const cacheKey = `${bars.map(b => b.symbol + ':' + b.rhMidis.join(',')).join('|')}|${grooveCfg.id}|${melSig}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}`;
+          if (state.jamSheetCacheKey !== cacheKey || !sheetBody.innerHTML) {
+            state.jamSheetCacheKey = cacheKey;
+            sheetBody.innerHTML = renderGrandStaffSvg(score, {
+              startBar: 1,
+              endBar: score.totalBars,
+              barsPerSystem: Math.min(4, Math.max(2, score.totalBars)),
+              hand: 'both',
+              cueMode: state.cueFadingMode,
+              chordMarkers: score.chordMarkers,
+              showTheory: state.showTheoryOverlay,
+              activeBar: state.jamActiveBarIdx + 1,
+              activeBeat: state.jamActiveBarIdx * grooveCfg.beatsPerMeasure + state.jamActiveBeatInBar,
+            });
+          }
         }
       }
     }
@@ -5491,11 +5645,18 @@ ${baseChart}`,
     recBtn.classList.add('border-[var(--card-border)]', 'text-[var(--foreground)]');
 
     const take = recorder.lastTake;
+    const playMelBtn = $('recPlayWithMelodyBtn');
     if (take && take.noteCount > 0) {
       actions.classList.remove('hidden');
       playBtn.textContent = state.recPlaying ? '■ Stop' : `▶ Play (${take.noteCount})`;
+      if (playMelBtn) {
+        const hasRecMel = !!(state.recMelody?.notes?.length);
+        playMelBtn.classList.toggle('hidden', !hasRecMel);
+        playMelBtn.textContent = state.recPlaying ? '■ Stop' : '▶ Take + Melody';
+      }
     } else {
       actions.classList.add('hidden');
+      if (playMelBtn) playMelBtn.classList.add('hidden');
     }
   }
 
@@ -5553,7 +5714,7 @@ ${baseChart}`,
     state.recTickTimer = setInterval(updateRecUI, 400);
   }
 
-  function playRecordedRange(rangeStartMs = 0, rangeEndMs = null, speed = 1.0, forceWaterfall = false) {
+  function playRecordedRange(rangeStartMs = 0, rangeEndMs = null, speed = 1.0, forceWaterfall = false, withMelody = false) {
     const take = recorder.lastTake;
     if (!take || !take.events.length) return;
     if (recorder.recording) toggleMidiRecording();
@@ -5593,9 +5754,22 @@ ${baseChart}`,
     sound.allNotesOff();
     updateRecUI();
 
+    const melNotes = (withMelody && state.recMelody?.notes?.length)
+      ? state.recMelody.notes
+          .filter(n => n.tMs >= start - 40 && n.tMs <= end + 40)
+          .map(n => ({
+            ...n,
+            tScaled: Math.max(0, Math.round((n.tMs - start) / spd)),
+            durScaled: Math.max(160, Math.round((n.durMs || 450) / spd)),
+          }))
+      : [];
+
     const leadIn = (state.waterfallOpen && state.waterfallFull) ? 1400 : (state.waterfallOpen ? 900 : 0);
     if (state.waterfallOpen) {
       const blocks = pairMidiEventsToNotes(sliced, sliceDurMs);
+      melNotes.forEach(n => {
+        blocks.push({ midi: n.midi, startMs: n.tScaled, durMs: n.durScaled, vel: n.vel || 90, hand: 'rh' });
+      });
       const markers = (state.coachReview?.waterfallMarkers || [])
         .filter(mk => mk.tMs >= start - 100 && mk.tMs <= end + 100)
         .map(mk => ({
@@ -5648,8 +5822,19 @@ ${baseChart}`,
       state.recPlayTimers.push(tid);
     });
 
+    // Layer generated AI/offline melody cleanly alongside the user's exact MIDI recording!
+    melNotes.forEach(n => {
+      const tid = setTimeout(() => {
+        if (!state.recPlaying) return;
+        sound.playNote(n.midi, Math.max(0.55, Math.min(0.95, (n.vel || 90) / 115)), 0, Math.max(0.18, n.durScaled / 1000));
+        waterfall.pulseNote(n.midi, n.durScaled, 0.92);
+      }, leadIn + n.tScaled);
+      state.recPlayTimers.push(tid);
+    });
+
     const endTid = setTimeout(() => {
       stopMidiPlayback();
+      if (state.tab === 'jam' && state.jamSubTab === 'studio') renderJamStudio();
     }, leadIn + sliceDurMs + 500);
     state.recPlayTimers.push(endTid);
   }
@@ -5710,10 +5895,12 @@ ${baseChart}`,
     clearInterval(state.recTickTimer);
     state.recTickTimer = null;
     recorder.clear();
+    state.recMelody = null;
     state.coachReview = null;
     state.coachOpen = false;
     renderCoachReview();
     updateRecUI();
+    if (state.tab === 'jam' && state.jamSubTab === 'studio') renderJamStudio();
   }
 
   function updateTopBadges() {
@@ -5795,6 +5982,14 @@ ${baseChart}`,
   // MIDI Recorder & Positive Coach Buttons
   $('recBtn').addEventListener('click', toggleMidiRecording);
   $('recPlayBtn').addEventListener('click', toggleMidiPlayback);
+  $('recMelodyBtn').addEventListener('click', () => generateRecordingMelody({ autoPlay: true }));
+  $('recPlayWithMelodyBtn').addEventListener('click', () => {
+    if (state.recPlaying) {
+      stopMidiPlayback();
+    } else {
+      playRecordedRange(0, null, 1.0, false, true);
+    }
+  });
   $('recCoachBtn').addEventListener('click', () => {
     if (!state.coachReview && recorder.lastTake?.noteCount >= 2) {
       const pid = recorder.lastTake._profileId || getEffectiveProfileId();
@@ -6712,14 +6907,45 @@ ${baseChart}`,
       if (state.jamLoopPlaying) { stopJamLoop(); startJamLoop(); }
     });
   });
+  document.querySelectorAll('.jam-source-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextSrc = btn.dataset.jamSource === 'recording' ? 'recording' : 'loop';
+      stopJamLoop();
+      stopMidiPlayback();
+      if (nextSrc === 'recording' && state.coachOpen) {
+        state.coachOpen = false;
+        renderCoachReview();
+      }
+      state.jamSource = nextSrc;
+      state.jamStatusNote = '';
+      renderJamStudio();
+    });
+  });
   $('jamPlayLoopBtn').addEventListener('click', () => {
+    if (state.jamSource === 'recording') {
+      if (state.recPlaying) {
+        stopMidiPlayback();
+      } else if (recorder.lastTake?.events?.length) {
+        playRecordedRange(0, null, 1.0, false, !!(state.recMelody?.notes?.length));
+      } else {
+        state.jamStatusNote = 'Tap ● Rec on the piano bar below to record chords first!';
+      }
+      renderJamStudio();
+      return;
+    }
     if (state.jamLoopPlaying) stopJamLoop();
     else startJamLoop();
   });
   $('jamGenMelodyBtn').addEventListener('click', generateJamMelody);
   $('jamClearMelodyBtn').addEventListener('click', () => {
-    state.jamMelody = null;
-    state.jamStatusNote = 'Melody cleared — back to chords only.';
+    if (state.jamSource === 'recording') {
+      state.recMelody = null;
+      state.jamStatusNote = 'Recording melody cleared.';
+      updateRecUI();
+    } else {
+      state.jamMelody = null;
+      state.jamStatusNote = 'Melody cleared — back to chords only.';
+    }
     renderJamStudio();
   });
   $('jamSafeNotesBtn').addEventListener('click', () => {
