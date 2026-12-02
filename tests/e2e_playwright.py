@@ -930,12 +930,39 @@ def run_tests():
         assert bc_page.locator("#repSheetMusicBody .sheet-theory-tag").count() >= 4
         bc_page.screenshot(path=f"{SCREENSHOT_DIR}/07_fur_elise_tablet.png", full_page=False)
 
+        # L1U2: Live Interactive Chord Sheet Music directly inside #coachInteractiveCard (tap bar 2 -> jumps to Step 2)
+        open_roadmap_unit("level1Grid", "L1U2")
+        assert bc_page.locator("#coachStepSheetWrap").is_visible(), "Interactive chord unit must show live Grand Staff sheet music"
+        assert bc_page.locator("#coachStepSheetBody .sheet-note-col").count() >= 3, "Chord sheet must engrave note columns"
+        assert bc_page.locator("#coachStepSheetBody .sheet-theory-tag").count() >= 3, "Chord sheet must show Roman numerals"
+        bc_page.screenshot(path=f"{SCREENSHOT_DIR}/08_chord_lesson_staff.png", full_page=False)
+        bc_page.locator('#coachStepSheetBody [data-sheet-bar-hit="2"]').click(force=True)
+        assert "Step 2/" in bc_page.locator("#coachStepSheetMeta").inner_text(), "Tapping Bar 2 on live chord sheet must jump to Step 2"
+        bc_page.locator("#coachStepSheetToggleBtn").click()
+        assert bc_page.locator("#coachStepSheetWrap").is_hidden(), "Staff toggle must hide chord sheet cleanly"
+        bc_page.locator("#coachStepSheetToggleBtn").click()
+        assert bc_page.locator("#coachStepSheetWrap").is_visible(), "Staff toggle must re-show chord sheet"
+
+        # L1U4: Eighth Notes & Rests drill renders real vector rests (.sheet-rest)
+        open_roadmap_unit("level1Grid", "L1U4")
+        bc_page.locator("#coachOpenPieceBtn").click()
+        assert bc_page.locator("#repSheetMusicBody .sheet-rest").count() >= 2, "L1U4 Rests drill must engrave vector rests"
+
+        # L2U2: Multi-drill unit (F Major -> Staccato Touch with .sheet-staccato-dot dots)
+        open_roadmap_unit("level2Grid", "L2U2")
+        assert bc_page.locator("#coachExtraDrillsRow").is_visible(), "Multi-drill unit L2U2 must show extra sheet drill chips"
+        bc_page.locator('#coachExtraDrillsRow button[data-drill-id="drill_staccato_touch"]').click()
+        assert bc_page.locator("#repertoirePanel").is_visible()
+        assert bc_page.locator("#repUnitDrillsRow button").count() == 3, "L2U2 drill switcher should show all 3 drills (F Major, D Major, Staccato)"
+        assert bc_page.locator("#repSheetMusicBody .sheet-staccato-dot").count() >= 10, "Staccato drill must render staccato dots"
+        bc_page.screenshot(path=f"{SCREENSHOT_DIR}/09_staccato_drill.png", full_page=False)
+
         # L4U5: Bach Prelude in C Major (BWV 846)
         open_roadmap_unit("level4Grid", "L4U5")
         assert bc_page.locator("#repertoirePanel").is_visible() and "Prelude in C Major" in bc_page.locator("#repPieceTitle").inner_text()
         assert bc_page.locator("#repSheetMusicBody .sheet-theory-tag").count() >= 4
         bc_page.close()
-        print("  PASS  Blended Course Scale Lab (fingerings), 6/8 drill, 12-Bar Blues, Für Elise & Bach Prelude in C verified")
+        print("  PASS  Blended Course Live Chord Staff, Rests, Staccato, Multi-Drill Labs, 6/8, 12-Bar Blues, Für Elise & Bach Prelude verified")
 
         browser.close()
 

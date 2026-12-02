@@ -1043,6 +1043,7 @@ import {
   getRepertoirePiece,
   PRACTICE_DRILLS,
   getPracticeDrill,
+  getPracticeDrillsForUnit,
   parseStandardMidiFile,
   createPieceSession,
   resolveNextCueMode,
@@ -1108,16 +1109,21 @@ test('Curated 7 public-domain classical & blues pieces match curriculum repertoi
   assert.ok(prelude.notes.filter(n => n.bar === 1).length >= 8, 'Bach Prelude in C Bar 1 should have broken-chord texture');
 });
 
-test('11 Interactive Scale & Sight-Reading Practice Drills match curriculum drillIds, fingerings & 6/8 meter', () => {
-  assert.equal(PRACTICE_DRILLS.length, 11, 'Expected 11 interactive reading & scale practice drills');
-  const drillUnits = COURSE_UNITS.filter(u => u.drillId);
-  assert.equal(drillUnits.length, 11, 'Expected 11 curriculum units with interactive drillIds');
+test('24 Interactive Scale, Reading, Rhythm & Articulation Drills cover all 17 interactive units with fingerings, staccato, rests & 6/8 + 2/4 meters', () => {
+  assert.equal(PRACTICE_DRILLS.length, 24, 'Expected 24 interactive Grand Staff practice drills');
+  const interactiveUnits = COURSE_UNITS.filter(u => u.kind === 'interactive');
+  assert.equal(interactiveUnits.length, 17, 'Expected 17 interactive units in 24-unit course');
 
-  for (const unit of drillUnits) {
-    const drill = getPracticeDrill(unit.drillId);
-    assert.ok(drill, `getPracticeDrill("${unit.drillId}") must resolve for ${unit.id}`);
+  for (const unit of interactiveUnits) {
+    assert.ok(unit.drillId, `${unit.id} must link a primary drillId`);
+    const primary = getPracticeDrill(unit.drillId);
+    assert.ok(primary, `getPracticeDrill("${unit.drillId}") must resolve for ${unit.id}`);
+    const unitDrills = getPracticeDrillsForUnit(unit.id);
+    assert.ok(unitDrills.length >= 1, `${unit.id} must have >=1 interactive drill`);
+  }
+
+  for (const drill of PRACTICE_DRILLS) {
     assert.equal(drill.isPracticeDrill, true, `${drill.id} must be tagged isPracticeDrill: true`);
-    assert.equal(drill.unitId, unit.id, `${drill.id} unitId must match ${unit.id}`);
     assert.ok(drill.notes.length >= 8, `${drill.id} must contain playable notes`);
     assert.ok(drill.notes.some(n => Number.isInteger(n.finger) && n.finger >= 1 && n.finger <= 5), `${drill.id} must include 1-5 fingering numbers`);
     for (const n of drill.notes) {
@@ -1132,8 +1138,19 @@ test('11 Interactive Scale & Sight-Reading Practice Drills match curriculum dril
   const scaleFingers = cScale.notes.filter(n => n.hand === 'rh' && n.bar <= 2).map(n => n.finger);
   assert.deepEqual(scaleFingers, [1, 2, 3, 1, 2, 3, 4, 5], 'C Major Scale ascending RH must have classic 1-2-3-1-2-3-4-5 thumb-under fingering');
 
+  const fScale = getPracticeDrill('drill_d_f_scales');
+  const fFingers = fScale.notes.filter(n => n.hand === 'rh' && n.bar <= 2).map(n => n.finger);
+  assert.deepEqual(fFingers, [1, 2, 3, 4, 1, 2, 3, 4], 'F Major Scale ascending RH must use 1-2-3-4 | 1-2-3-4 fingering');
+
+  const stac = getPracticeDrill('drill_staccato_touch');
+  assert.ok(stac.notes.some(n => n.staccato), 'Staccato touch drill must flag staccato notes');
+
   const drill68 = getPracticeDrill('drill_compound_68');
   assert.equal(drill68.timeSig, '6/8', 'Compound meter drill must declare 6/8 timeSig');
+
+  const drill24 = getPracticeDrill('drill_semiquavers_24');
+  assert.equal(drill24.timeSig, '2/4', 'Semiquavers drill must declare 2/4 timeSig');
+  assert.equal(drill24.showRests, true, 'Semiquavers drill must enable vector rests');
 });
 
 test('Round-trips encodeStandardMidiFile -> parseStandardMidiFile losslessly (pitches, timing <=5ms, vel, CC 64) + parses Format 1 & rejects corrupt buffers', () => {
@@ -1849,6 +1866,7 @@ import {
   midiToStaffNote,
   classifyNoteDuration,
   buildSheetScoreFromSong,
+  buildSheetScoreFromCourseUnit,
   buildGrandStaffLayout,
   renderGrandStaffSvg,
   analyzePieceTheory,
@@ -1959,6 +1977,27 @@ test('analyzePieceTheory & analyzeSongTheoryLinks connect classical pieces, cust
   const drill68 = getPracticeDrill('drill_compound_68');
   const svg68 = renderGrandStaffSvg(drill68, { startBar: 1, endBar: 4, cueMode: 'full' });
   assert.ok(svg68.includes('>6<') && svg68.includes('>8<'), '6/8 drill SVG must engrave compound 6/8 time signature');
+
+  // 1c. Staccato dots, vector rests, 2/4 semiquavers, and live Course Unit chord sheet music
+  const stacDrill = getPracticeDrill('drill_staccato_touch');
+  const svgStac = renderGrandStaffSvg(stacDrill, { startBar: 1, endBar: 4, cueMode: 'full' });
+  assert.ok(svgStac.includes('sheet-staccato-dot'), 'Staccato drill SVG must engrave .sheet-staccato-dot dots');
+
+  const restDrill = getPracticeDrill('drill_eighth_rests');
+  const svgRest = renderGrandStaffSvg(restDrill, { startBar: 1, endBar: 4, cueMode: 'full' });
+  assert.ok(svgRest.includes('sheet-rest'), 'Rests drill SVG must engrave vector .sheet-rest symbols');
+
+  const semi24 = getPracticeDrill('drill_semiquavers_24');
+  const svg24 = renderGrandStaffSvg(semi24, { startBar: 1, endBar: 4, cueMode: 'full' });
+  assert.ok(svg24.includes('>2<') && svg24.includes('>4<') && svg24.includes('sheet-rest'), '2/4 semiquavers drill SVG must engrave 2/4 timeSig & rests');
+
+  for (const u of COURSE_UNITS) {
+    const unitScore = buildSheetScoreFromCourseUnit(u);
+    assert.equal(unitScore.totalBars, u.steps.length, `${u.id} chord sheet score must have 1 bar per step`);
+    assert.equal(unitScore.chordMarkers.length, u.steps.length, `${u.id} chord sheet score must label every step`);
+    const uSvg = renderGrandStaffSvg(unitScore, { startBar: 1, endBar: unitScore.totalBars, chordMarkers: unitScore.chordMarkers, showTheory: true });
+    assert.ok(uSvg.includes('sheet-note-col') && uSvg.includes('data-sheet-bar-hit="1"'), `${u.id} chord sheet SVG must engrave notes & bar hit targets`);
+  }
 
   // 2. Dynamic analysis on a custom 2-bar C -> G7 MIDI piece
   const customPiece = {

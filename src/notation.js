@@ -424,6 +424,7 @@ export function buildGrandStaffLayout(score, opts = {}) {
               dur: notationNum(rn.dur, 1),
               vel: notationNum(rn.vel, 80),
               finger: (Number.isInteger(rn.finger) && rn.finger >= 1 && rn.finger <= 5) ? rn.finger : null,
+              staccato: !!rn.staccato,
               dx: 0,
             };
           });
@@ -551,6 +552,7 @@ export function buildGrandStaffLayout(score, opts = {}) {
     beatsPerMeasure,
     timeTop,
     timeBot,
+    showRests: !!score?.showRests,
     startBar,
     endBar,
     hand,
@@ -806,6 +808,12 @@ export function renderGrandStaffSvg(score, opts = {}) {
             svg += `<circle cx="${(nx + 8).toFixed(1)}" cy="${dotY.toFixed(1)}" r="1.5" fill="currentColor" />`;
           }
 
+          // Staccato articulation dot (centered above or below notehead, opposite the stem)
+          if (n.staccato) {
+            const stacY = col.stemUp ? (ny + 7.5) : (ny - 7.5);
+            svg += `<circle class="sheet-staccato-dot" cx="${nx.toFixed(1)}" cy="${stacY.toFixed(1)}" r="1.55" fill="currentColor" />`;
+          }
+
           // Adaptive Cue Fading note letter helper:
           // - 'full': show concise letter next to/below notehead
           // - 'ghost': faint letter ONLY on ledger-line or accidental notes
@@ -831,6 +839,49 @@ export function renderGrandStaffSvg(score, opts = {}) {
         }
 
         svg += `</g>`;
+      }
+
+      // Beat-level vector rests (quarter & half rests) for Rhythm / Rest reading drills
+      if (layout.showRests) {
+        const usableW = Math.max(24, bar.width - 28);
+        for (const h of ['rh', 'lh']) {
+          const isMutedHand = hand !== 'both' && h !== hand;
+          const handCols = bar.columns.filter(c => c.hand === h);
+          const midY = h === 'lh' ? (geom.bassTop + geom.lineGap * 2) : (geom.trebleTop + geom.lineGap * 2);
+          const restColor = cueMode === 'memory'
+            ? 'currentColor'
+            : (h === 'lh' ? 'var(--accent)' : 'currentColor');
+          const restOp = isMutedHand ? '0.28' : '0.78';
+          const barStartBeat = (bar.barNum - 1) * layout.beatsPerMeasure;
+
+          const silentBeats = [];
+          for (let b = 0; b < layout.beatsPerMeasure; b++) {
+            const bStart = barStartBeat + b;
+            const bEnd = bStart + 1;
+            const covered = handCols.some(c => c.notes.some(n => {
+              const nStart = c.beat;
+              const nEnd = nStart + Math.max(0.25, n.dur || 1);
+              return nStart < bEnd - 0.02 && nEnd > bStart + 0.02;
+            }));
+            if (!covered) silentBeats.push(b);
+          }
+
+          let i = 0;
+          while (i < silentBeats.length) {
+            const b = silentBeats[i];
+            const isHalfRest = (b === 0 || b === 2) && silentBeats[i + 1] === b + 1;
+            const rx = bar.x + 14 + (b / Math.max(1, layout.beatsPerMeasure)) * usableW;
+            if (isHalfRest) {
+              // Half rest: solid rectangle sitting on the middle staff line
+              svg += `<rect class="sheet-rest" data-rest-type="half" x="${(rx - 4.5).toFixed(1)}" y="${(midY - 3.6).toFixed(1)}" width="9" height="3.6" fill="${restColor}" opacity="${restOp}" />`;
+              i += 2;
+            } else {
+              // Quarter rest: crisp classical lightning-bolt squiggle centered on middle line
+              svg += `<path class="sheet-rest" data-rest-type="quarter" d="M ${(rx - 2.2).toFixed(1)} ${(midY - 9).toFixed(1)} L ${(rx + 2.6).toFixed(1)} ${(midY - 3.5).toFixed(1)} L ${(rx - 2.2).toFixed(1)} ${(midY + 1.5).toFixed(1)} L ${(rx + 2.4).toFixed(1)} ${(midY + 6.5).toFixed(1)} Q ${(rx - 2.6).toFixed(1)} ${(midY + 6.2).toFixed(1)} ${(rx - 0.8).toFixed(1)} ${(midY + 10.5).toFixed(1)}" fill="none" stroke="${restColor}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" opacity="${restOp}" />`;
+              i += 1;
+            }
+          }
+        }
       }
 
       // Clickable bar hit overlay (jump to bar / loop section)
@@ -1424,4 +1475,78 @@ export function analyzeSongTheoryLinks(song, courseUnits = []) {
 
   return links.slice(0, 4);
 }
+
+const UNIT_KEY_NAMES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const UNIT_KEY_NAMES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+/**
+ * Convert an interactive Course Unit's chord steps into a live Grand Staff Sheet Music score
+ * (1 bar per step, smart single-hand vs two-hand clef split, chord symbols + Roman numerals).
+ */
+export function buildSheetScoreFromCourseUnit(unit) {
+  const steps = Array.isArray(unit?.steps) ? unit.steps : [];
+  const root = Number.isFinite(unit?.key?.root) ? ((Math.round(unit.key.root) % 12) + 12) % 12 : 0;
+  const mode = unit?.key?.mode === 'min' ? 'min' : 'maj';
+  const flat = useFlats(root, mode);
+  const keyName = (flat ? UNIT_KEY_NAMES_FLAT : UNIT_KEY_NAMES_SHARP)[root] || 'C';
+  const keyLabel = `${keyName} ${mode === 'min' ? 'Minor' : 'Major'}`;
+  const keyObj = { root, mode, label: keyLabel };
+
+  const beatsPerMeasure = 4;
+  const notes = [];
+  const chordMarkers = [];
+
+  steps.forEach((step, idx) => {
+    const barNum = idx + 1;
+    const barStartBeat = idx * beatsPerMeasure;
+    const rawMidis = Array.isArray(step?.suggestedNotes)
+      ? step.suggestedNotes.filter(m => Number.isFinite(m)).map(m => Math.round(m)).sort((a, b) => a - b)
+      : [];
+
+    if (rawMidis.length > 0) {
+      const span = rawMidis[rawMidis.length - 1] - rawMidis[0];
+      const avg = rawMidis.reduce((s, m) => s + m, 0) / rawMidis.length;
+      const singleHand = rawMidis.length <= 4 && span <= 12;
+      const singleHandClef = avg >= 58 ? 'rh' : 'lh';
+
+      for (const midi of rawMidis) {
+        const hand = singleHand ? singleHandClef : (midi < 60 ? 'lh' : 'rh');
+        notes.push({
+          midi,
+          beat: barStartBeat,
+          dur: beatsPerMeasure,
+          vel: hand === 'lh' ? 72 : 86,
+          hand,
+          bar: barNum,
+        });
+      }
+    }
+
+    const detected = rawMidis.length >= 2 ? detectChord(rawMidis, { preferFlats: flat }) : null;
+    const roman = detected ? (getRomanNumeral(detected, keyObj) || '') : '';
+    const symbol = String(step?.targetChord || detected?.symbol || `Step ${barNum}`).trim();
+    chordMarkers.push({
+      bar: barNum,
+      beat: barStartBeat,
+      offsetInBar: 0,
+      symbol,
+      roman,
+      songBarIdx: idx,
+    });
+  });
+
+  notes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
+  return {
+    id: `unit_sheet_${unit?.id || 'L1U1'}`,
+    title: unit?.title || 'Course Unit',
+    key: keyLabel,
+    bpm: 88,
+    beatsPerMeasure,
+    timeSig: '4/4',
+    totalBars: Math.max(1, steps.length),
+    notes,
+    chordMarkers,
+  };
+}
+
 

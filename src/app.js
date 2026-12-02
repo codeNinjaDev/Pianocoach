@@ -82,12 +82,14 @@ import {
   REPERTOIRE_PIECES,
   getRepertoirePiece,
   getPracticeDrill,
+  getPracticeDrillsForUnit,
   parseStandardMidiFile,
   createPieceSession,
   resolveNextCueMode,
 } from './repertoire.js';
 import {
   buildSheetScoreFromSong,
+  buildSheetScoreFromCourseUnit,
   renderGrandStaffSvg,
   updateGrandStaffCursor,
   analyzePieceTheory,
@@ -227,7 +229,10 @@ export function initApp() {
     songSheetCacheKey: '',
     repImportedPiece: null,
     repActiveDrill: false,
+    repActiveDrillId: null,
     repShowPrepSteps: false,
+    coachShowStepSheet: true,
+    coachStepSheetCacheKey: '',
     repHand: 'both', // 'lh' | 'rh' | 'both'
     repMode: 'wait', // 'wait' | 'flow'
     repSpeed: 1.0, // 0.6 | 0.75 | 1.0
@@ -1079,6 +1084,7 @@ export function initApp() {
         state.activeSessionBlockId = block.id;
         state.repImportedPiece = null;
         state.repActiveDrill = false;
+      state.repActiveDrillId = null;
         state.repShowPrepSteps = false;
         state.repSectionIdx = -1;
         state.repLiveStatus = '';
@@ -1153,6 +1159,7 @@ export function initApp() {
         stopMidiPlayback();
         state.repImportedPiece = { ...drill, isAiDrill: true, profileId: drill.profileId || pid };
         state.repActiveDrill = false;
+      state.repActiveDrillId = null;
         state.repShowPrepSteps = false;
         state.repSectionIdx = -1;
         state.repMode = 'wait';
@@ -1299,6 +1306,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       stopMidiPlayback();
       state.repImportedPiece = etude;
       state.repActiveDrill = false;
+      state.repActiveDrillId = null;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repMode = 'wait';
@@ -1509,6 +1517,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     stopPiecePlayback(true);
     state.repImportedPiece = null;
     state.repActiveDrill = false;
+      state.repActiveDrillId = null;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.repLiveStatus = '';
@@ -1699,6 +1708,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       const common = step.suggestedNotes.filter(n => prevSet.has(n));
       const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
       setHints(common, moved);
+      renderCoachStepSheet(COURSE_UNITS[state.currentDay - 1]);
     } else if (!state.pieceActive) {
       setHints([], []);
     }
@@ -1713,14 +1723,64 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
   // ==========================================================================
   // PHASE 2: REPERTOIRE PIECE PLAYER (Wait-Mode, Flow-Mode, Auto-Accompaniment)
   // ==========================================================================
+  function renderCoachStepSheet(unit) {
+    const wrap = $('coachStepSheetWrap');
+    const body = $('coachStepSheetBody');
+    const metaEl = $('coachStepSheetMeta');
+    const toggleBtn = $('coachStepSheetToggleBtn');
+    if (toggleBtn) {
+      toggleBtn.textContent = state.coachShowStepSheet ? '🎼 Staff: On' : '🎼 Staff: Off';
+      toggleBtn.classList.toggle('text-[var(--primary)]', state.coachShowStepSheet);
+      toggleBtn.classList.toggle('text-[var(--muted-foreground)]', !state.coachShowStepSheet);
+    }
+    if (!wrap || !body) return;
+    if (!state.coachShowStepSheet || !unit || !Array.isArray(unit.steps) || !unit.steps.length) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    const score = buildSheetScoreFromCourseUnit(unit);
+    const activeBar = Math.max(1, Math.min(score.totalBars, state.lessonStepIdx + 1));
+    const activeBeat = (activeBar - 1) * score.beatsPerMeasure;
+    if (metaEl) {
+      metaEl.textContent = `Live Chord Sheet · ${score.key} · Step ${activeBar}/${score.totalBars}`;
+    }
+    const cacheKey = `${unit.id}|${state.cueFadingMode}|${state.showTheoryOverlay ? 1 : 0}|${score.totalBars}`;
+    if (state.coachStepSheetCacheKey !== cacheKey || !body.innerHTML) {
+      state.coachStepSheetCacheKey = cacheKey;
+      body.innerHTML = renderGrandStaffSvg(score, {
+        startBar: 1,
+        endBar: score.totalBars,
+        barsPerSystem: Math.min(4, Math.max(2, score.totalBars)),
+        hand: 'both',
+        cueMode: state.cueFadingMode,
+        chordMarkers: score.chordMarkers,
+        showTheory: state.showTheoryOverlay,
+        activeBar,
+        activeBeat,
+      });
+    }
+    updateGrandStaffCursor(body, {
+      activeBeat,
+      activeBar,
+      hand: 'both',
+      cueMode: state.cueFadingMode,
+      autoScroll: false,
+    });
+  }
+
   function getActiveRepertoirePiece() {
     if (state.repImportedPiece) return state.repImportedPiece;
     const unit = COURSE_UNITS[state.currentDay - 1];
     if (unit && unit.kind === 'repertoire' && unit.repertoireId) {
       return getRepertoirePiece(unit.repertoireId);
     }
-    if (state.repActiveDrill && unit && unit.drillId) {
-      return getPracticeDrill(unit.drillId);
+    if (state.repActiveDrill) {
+      if (state.repActiveDrillId) {
+        const picked = getPracticeDrill(state.repActiveDrillId);
+        if (picked) return picked;
+      }
+      if (unit && unit.drillId) return getPracticeDrill(unit.drillId);
     }
     return null;
   }
@@ -2060,7 +2120,8 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     const interCard = $('coachInteractiveCard');
     const openPieceBtn = $('coachOpenPieceBtn');
     const showRep = !!piece && !state.repShowPrepSteps;
-    const hasLaunchableScore = !!piece || !!(unit && (unit.repertoireId || unit.drillId));
+    const unitDrills = unit ? getPracticeDrillsForUnit(unit.id) : [];
+    const hasLaunchableScore = !!piece || !!(unit && (unit.repertoireId || unit.drillId || unitDrills.length));
 
     if (repPanel) repPanel.classList.toggle('hidden', !showRep);
     if (interCard) interCard.classList.toggle('hidden', showRep);
@@ -2073,7 +2134,66 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       }
     }
 
+    // Extra interactive drill chips on multi-drill units (e.g., F Major + D Major + Staccato on L2U2)
+    const extraRow = $('coachExtraDrillsRow');
+    if (extraRow) {
+      const showExtras = !showRep && unit && unit.kind !== 'repertoire' && unitDrills.length > 1;
+      extraRow.classList.toggle('hidden', !showExtras);
+      if (showExtras) {
+        extraRow.innerHTML = '<span class="text-[11px] font-semibold text-[var(--muted-foreground)]">More Sheet Drills:</span>';
+        unitDrills.slice(1).forEach(d => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.drillId = d.id;
+          btn.className = 'px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer';
+          btn.textContent = `🎼 ${d.title.split('—')[0].trim()}`;
+          btn.addEventListener('click', () => {
+            stopPiecePlayback(true);
+            state.repActiveDrill = true;
+            state.repActiveDrillId = d.id;
+            state.repSectionIdx = -1;
+            state.repShowPrepSteps = false;
+            state.repLiveStatus = '';
+            renderCoachTab();
+          });
+          extraRow.appendChild(btn);
+        });
+      }
+    }
+
     if (!piece || !showRep) return false;
+
+    // Multi-drill switcher strip inside Repertoire Panel when practicing a multi-drill unit
+    const unitDrillsRow = $('repUnitDrillsRow');
+    if (unitDrillsRow) {
+      const showSwitcher = !!piece.isPracticeDrill && unitDrills.length > 1;
+      unitDrillsRow.classList.toggle('hidden', !showSwitcher);
+      if (showSwitcher) {
+        unitDrillsRow.innerHTML = '<span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Unit Drills:</span>';
+        unitDrills.forEach(d => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.switchDrillId = d.id;
+          const isCur = d.id === piece.id;
+          btn.className = `px-2.5 py-1 rounded-lg border cursor-pointer ${
+            isCur
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
+              : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--card-border)] font-medium'
+          }`;
+          btn.textContent = d.title.split('—')[0].trim();
+          btn.addEventListener('click', () => {
+            if (d.id === piece.id) return;
+            stopPiecePlayback(true);
+            state.repActiveDrill = true;
+            state.repActiveDrillId = d.id;
+            state.repSectionIdx = -1;
+            state.repLiveStatus = '';
+            renderCoachTab();
+          });
+          unitDrillsRow.appendChild(btn);
+        });
+      }
+    }
 
     const kindBadge = $('repPieceKindBadge');
     if (kindBadge) {
@@ -2552,6 +2672,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       stopPiecePlayback(true);
       state.repImportedPiece = parsed;
       state.repActiveDrill = false;
+      state.repActiveDrillId = null;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repLiveStatus = `✓ Loaded "${parsed.title}" (${parsed.notes.length} notes, ${parsed.totalBars} bars, ${parsed.bpm} BPM). Tap ▶ Practice!`;
@@ -4959,6 +5080,7 @@ ${baseChart}`,
     if (state.repImportedPiece?.profileId && state.repImportedPiece.profileId !== state.activeProfile) {
       state.repImportedPiece = null;
       state.repActiveDrill = false;
+      state.repActiveDrillId = null;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repLiveStatus = '';
@@ -5252,6 +5374,7 @@ ${baseChart}`,
       state.lessonStepIdx = 0;
       state.activeSessionBlockId = null;
       state.repActiveDrill = false;
+      state.repActiveDrillId = null;
       state.repShowPrepSteps = false;
       state.repImportedPiece = null;
       state.repSectionIdx = -1;
@@ -5375,6 +5498,7 @@ ${baseChart}`,
     stopPiecePlayback();
     if (state.repActiveDrill) {
       state.repActiveDrill = false;
+      state.repActiveDrillId = null;
       state.repShowPrepSteps = false;
     } else {
       state.repShowPrepSteps = true;
@@ -5385,11 +5509,35 @@ ${baseChart}`,
     const unit = COURSE_UNITS[state.currentDay - 1];
     if (unit && unit.drillId && unit.kind !== 'repertoire') {
       state.repActiveDrill = true;
+      state.repActiveDrillId = unit.drillId;
       state.repSectionIdx = -1;
       state.repLiveStatus = '';
     }
     state.repShowPrepSteps = false;
     renderCoachTab();
+  });
+  $('coachStepSheetToggleBtn').addEventListener('click', () => {
+    state.coachShowStepSheet = !state.coachShowStepSheet;
+    renderCoachStepSheet(COURSE_UNITS[state.currentDay - 1]);
+  });
+  $('coachStepSheetBody').addEventListener('click', (e) => {
+    const hit = e.target?.closest?.('[data-sheet-bar-hit]');
+    if (!hit) return;
+    const barNum = Number(hit.dataset.sheetBarHit);
+    const unit = COURSE_UNITS[state.currentDay - 1];
+    if (!unit || !Number.isFinite(barNum)) return;
+    const targetIdx = Math.max(0, Math.min((unit.steps?.length || 1) - 1, barNum - 1));
+    clearLessonDemoTimer(true);
+    state.lessonStepIdx = targetIdx;
+    resetLessonStepTiming();
+    state.lessonBanner = '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    renderCoachTab();
+    const step = unit.steps?.[targetIdx];
+    if (step?.suggestedNotes?.length) {
+      sound.playChord(step.suggestedNotes, 0.85, 0.9);
+    }
   });
 
   $('transferDoneBtn').addEventListener('click', () => {
@@ -5430,6 +5578,7 @@ ${baseChart}`,
     stopPiecePlayback(true);
     state.repImportedPiece = null;
     state.repActiveDrill = false;
+      state.repActiveDrillId = null;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
@@ -5882,6 +6031,7 @@ ${baseChart}`,
     state.cueFadingMode = 'full';
     state.repImportedPiece = null;
     state.repActiveDrill = false;
+      state.repActiveDrillId = null;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.repLiveStatus = '';

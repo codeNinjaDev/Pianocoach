@@ -614,7 +614,8 @@
           <button id="repStartBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">▶ Practice</button>
         </div>
 
-        <!-- Row 3: 4-Bar Section Loop Chips (Gebrian Spot Practice) -->
+        <!-- Row 3: Multi-Drill Switcher (when a unit has 2+ Scale/Rhythm drills) & 4-Bar Section Loop Chips -->
+        <div id="repUnitDrillsRow" class="hidden flex flex-wrap items-center gap-1.5 text-xs"></div>
         <div id="repLoopChips" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
 
         <!-- Row 4: Interactive Grand Staff Sheet Music (4 bars/system, Cue-Fading note labels, live playhead) -->
@@ -650,11 +651,24 @@
               <button id="cueFadeBadge" type="button" title="Adaptive Cue Fading: tap to cycle Full -> Ghost -> Memory guides" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">Guides: Full</button>
               <button id="coachOpenPieceBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">🎼 Open Piece Player</button>
             </div>
-            <button id="toggleCoachWhyBtn" type="button" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] cursor-pointer">Idea &amp; Ear Compare ▾</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="coachStepSheetToggleBtn" type="button" title="Show or hide live Grand Staff sheet music for these chord steps" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">🎼 Staff: On</button>
+              <button id="toggleCoachWhyBtn" type="button" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] cursor-pointer">Idea &amp; Ear Compare ▾</button>
+            </div>
           </div>
+          <div id="coachExtraDrillsRow" class="hidden flex flex-wrap items-center gap-1.5 text-xs"></div>
           <div id="lessonStepPrompt" class="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--foreground)] leading-snug"></div>
           <p id="lessonStepWhy" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed"></p>
           <p id="lessonAudiatePrompt" class="text-xs text-[var(--primary)] leading-relaxed"></p>
+
+          <!-- Live Interactive Grand Staff Sheet Music for Active Unit's Chord Steps -->
+          <div id="coachStepSheetWrap" class="rounded-xl bg-[var(--background)] border border-[var(--card-border)] p-2 sm:p-2.5 space-y-1 overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono text-[var(--muted-foreground)]">
+              <span id="coachStepSheetMeta" class="font-semibold text-[var(--foreground)]">Live Chord Sheet Music</span>
+              <span>Tap any bar to hear &amp; jump to that step</span>
+            </div>
+            <div id="coachStepSheetBody" class="overflow-x-hidden text-[var(--foreground)]"></div>
+          </div>
         </div>
 
         <!-- Collapsible Big Idea + A/B Ear Comparison -->
