@@ -65,6 +65,7 @@ import {
   tokenizeMusicText,
   parseAndValidateAiEtude,
   simplifySongForLevel,
+  matchTargetNotes,
 } from './coach.js';
 import {
   SKILL_PILLARS,
@@ -80,6 +81,7 @@ import {
 } from './skill_profile.js';
 import {
   REPERTOIRE_PIECES,
+  PRACTICE_DRILLS,
   getRepertoirePiece,
   getPracticeDrill,
   getPracticeDrillsForUnit,
@@ -233,9 +235,22 @@ export function initApp() {
     // 4-Level Adaptive Course state
     completedDays: new Set(saved.completedDays || []),
     currentDay: Math.max(1, Math.min(COURSE_UNITS.length, saved.currentDay || 1)),
+    courseSubTab: 'lessons', // 'lessons' | 'drills' | 'repertoire' | 'progress'
+    courseLessonView: 'map', // 'map' | 'studio'
+    courseLessonPhase: 'learn', // 'learn' | 'play' | 'apply'
+    courseMapLevel: Math.max(1, Math.min(4, (COURSE_UNITS[Math.max(0, Math.min(COURSE_UNITS.length - 1, (saved.currentDay || 1) - 1))]?.level) || 1)),
+    drillsFilter: 'all', // 'all' | 'reading' | 'scales' | 'rhythm' | 'chords'
+    studioMode: 'none', // 'none' | 'drill' | 'piece'
+    repActivePieceId: null,
     lessonStepIdx: 0,
-    coachWhyOpen: false,
     lessonBanner: '',
+    transferStepIdx: 0,
+    transferShowKeys: false,
+    transferLastMatchMs: 0,
+    transferWaitingRelease: false,
+    transferLastMatchedTarget: null,
+    transferLastMatchedNotes: null,
+    transferStatusMsg: '',
 
     // Repertoire Piece Player state (Phase 2 + Grand Staff Sheet Music)
     practiceViewMode: ['sheet', 'waterfall', 'both'].includes(rawSaved?.practiceViewMode)
@@ -252,9 +267,7 @@ export function initApp() {
     songSheetScore: null,
     songSheetCacheKey: '',
     repImportedPiece: null,
-    repActiveDrill: false,
     repActiveDrillId: null,
-    repShowPrepSteps: false,
     coachShowStepSheet: true,
     coachStepSheetCacheKey: '',
     jamSubTab: 'compass', // 'compass' | 'studio' | 'wheel'
@@ -445,9 +458,18 @@ export function initApp() {
 
   const $ = (id) => document.getElementById(id);
 
+  function getEffectiveCueMode() {
+    const inApplyShowKeys = state.tab === 'coach'
+      && state.courseSubTab === 'lessons'
+      && state.courseLessonView === 'studio'
+      && state.courseLessonPhase === 'apply'
+      && state.transferShowKeys;
+    return (state.tab === 'coach' && !state.repDemoPlaying && !inApplyShowKeys) ? state.cueFadingMode : 'full';
+  }
+
   function applyCueFadingVisuals() {
     const keysEl = $('pianoKeys');
-    const mode = (state.tab === 'coach' && !state.repDemoPlaying) ? state.cueFadingMode : 'full';
+    const mode = getEffectiveCueMode();
     if (keysEl) {
       keysEl.classList.toggle('cue-ghost', mode === 'ghost');
       keysEl.classList.toggle('cue-memory', mode === 'memory');
@@ -524,7 +546,7 @@ export function initApp() {
     sound.sequenceLeadInMs = isFull ? 1400 : (state.waterfallOpen ? 900 : 0);
     waterfall.setKeyboardLayout(buildKeyboardLayout(state.keyRange, state.octaveShift));
     waterfall.setHints(state.hintCommon, state.hintMove);
-    waterfall.setCueMode(state.tab === 'coach' && !state.repDemoPlaying ? state.cueFadingMode : 'full');
+    waterfall.setCueMode(getEffectiveCueMode());
     waterfall.setVisible(state.waterfallOpen);
     if (state.waterfallOpen) {
       requestAnimationFrame(() => waterfall.resize());
@@ -654,9 +676,26 @@ export function initApp() {
     if (state.tab === 'handel' && state.handelSub === 'tricks') {
       const st = HANDEL_SECRETS[state.handelTrickIdx]?.steps[state.handelStepIdx];
       if (st) sound.playChord(st.suggestedNotes);
-    } else if (state.tab === 'coach') {
-      const st = CURRICULUM[state.currentDay - 1]?.steps[state.lessonStepIdx];
-      if (st) sound.playChord(st.suggestedNotes);
+    } else if (
+      state.tab === 'coach'
+      && state.courseSubTab === 'lessons'
+      && state.courseLessonView === 'studio'
+      && !isRepertoirePanelVisible()
+    ) {
+      const lesson = COURSE_UNITS[state.currentDay - 1];
+      if (!lesson) return;
+      if (state.courseLessonPhase === 'learn') {
+        const seq = (lesson.audiateSeq && lesson.audiateSeq.length)
+          ? lesson.audiateSeq
+          : lesson.steps.map(s => s.suggestedNotes);
+        if (seq?.length) playCoachDemoAndRestoreHints(seq, 820);
+      } else if (state.courseLessonPhase === 'apply') {
+        const curTarget = lesson.transferChallenge?.targets?.[state.transferStepIdx];
+        if (curTarget?.suggestedNotes?.length) sound.playChord(curTarget.suggestedNotes);
+      } else {
+        const st = lesson.steps?.[state.lessonStepIdx];
+        if (st?.suggestedNotes?.length) sound.playChord(st.suggestedNotes);
+      }
     } else if (state.tab === 'sheet' && state.activeSong) {
       const bar = state.activeSong.bars[state.songBarIdx];
       if (bar) sound.playChord(bar.voicing.notes);
@@ -970,8 +1009,15 @@ export function initApp() {
     updatePianoVisuals();
 
     // Check active interactive exercises
+    if (state.activeNotes.size === 0) {
+      state.transferWaitingRelease = false;
+      state.transferLastMatchedTarget = null;
+      state.transferLastMatchedNotes = null;
+    }
     if (state.tab === 'handel') checkHandelStepMatch();
-    if (state.tab === 'coach' && !isRepertoirePanelVisible()) checkLessonStepMatch();
+    if (state.tab === 'coach' && state.courseSubTab === 'lessons' && state.courseLessonView === 'studio' && !isRepertoirePanelVisible()) {
+      checkLessonStepMatch();
+    }
     if (state.tab === 'sheet') checkSongPracticeMatch();
     if (state.tab === 'jam') {
       renderJamSuggestions(chord, activeKey);
@@ -1029,11 +1075,203 @@ export function initApp() {
   // TAB 1: 4-LEVEL ADAPTIVE PIANO COURSE (24 UNITS)
   // ==========================================================================
   let lessonAdvanceLock = false;
+  let lessonAdvanceTimer = null;
+
+  function clearLessonAdvanceTimer() {
+    if (lessonAdvanceTimer) {
+      clearTimeout(lessonAdvanceTimer);
+      lessonAdvanceTimer = null;
+    }
+    lessonAdvanceLock = false;
+  }
+
+  function getCueModePlainLabel(mode) {
+    if (mode === 'ghost') return 'Faint';
+    if (mode === 'memory') return 'Off';
+    return 'Full';
+  }
+
+  function formatHandFingerLabel(hand, fingering) {
+    const f = String(fingering || '').trim();
+    if (hand === 'both') return f ? `Both Hands · ${f}` : 'Both Hands';
+    if (hand === 'lh') {
+      if (!f) return 'LH Only';
+      return /^LH\b/i.test(f) ? `LH Only · ${f.replace(/^LH\s*/i, '')}` : `LH Only · ${f}`;
+    }
+    if (!f) return 'RH';
+    return /^RH\b/i.test(f) ? `RH · ${f.replace(/^RH\s*/i, '')}` : `RH · ${f}`;
+  }
+
+  function setCourseSubTab(subTab) {
+    const valid = ['lessons', 'drills', 'repertoire', 'progress'].includes(subTab) ? subTab : 'lessons';
+    if (state.placementRecording && valid !== 'progress') {
+      cancelPlacementCheck();
+    }
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    stopPiecePlayback(true);
+    stopMidiPlayback();
+    state.courseSubTab = valid;
+    state.studioMode = 'none';
+    state.repImportedPiece = null;
+    state.repActiveDrillId = null;
+    state.repActivePieceId = null;
+    state.repSectionIdx = -1;
+    state.repLiveStatus = '';
+    state.repError = '';
+    state.transferLastMatchedTarget = null;
+    state.transferLastMatchedNotes = null;
+    if (valid !== 'lessons') {
+      state.courseLessonView = 'map';
+    }
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    setHints([], []);
+    renderCoachTab();
+    updatePianoVisuals();
+    window.scrollTo(0, 0);
+  }
+
+  function openLessonStudio(dayNum, opts = {}) {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    stopPiecePlayback(true);
+    stopMidiPlayback();
+    const clampedDay = Math.max(1, Math.min(COURSE_UNITS.length, Number(dayNum) || 1));
+    const unit = COURSE_UNITS[clampedDay - 1] || COURSE_UNITS[0];
+    state.courseSubTab = 'lessons';
+    state.courseLessonView = 'studio';
+    state.studioMode = 'none';
+    state.repImportedPiece = null;
+    state.repActiveDrillId = null;
+    state.repActivePieceId = null;
+    state.repSectionIdx = -1;
+    state.repLiveStatus = '';
+    state.repError = '';
+    state.currentDay = clampedDay;
+    state.courseMapLevel = unit.level || 1;
+    state.courseLessonPhase = ['learn', 'play', 'apply'].includes(opts.phase) ? opts.phase : 'learn';
+    state.lessonStepIdx = Math.max(0, Math.min((unit.steps?.length || 1) - 1, opts.stepIdx || 0));
+    state.transferStepIdx = 0;
+    state.transferShowKeys = !!unit.transferChallenge?.defaultShowKeys;
+    state.transferLastMatchMs = 0;
+    state.transferWaitingRelease = false;
+    state.transferLastMatchedTarget = null;
+    state.transferLastMatchedNotes = null;
+    state.transferStatusMsg = '';
+    state.lessonBanner = opts.banner || '';
+    if (!opts.keepSessionBlock) state.activeSessionBlockId = null;
+    if (!opts.keepReturnToSource) state.returnToSource = null;
+    resetLessonStepTiming();
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    persist();
+    renderCoachTab();
+    updatePianoVisuals();
+    window.scrollTo(0, 0);
+  }
+
+  function exitLessonStudio() {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    stopPiecePlayback(true);
+    stopMidiPlayback();
+    state.courseLessonView = 'map';
+    state.studioMode = 'none';
+    state.returnToSource = null;
+    const unit = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    state.courseMapLevel = unit.level || 1;
+    state.lessonBanner = '';
+    state.transferLastMatchedTarget = null;
+    state.transferLastMatchedNotes = null;
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    setHints([], []);
+    renderCoachTab();
+    updatePianoVisuals();
+    window.scrollTo(0, 0);
+  }
+
+  function openDrillInStudio(drillOrId, opts = {}) {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    stopPiecePlayback(true);
+    stopArrangedSong();
+    stopMidiPlayback();
+    state.courseSubTab = 'drills';
+    state.courseLessonView = 'map';
+    state.studioMode = 'drill';
+    state.repActivePieceId = null;
+    state.repSectionIdx = -1;
+    state.repMode = 'wait';
+    state.repError = '';
+    if (typeof drillOrId === 'string') {
+      state.repImportedPiece = null;
+      state.repActiveDrillId = drillOrId;
+    } else if (drillOrId && typeof drillOrId === 'object') {
+      state.repImportedPiece = drillOrId;
+      state.repActiveDrillId = null;
+    }
+    state.repLiveStatus = opts.status || '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    renderCoachTab();
+    updatePianoVisuals();
+    window.scrollTo(0, 0);
+  }
+
+  function openPieceInStudio(pieceOrId, opts = {}) {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    stopPiecePlayback(true);
+    stopArrangedSong();
+    stopMidiPlayback();
+    state.courseSubTab = 'repertoire';
+    state.courseLessonView = 'map';
+    state.studioMode = 'piece';
+    state.repActiveDrillId = null;
+    state.repSectionIdx = -1;
+    state.repMode = 'wait';
+    state.repError = '';
+    if (typeof pieceOrId === 'string') {
+      state.repImportedPiece = null;
+      state.repActivePieceId = pieceOrId;
+    } else if (pieceOrId && typeof pieceOrId === 'object') {
+      state.repImportedPiece = pieceOrId;
+      state.repActivePieceId = null;
+    }
+    state.repLiveStatus = opts.status || '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    renderCoachTab();
+    updatePianoVisuals();
+    window.scrollTo(0, 0);
+  }
+
+  function exitRepertoireStudio() {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    stopPiecePlayback(true);
+    stopMidiPlayback();
+    const backTab = state.studioMode === 'drill' ? 'drills' : 'repertoire';
+    state.studioMode = 'none';
+    state.courseSubTab = backTab;
+    state.repImportedPiece = null;
+    state.repActiveDrillId = null;
+    state.repActivePieceId = null;
+    state.repSectionIdx = -1;
+    state.repLiveStatus = '';
+    state.repError = '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    setHints([], []);
+    renderCoachTab();
+    updatePianoVisuals();
+    window.scrollTo(0, 0);
+  }
 
   function renderSkillProfileDrawer() {
     const profile = getActiveSkillProfile(state.activeProfile);
-    const drawer = $('skillProfileDrawer');
-    const toggleBtn = $('toggleSkillProfileBtn');
     const badge = $('skillProfileActiveBadge');
     const takesEl = $('skillProfileTakesCount');
     const gutEl = $('skillProfileGutBadge');
@@ -1041,18 +1279,6 @@ export function initApp() {
     const transWrap = $('skillTransitionsWrap');
     const transChips = $('skillTransitionsChips');
 
-    const sampledScores = SKILL_PILLARS
-      .map(k => profile.pillars[k]?.score)
-      .filter(s => typeof s === 'number' && Number.isFinite(s));
-    const avgScore = sampledScores.length
-      ? Math.round(sampledScores.reduce((a, b) => a + b, 0) / sampledScores.length)
-      : null;
-
-    if (toggleBtn) {
-      const arrow = state.skillProfileOpen ? '▴' : '▾';
-      toggleBtn.textContent = avgScore !== null ? `Skill Profile (${avgScore}%) ${arrow}` : `Skill Profile ${arrow}`;
-    }
-    if (drawer) drawer.classList.toggle('hidden', !state.skillProfileOpen);
     if (badge) badge.textContent = profile.profileId === 'kid' ? 'Kid Profile' : 'Adult Profile';
     if (takesEl) takesEl.textContent = `${profile.takesAnalyzed} take${profile.takesAnalyzed === 1 ? '' : 's'} analyzed`;
     if (gutEl) {
@@ -1075,7 +1301,7 @@ export function initApp() {
           ? 'bg-[var(--border)]'
           : (val >= 85 ? 'bg-[var(--success)]' : (val >= 72 ? 'bg-[var(--primary)]' : 'bg-[var(--warning)]'));
         const card = document.createElement('div');
-        card.className = 'p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1';
+        card.className = 'p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1.5';
         card.dataset.pillar = key;
         card.innerHTML = `
           <div class="flex items-center justify-between gap-1 font-mono">
@@ -1099,7 +1325,7 @@ export function initApp() {
         transWrap.classList.remove('hidden');
         slowest.forEach(([pair, stats]) => {
           const chip = document.createElement('span');
-          chip.className = 'px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--warning)] text-[var(--foreground)] font-mono';
+          chip.className = 'px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--warning)] text-[var(--foreground)] font-mono';
           chip.textContent = `${pair.replace('->', ' → ')} · ${stats.avgDelayMs}ms`;
           transChips.appendChild(chip);
         });
@@ -1109,16 +1335,47 @@ export function initApp() {
     }
   }
 
+  function renderMasteryBreakdown() {
+    const grid = $('masteryLevelsGrid');
+    if (!grid) return;
+    const profile = getActiveSkillProfile(state.activeProfile);
+    const doneDays = getProfileDoneDays(state.activeProfile);
+    grid.innerHTML = '';
+
+    COURSE_LEVELS.forEach(lvlObj => {
+      const levelUnits = COURSE_UNITS.filter(u => u.level === lvlObj.level);
+      const doneInLevel = levelUnits.filter(u => doneDays.has(u.day) || profile.unitMastery[u.id]?.status === 'done').length;
+      const pct = Math.round((doneInLevel / Math.max(1, levelUnits.length)) * 100);
+      const card = document.createElement('div');
+      card.className = 'p-3.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2 min-w-0';
+      card.dataset.masteryLevel = String(lvlObj.level);
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-bold text-xs sm:text-sm text-[var(--foreground)] truncate">${escapeHtml(lvlObj.name)}</div>
+          <span class="text-xs font-mono font-bold text-[var(--primary)] shrink-0">${doneInLevel} / ${levelUnits.length} Lessons</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-[var(--card)] overflow-hidden">
+          <div class="h-full bg-[var(--success)] transition-all duration-300" style="width: ${pct}%"></div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+          <span class="text-[11px] text-[var(--muted-foreground)] truncate">${escapeHtml(lvlObj.badge)}</span>
+          <button type="button" data-view-level="${lvlObj.level}" class="min-h-[44px] px-3 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] text-xs font-bold text-[var(--primary)] cursor-pointer active:scale-[0.98] transition-transform shrink-0">View Level →</button>
+        </div>
+      `;
+      card.querySelector('button')?.addEventListener('click', () => {
+        state.courseMapLevel = lvlObj.level;
+        setCourseSubTab('lessons');
+      });
+      grid.appendChild(card);
+    });
+  }
+
   function renderTodaySessionCard() {
     const profile = getActiveSkillProfile(state.activeProfile);
     const session = buildOfflineTodaySession(profile, COURSE_UNITS, state.activeSong);
-    const body = $('todaySessionBody');
-    const toggleBtn = $('toggleSessionCardBtn');
     const sub = $('todaySessionSubtitle');
     const grid = $('sessionBlocksGrid');
 
-    if (body) body.classList.toggle('hidden', !state.sessionCardOpen);
-    if (toggleBtn) toggleBtn.textContent = state.sessionCardOpen ? 'Hide ▴' : 'Show ▾';
     if (sub) sub.textContent = session.subtitle;
     if (!grid) return;
 
@@ -1132,51 +1389,89 @@ export function initApp() {
       const borderCls = isActive
         ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]'
         : 'border-[var(--card-border)]';
-      btn.className = `text-left p-2.5 rounded-lg border ${borderCls} bg-[var(--background)] space-y-1 cursor-pointer`;
-      const metaRight = isActive
-        ? '<span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] font-bold">● Active</span>'
-        : `<span>${block.reps > 1 ? `${block.reps} reps` : block.cueMode}</span>`;
+      btn.className = `min-h-[44px] text-left p-3 rounded-xl border ${borderCls} bg-[var(--background)] space-y-1.5 cursor-pointer active:scale-[0.98] transition-transform flex flex-col justify-between min-w-0`;
+      const partNames = {
+        warmup: 'Warmup',
+        core: 'Core Lesson',
+        apply: 'Play in Music',
+        retrieval: 'Memory Check',
+      };
+      const stepLabel = partNames[block.id] || block.duration;
+      const displayTitle = String(block.title || '').replace(/^Cold Retrieval:/, 'Memory Check:');
+      const displayDetail = String(block.detail || '').replace(/Memory \(no visual hints\)/g, 'Off (no key hints)');
+      const actionTxt = block.actionLabel || 'Start →';
       btn.innerHTML = `
-        <div class="flex items-center justify-between gap-1 font-mono text-[11px] text-[var(--muted-foreground)]">
-          <span class="font-bold ${isActive ? 'text-[var(--primary)]' : 'text-[var(--foreground)]'}">${block.stepNum}. ${block.id === 'retrieval' ? 'Memory Check' : block.duration}</span>
-          ${metaRight}
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-1 font-mono text-[11px] text-[var(--muted-foreground)]">
+            <span class="font-bold ${isActive ? 'text-[var(--primary)]' : 'text-[var(--foreground)]'}">${block.stepNum}. ${escapeHtml(stepLabel)}</span>
+            ${isActive ? '<span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] font-bold">● Active</span>' : `<span>${escapeHtml(block.duration)}</span>`}
+          </div>
+          <div class="text-xs sm:text-sm font-bold text-[var(--foreground)] leading-snug break-words">${escapeHtml(displayTitle)}</div>
+          <div class="text-xs text-[var(--muted-foreground)] leading-snug break-words">${escapeHtml(displayDetail)}</div>
         </div>
-        <div class="font-bold text-[var(--foreground)] leading-snug">${block.title}</div>
-        <div class="text-[var(--muted-foreground)] leading-snug">${block.detail}</div>
+        <div class="pt-1 text-xs font-bold text-[var(--primary)]">${escapeHtml(actionTxt)} →</div>
       `;
       btn.addEventListener('click', () => {
         clearLessonDemoTimer(true);
         stopPiecePlayback(true);
         state.activeSessionBlockId = block.id;
-        state.repImportedPiece = null;
-        state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-        state.repShowPrepSteps = false;
-        state.repSectionIdx = -1;
-        state.repLiveStatus = '';
-        state.repError = '';
-        if (block.id === 'apply' && block.songTitle && !block.repertoireId) {
-          const libSong = SONG_LIBRARY.find(s => s.title === block.songTitle);
-          if (libSong) {
-            const parsed = parseChordSheet(libSong.sheet, libSong.title);
-            openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: libSong.bpm, source: 'library' }), { rawSheet: libSong.sheet });
+
+        if (block.id === 'warmup' && block.drillId && getPracticeDrill(block.drillId)) {
+          state.cueFadingMode = block.cueMode || 'full';
+          persist();
+          openDrillInStudio(block.drillId, {
+            status: `▶ Warmup (${block.reps || 3} calm reps): ${block.detail}`,
+          });
+          return;
+        }
+
+        if (block.id === 'core') {
+          state.cueFadingMode = block.cueMode || 'full';
+          openLessonStudio(block.unitDay || 1, {
+            phase: 'learn',
+            keepSessionBlock: true,
+          });
+          return;
+        }
+
+        if (block.id === 'apply') {
+          state.cueFadingMode = block.cueMode || 'ghost';
+          persist();
+          if (block.repertoireId && getRepertoirePiece(block.repertoireId)) {
+            openPieceInStudio(block.repertoireId, {
+              status: '▶ Musical Apply: play this piece with faint key guides.',
+            });
             return;
           }
+          if (block.songTitle) {
+            const libSong = SONG_LIBRARY.find(s => s.title === block.songTitle);
+            if (libSong) {
+              const parsed = parseChordSheet(libSong.sheet, libSong.title);
+              openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: libSong.bpm, source: 'library' }), { rawSheet: libSong.sheet });
+              return;
+            }
+          }
         }
-        state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, block.unitDay || 1));
-        state.lessonStepIdx = 0;
-        resetLessonStepTiming();
-        state.cueFadingMode = block.cueMode || 'full';
-        state.lessonBanner = block.id === 'retrieval'
-          ? '🧠 Cold Retrieval active — Guides set to Memory! Play Block 1 cleanly from ear.'
-          : `▶ Session Block ${block.stepNum}: ${block.title}`;
-        state.activeNotes.clear();
-        persist();
-        renderCoachTab();
-        const activeU = COURSE_UNITS[state.currentDay - 1];
-        if (block.id === 'warmup' && activeU?.audiateSeq?.length) {
-          playCoachDemoAndRestoreHints(activeU.audiateSeq.slice(0, 3), 780);
+
+        if (block.id === 'retrieval' && block.drillId && getPracticeDrill(block.drillId)) {
+          state.cueFadingMode = 'memory';
+          persist();
+          openDrillInStudio(block.drillId, {
+            status: '🧠 Memory Check — Key Guides set to Off! Play cleanly from ear.',
+          });
+          return;
         }
+
+        // Fallback when no drillId is linked
+        state.cueFadingMode = block.id === 'retrieval' ? 'memory' : (block.cueMode || 'full');
+        openLessonStudio(block.unitDay || 1, {
+          phase: 'play',
+          stepIdx: 0,
+          keepSessionBlock: true,
+          banner: block.id === 'retrieval'
+            ? '🧠 Memory Check active — Key Guides set to Off! Play cleanly from ear.'
+            : `▶ ${block.title}`,
+        });
       });
       grid.appendChild(btn);
     });
@@ -1213,31 +1508,23 @@ export function initApp() {
     row.classList.remove('hidden');
     list.forEach(drill => {
       const wrap = document.createElement('div');
-      wrap.className = 'inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden max-w-full';
+      wrap.className = 'inline-flex items-center rounded-xl border border-[var(--card-border)] bg-[var(--background)] overflow-hidden max-w-full';
       const loadBtn = document.createElement('button');
       loadBtn.type = 'button';
       loadBtn.dataset.savedDrillId = drill.id;
-      loadBtn.className = 'px-2.5 py-1 text-xs font-semibold text-[var(--foreground)] cursor-pointer truncate max-w-[200px]';
+      loadBtn.className = 'min-h-[44px] px-3 py-2 text-xs font-semibold text-[var(--foreground)] cursor-pointer truncate max-w-[220px]';
       loadBtn.textContent = `🎹 ${drill.title}`;
       loadBtn.addEventListener('click', () => {
-        stopPiecePlayback(true);
-        stopArrangedSong();
-        stopMidiPlayback();
-        state.repImportedPiece = { ...drill, isAiDrill: true, profileId: drill.profileId || pid };
-        state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-        state.repShowPrepSteps = false;
-        state.repSectionIdx = -1;
-        state.repMode = 'wait';
-        state.repError = '';
-        state.repLiveStatus = `Loaded saved 4-bar drill: ${drill.goal || drill.title} — Tap ▶ Audiate / Demo or ▶ Practice!`;
-        renderCoachTab();
+        openDrillInStudio(
+          { ...drill, isAiDrill: true, profileId: drill.profileId || pid },
+          { status: `Loaded saved 4-bar drill: ${drill.goal || drill.title} — Tap ▶ Hear Demo or ▶ Practice!` }
+        );
       });
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.setAttribute('aria-label', `Delete ${drill.title}`);
-      delBtn.className = 'px-2 py-1 text-xs text-[var(--muted-foreground)] border-l border-[var(--card-border)] cursor-pointer';
+      delBtn.className = 'min-h-[44px] px-3 py-2 text-xs text-[var(--muted-foreground)] border-l border-[var(--card-border)] cursor-pointer';
       delBtn.textContent = '×';
       delBtn.addEventListener('click', () => {
         state.savedDrills = (state.savedDrills || []).filter(
@@ -1254,15 +1541,100 @@ export function initApp() {
     });
   }
 
+  function renderDrillsLibrary() {
+    const grid = $('drillsLibraryGrid');
+    const countEl = $('drillsLibraryCount');
+    const filter = state.drillsFilter || 'all';
+    const catMeta = {
+      reading: 'Reading',
+      scales: 'Scales',
+      rhythm: 'Rhythm',
+      chords: 'Chords & Touch',
+    };
+
+    document.querySelectorAll('.drills-filter-btn').forEach(btn => {
+      btn.dataset.active = btn.dataset.drillsFilter === filter ? 'true' : 'false';
+    });
+
+    const filtered = filter === 'all'
+      ? PRACTICE_DRILLS
+      : PRACTICE_DRILLS.filter(d => d.category === filter);
+
+    if (countEl) {
+      countEl.textContent = filter === 'all'
+        ? `${filtered.length} Drills`
+        : `${filtered.length} of ${PRACTICE_DRILLS.length} Drills`;
+    }
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    filtered.forEach(drill => {
+      const card = document.createElement('div');
+      card.dataset.drillCard = drill.id;
+      card.dataset.drillCategory = drill.category || 'chords';
+      card.className = 'p-3.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] flex flex-col justify-between gap-2.5 min-w-0';
+      const keyLabel = typeof drill.key === 'string' ? drill.key : (drill.key?.label || 'C Major');
+      const meterLabel = drill.timeSig || `${drill.beatsPerMeasure || 4}/4`;
+      card.innerHTML = `
+        <div class="space-y-1.5 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] font-mono">
+            <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--primary)] font-bold">Level ${drill.level || 1}</span>
+            <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--muted-foreground)] font-semibold">${escapeHtml(catMeta[drill.category] || 'Practice')}</span>
+          </div>
+          <div class="text-sm font-bold text-[var(--foreground)] leading-snug break-words">${escapeHtml(drill.title)}</div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">${escapeHtml(keyLabel)} · ${escapeHtml(meterLabel)} · ${drill.bpm || 84} BPM · ${drill.totalBars || 4} bars</div>
+        </div>
+        <button type="button" data-open-drill="${escapeHtml(drill.id)}" class="min-h-[44px] w-full px-3 py-2 rounded-xl border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Practice →</button>
+      `;
+      card.querySelector('button')?.addEventListener('click', () => openDrillInStudio(drill.id));
+      grid.appendChild(card);
+    });
+  }
+
+  function renderPiecesGallery() {
+    const grid = $('piecesGalleryGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    REPERTOIRE_PIECES.forEach(piece => {
+      const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'C Major');
+      const meterLabel = piece.timeSig || `${piece.beatsPerMeasure || 4}/4`;
+      const pid = state.activeProfile;
+      const totalPasses = Object.entries(state.repPassCounts || {})
+        .filter(([k]) => k.startsWith(`${pid}:${piece.id}:`))
+        .reduce((acc, [, v]) => acc + (Number(v) || 0), 0);
+      const masteryBadge = totalPasses >= 4
+        ? '★ Memory Ready'
+        : (totalPasses >= 2 ? '✨ Faint Guides' : (totalPasses >= 1 ? `${totalPasses} clean pass` : 'Full Guides'));
+
+      const card = document.createElement('div');
+      card.dataset.pieceCard = piece.id;
+      card.className = 'p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-3 min-w-0';
+      card.innerHTML = `
+        <div class="space-y-1.5 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] font-mono">
+            <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[var(--primary)] font-bold">Level ${piece.level || 1}</span>
+            <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] font-semibold">${escapeHtml(masteryBadge)}</span>
+          </div>
+          <div class="text-sm sm:text-base font-extrabold text-[var(--foreground)] leading-snug break-words">${escapeHtml(piece.title)}</div>
+          <div class="text-xs text-[var(--muted-foreground)] font-medium">${escapeHtml(piece.composer || 'Classical')}</div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">${escapeHtml(keyLabel)} · ${escapeHtml(meterLabel)} · ${piece.totalBars || 16} bars · ${piece.bpm || 96} BPM</div>
+        </div>
+        <button type="button" data-open-piece="${escapeHtml(piece.id)}" class="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Practice Piece →</button>
+      `;
+      card.querySelector('button')?.addEventListener('click', () => openPieceInStudio(piece.id));
+      grid.appendChild(card);
+    });
+  }
+
   async function requestAiTodaySessionPlan() {
     if (state.aiSessionLoading) return;
     const pid = state.activeProfile;
-    state.sessionCardOpen = true;
     state.aiSessionPlanOpen = true;
 
     if (!state.aiKey) {
-      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to unlock personalized 15-minute AI session plans. Your 4-block offline interleaved session above is always ready at $0!';
-      renderTodaySessionCard();
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to unlock personalized 15-minute AI session plans. Your 4-part offline practice above is always ready at $0!';
+      renderAiSessionPlanBox();
       return;
     }
 
@@ -1277,8 +1649,8 @@ export function initApp() {
       btn.disabled = true;
       btn.textContent = 'Thinking…';
     }
-    state.aiSessionPlanByProfile[pid] = 'Crafting your custom 15-minute session with Gemini 4 Hydrogen…';
-    renderTodaySessionCard();
+    state.aiSessionPlanByProfile[pid] = 'Crafting your custom 15-minute practice plan with Gemini 4 Hydrogen…';
+    renderAiSessionPlanBox();
 
     try {
       const reply = await callOptionalAiTutor({
@@ -1287,35 +1659,34 @@ export function initApp() {
         thinkingLevel: 'LOW',
         useSearch: false,
         responseMimeType: null,
-        systemInstruction: 'You are a warm, master piano coach grounded in motor-learning science. Write exclusively in External Focus of Attention language (describe desired sound, bell-like top melody, velvet bass, breath, resonance, and phrase shape — never stiff finger anatomy). Give a crisp 15-minute 3-step interleaved session plan (1. Warmup 3 min, 2. Core Skill 6 min, 3. Musical Apply & Cold Retrieval 6 min). Include concrete chord symbols (e.g. F/C → C7, Dm7 → G7) and pitch voicings (e.g. E3–G3–Bb3–C4, C4) so the app turns them into 1-tap playable pills.',
-        prompt: `Create Today's Custom 15-Minute Piano Session for this student:
+        systemInstruction: 'You are a warm, master piano coach grounded in motor-learning science. Write exclusively in External Focus of Attention language (describe desired sound, bell-like top melody, velvet bass, breath, resonance, and phrase shape — never stiff finger anatomy). Give a crisp 15-minute 3-step practice plan (1. Warmup 3 min, 2. Core Skill 6 min, 3. Musical Apply & Memory Check 6 min). Include concrete chord symbols (e.g. F/C → C7, Dm7 → G7) and pitch voicings (e.g. E3–G3–Bb3–C4, C4) so the app turns them into 1-tap playable pills.',
+        prompt: `Create Today's Custom 15-Minute Piano Practice Plan for this student:
 ${summary}
-Current Course Unit: ${unit.id} — ${unit.title} (${unit.tag})
+Current Course Lesson: ${unit.id} — ${unit.title} (${unit.tag})
 Active Practice Song: ${songTitle}
 Keep it under 150 words, warm, musical, and immediately playable at the piano.`,
       });
-      state.aiSessionPlanByProfile[pid] = (reply || '').trim() || 'No plan returned — try tapping ✨ AI Plan again.';
+      state.aiSessionPlanByProfile[pid] = (reply || '').trim() || 'No plan returned — try tapping ✨ AI Custom Plan again.';
     } catch (err) {
-      state.aiSessionPlanByProfile[pid] = `Could not generate AI session plan: ${err?.message || 'network error'}. Your offline 4-block session above is ready anytime!`;
+      state.aiSessionPlanByProfile[pid] = `Could not generate AI plan: ${err?.message || 'network error'}. Your offline 4-part practice above is ready anytime!`;
     } finally {
       state.aiSessionLoading = false;
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '✨ AI Plan';
+        btn.textContent = '✨ AI Custom Plan';
       }
-      renderTodaySessionCard();
+      renderAiSessionPlanBox();
     }
   }
 
   async function requestAiCustomFourBarDrill() {
     if (state.aiDrillLoading) return;
     const pid = state.activeProfile;
-    state.sessionCardOpen = true;
 
     if (!state.aiKey) {
       state.aiSessionPlanOpen = true;
-      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to compose custom 4-bar playable micro-etudes for your exact weak spots.';
-      renderTodaySessionCard();
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to compose custom 4-bar playable drills for your exact weak spots.';
+      renderAiSessionPlanBox();
       return;
     }
 
@@ -1340,7 +1711,7 @@ Keep it under 150 words, warm, musical, and immediately playable at the piano.`,
         systemInstruction: 'You are a concert-level piano etude composer. Return ONLY valid JSON matching the exact schema requested, with zero markdown or prose outside the JSON object. Compose musical, idiomatic 4-bar two-hand piano micro-etudes in comfortable ranges (LH MIDI 40..59, RH MIDI 60..79) with External Focus musical goal copy.',
         prompt: `Compose a playable 4-bar two-hand piano micro-etude targeting this student's weakest skill or slowest transition:
 ${summary}
-Current Course Unit: ${unit.id} — ${unit.title}
+Current Course Lesson: ${unit.id} — ${unit.title}
 
 Return ONLY a JSON object with this exact schema:
 {
@@ -1367,29 +1738,20 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       const etude = parseAndValidateAiEtude(rawJson);
       etude.profileId = pid;
       if (state.activeProfile !== pid) return;
-      stopPiecePlayback(true);
-      stopArrangedSong();
-      stopMidiPlayback();
-      state.repImportedPiece = etude;
-      state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-      state.repShowPrepSteps = false;
-      state.repSectionIdx = -1;
-      state.repMode = 'wait';
-      state.repError = '';
-      state.repLiveStatus = `✨ 4-Bar AI Drill ready: ${etude.goal} — Tap ▶ Audiate / Demo or ▶ Practice!`;
-      renderCoachTab();
+      openDrillInStudio(etude, {
+        status: `✨ 4-Bar AI Drill ready: ${etude.goal} — Tap ▶ Hear Demo or ▶ Practice!`,
+      });
     } catch (err) {
-      state.aiSessionPlanByProfile[pid] = `Could not compose 4-bar drill: ${err?.message || 'invalid AI response'}. Try again or practice any built-in classical piece below.`;
+      state.aiSessionPlanByProfile[pid] = `Could not compose 4-bar drill: ${err?.message || 'invalid AI response'}. Try again or practice any drill in the library below.`;
       if (state.activeProfile === pid) {
         state.aiSessionPlanOpen = true;
-        renderTodaySessionCard();
+        renderAiSessionPlanBox();
       }
     } finally {
       state.aiDrillLoading = false;
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '🎹 4-Bar Drill';
+        btn.textContent = '🎹 Generate 4-Bar Drill';
       }
     }
   }
@@ -1428,10 +1790,9 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
   }
 
   function renderPlacementPanel() {
-    const panel = $('placementPanel');
-    if (panel) panel.classList.toggle('hidden', !state.placementOpen);
     $('placementStartBtn')?.classList.toggle('hidden', state.placementRecording);
     $('placementStopBtn')?.classList.toggle('hidden', !state.placementRecording);
+    $('placementCancelBtn')?.classList.toggle('hidden', !state.placementRecording && !state.placementResult);
     $('placementTimerBadge')?.classList.toggle('hidden', !state.placementRecording);
 
     const resBox = $('placementResultBox');
@@ -1454,7 +1815,6 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       state.recTickTimer = null;
       recorder.stop();
     }
-    state.placementOpen = true;
     state.placementRecording = true;
     state.placementStartMs = Date.now();
     state.placementResult = null;
@@ -1487,7 +1847,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     if (!take || take.noteCount < 2) {
       state.placementResult = {
         headline: 'Play a few notes or chords first!',
-        reason: 'Start the 60s Check, play any progression or melody for 15–60 seconds, then tap Stop & Place Me.',
+        reason: 'Start the 60s Skill Check, play any progression or melody for 15–60 seconds, then tap Stop & Place Me.',
         unitIndex: null,
       };
       renderPlacementPanel();
@@ -1538,12 +1898,13 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       recorder.stop();
     }
     state.placementRecording = false;
-    state.placementOpen = false;
+    state.placementResult = null;
     updateRecUI();
     renderPlacementPanel();
   }
 
   function clearLessonDemoTimer(cancelAudio = false) {
+    clearLessonAdvanceTimer();
     if (state.lessonDemoTimer) {
       clearTimeout(state.lessonDemoTimer);
       state.lessonDemoTimer = null;
@@ -1557,7 +1918,27 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       if (!state.pieceActive) setHints([], []);
       return;
     }
+    if (state.courseSubTab !== 'lessons' || state.courseLessonView !== 'studio') {
+      setHints([], []);
+      return;
+    }
     const lesson = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    if (state.courseLessonPhase === 'learn') {
+      setHints([], []);
+      applyCueFadingVisuals();
+      return;
+    }
+    if (state.courseLessonPhase === 'apply') {
+      const targets = lesson.transferChallenge?.targets || [];
+      const curTarget = targets[state.transferStepIdx];
+      if (state.transferShowKeys && curTarget?.suggestedNotes?.length) {
+        setHints([], curTarget.suggestedNotes);
+      } else {
+        setHints([], []);
+      }
+      applyCueFadingVisuals();
+      return;
+    }
     const step = lesson.steps[state.lessonStepIdx] || lesson.steps[0];
     const prevStep = state.lessonStepIdx > 0 ? lesson.steps[state.lessonStepIdx - 1] : null;
     const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
@@ -1578,210 +1959,483 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     }, leadIn + seq.length * stepMs + 180);
   }
 
-  function jumpToCourseUnit(dayNum, stepIdx = 0) {
-    clearLessonDemoTimer(true);
-    stopPiecePlayback(true);
-    state.repImportedPiece = null;
-    state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-    state.repShowPrepSteps = false;
-    state.repSectionIdx = -1;
-    state.repLiveStatus = '';
-    state.repError = '';
-    state.activeSessionBlockId = null;
-    const clampedDay = Math.max(1, Math.min(COURSE_UNITS.length, dayNum));
-    const targetUnit = COURSE_UNITS[clampedDay - 1] || COURSE_UNITS[0];
-    state.currentDay = clampedDay;
-    state.lessonStepIdx = Math.max(0, Math.min((targetUnit.steps?.length || 1) - 1, stepIdx));
-    resetLessonStepTiming();
-    state.lessonBanner = '';
-    state.activeNotes.clear();
-    state.activeVelocities.clear();
-    const roadmapWrap = $('roadmapGridsWrap');
-    const roadmapBtn = $('toggleRoadmapBtn');
-    if (roadmapWrap) roadmapWrap.classList.add('hidden');
-    if (roadmapBtn) roadmapBtn.textContent = 'All 4 Levels ▾';
-    persist();
-    renderCoachTab();
-    updatePianoVisuals();
+  function jumpToCourseUnit(dayNum, stepIdx = 0, opts = {}) {
+    openLessonStudio(dayNum, {
+      phase: opts.phase || 'learn',
+      stepIdx,
+      banner: opts.banner || '',
+      keepReturnToSource: !!opts.keepReturnToSource,
+    });
   }
 
-  function renderCoachTab() {
+  function renderLessonsPane() {
     const totalUnits = COURSE_UNITS.length;
     const profile = getActiveSkillProfile(state.activeProfile);
     const doneDays = getProfileDoneDays(state.activeProfile);
     const doneCount = doneDays.size;
-    $('coachProgressText').textContent = `${doneCount} / ${totalUnits}`;
-    $('coachProgressBar').style.width = `${Math.round((doneCount / totalUnits) * 100)}%`;
 
-    // Sync top-bar and footer course navigation buttons
-    const isAtBeginning = state.currentDay <= 1 && state.lessonStepIdx <= 0;
-    const isFirstUnit = state.currentDay <= 1;
-    const isLastUnit = state.currentDay >= totalUnits;
-    const syncNavBtn = (id, disabled) => {
-      const el = $(id);
-      if (!el) return;
-      el.disabled = disabled;
-      el.classList.toggle('opacity-40', disabled);
-      el.classList.toggle('cursor-not-allowed', disabled);
-      el.classList.toggle('cursor-pointer', !disabled);
-    };
-    syncNavBtn('courseFirstUnitBtn', isAtBeginning);
-    syncNavBtn('coursePrevUnitBtn', isFirstUnit);
-    syncNavBtn('courseNextUnitBtn', isLastUnit);
-    syncNavBtn('lessonPrevStepBtn', isAtBeginning);
+    const mapEl = $('courseLessonsMap');
+    const studioEl = $('courseLessonStudio');
+    const inStudio = state.courseLessonView === 'studio';
+    if (mapEl) mapEl.classList.toggle('hidden', inStudio);
+    if (studioEl) studioEl.classList.toggle('hidden', !inStudio);
 
-    // Render 4-Level / 24-Unit Roadmap Grids
-    COURSE_LEVELS.forEach((lvlObj) => {
-      const headerEl = $(`level${lvlObj.level}Header`);
-      if (headerEl) {
-        headerEl.textContent = `${lvlObj.name} — ${lvlObj.repertoireSummary}`;
-      }
-      const grid = $(`level${lvlObj.level}Grid`);
-      if (!grid) return;
-      grid.innerHTML = '';
-      COURSE_UNITS.filter(u => u.level === lvlObj.level).forEach(lesson => {
-        const isCurrent = lesson.day === state.currentDay;
-        const isDone = doneDays.has(lesson.day) || profile.unitMastery[lesson.id]?.status === 'done';
-        const isPlacedHere = profile.placedUnitId === lesson.id;
-        const isClearedByPlacement = !isDone && profile.unitMastery[lesson.id]?.status === 'placed';
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.dataset.unitId = lesson.id;
-        btn.className = `text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
-          isCurrent
-            ? 'bg-[var(--background)] text-[var(--primary)] border-[var(--primary)] font-bold'
-            : isDone
-            ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--success)]'
-            : isPlacedHere
-            ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--warning)]'
-            : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--card-border)]'
-        }`;
-        const statusTag = isDone ? '✓' : (isPlacedHere ? '🎯 Start' : (isClearedByPlacement ? 'Cleared' : lesson.duration));
-        const kindBadge = lesson.kind === 'repertoire' ? '🎼 ' : '';
-        btn.innerHTML = `
-          <div class="flex items-center justify-between gap-1 text-xs font-mono">
-            <span>${lesson.id}</span>
-            <span>${statusTag}</span>
-          </div>
-          <div class="text-xs font-semibold mt-0.5">${kindBadge}${lesson.title}</div>
-        `;
-        btn.addEventListener('click', () => jumpToCourseUnit(lesson.day, 0));
-        grid.appendChild(btn);
+    // Always update map Hero & progress counters so they stay fresh
+    const curUnit = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
+    const progressEl = $('coachProgressText');
+    if (progressEl) progressEl.textContent = `${doneCount}/${totalUnits} Lessons`;
+    const barEl = $('coachProgressBar');
+    if (barEl) barEl.style.width = `${Math.round((doneCount / totalUnits) * 100)}%`;
+
+    if ($('courseHeroBadge')) $('courseHeroBadge').textContent = `Level ${curUnit.level} · Lesson ${curUnit.unitInLevel}`;
+    if ($('courseHeroTitle')) $('courseHeroTitle').textContent = curUnit.title;
+    if ($('courseHeroGoal')) $('courseHeroGoal').textContent = curUnit.goal || curUnit.bigIdea || '';
+    if ($('courseHeroStartBtn')) {
+      $('courseHeroStartBtn').textContent = (doneCount === 0 && curUnit.day === 1)
+        ? 'Start Lesson 1 →'
+        : `Continue Lesson ${curUnit.day} →`;
+    }
+
+    if (!inStudio) {
+      // Update Level 1-4 filter pills with per-level done count
+      const activeLevel = Math.max(1, Math.min(4, Number(state.courseMapLevel) || curUnit.level || 1));
+      state.courseMapLevel = activeLevel;
+      const lvlMeta = COURSE_LEVELS.find(l => l.level === activeLevel) || COURSE_LEVELS[0];
+      document.querySelectorAll('.course-level-btn').forEach(btn => {
+        const lvl = Number(btn.dataset.courseLevel);
+        const lvlUnits = COURSE_UNITS.filter(u => u.level === lvl);
+        const lvlDone = lvlUnits.filter(u => doneDays.has(u.day) || profile.unitMastery[u.id]?.status === 'done').length;
+        const lvlObj = COURSE_LEVELS.find(l => l.level === lvl);
+        btn.dataset.active = lvl === activeLevel ? 'true' : 'false';
+        btn.innerHTML = `<div class="font-bold">Level ${lvl} · ${lvlDone}/${lvlUnits.length}</div><div class="text-[11px] text-[var(--muted-foreground)] truncate">${escapeHtml(lvlObj?.badge || '')}</div>`;
       });
-    });
-
-    // Active Unit Stage Card
-    const lesson = COURSE_UNITS[state.currentDay - 1] || COURSE_UNITS[0];
-    const step = lesson.steps[state.lessonStepIdx] || lesson.steps[0];
-    const prevStep = state.lessonStepIdx > 0 ? lesson.steps[state.lessonStepIdx - 1] : null;
-
-    $('lessonDayBadge').textContent = `Level ${lesson.level} · Unit ${lesson.unitInLevel} · ${lesson.tag}`;
-    $('lessonTitle').textContent = lesson.title;
-    $('lessonBigIdea').textContent = lesson.bigIdea;
-    if ($('lessonAudiatePrompt')) {
-      $('lessonAudiatePrompt').textContent = lesson.audiatePrompt ? `🎧 Hear First: ${lesson.audiatePrompt}` : '';
-    }
-
-    // Cue Fading Pill
-    const cueBtn = $('cueFadeBadge');
-    if (cueBtn) {
-      const cueLabels = { full: 'Guides: Full', ghost: 'Guides: Ghost', memory: 'Guides: Memory' };
-      cueBtn.textContent = cueLabels[state.cueFadingMode] || 'Guides: Full';
-      cueBtn.classList.toggle('border-[var(--warning)]', state.cueFadingMode === 'memory');
-      cueBtn.classList.toggle('text-[var(--warning)]', state.cueFadingMode === 'memory');
-      cueBtn.classList.toggle('border-[var(--card-border)]', state.cueFadingMode !== 'memory');
-      cueBtn.classList.toggle('text-[var(--primary)]', state.cueFadingMode !== 'memory');
-    }
-
-    // Audiate First Button state
-    const audBtn = $('lessonAudiateBtn');
-    if (audBtn) {
-      audBtn.textContent = state.audiatedUnits.has(lesson.id) ? '🎧 Audiate Again ✓' : '🎧 Audiate First';
-    }
-
-    // Variable Transfer Challenge Card
-    const tfBox = $('transferChallengeBox');
-    if (tfBox && lesson.transferChallenge) {
-      tfBox.classList.remove('hidden');
-      $('transferChallengeTitle').textContent = lesson.transferChallenge.title;
-      $('transferChallengePrompt').textContent = lesson.transferChallenge.prompt;
-      const mastered = profile.unitMastery[lesson.id]?.status === 'done';
-      const tfBtn = $('transferDoneBtn');
-      if (tfBtn) {
-        tfBtn.textContent = mastered ? 'Mastered ★' : 'Mark Mastered ★';
-        tfBtn.classList.toggle('border-[var(--success)]', mastered);
-        tfBtn.classList.toggle('text-[var(--success)]', mastered);
+      if ($('courseLevelMeta')) {
+        $('courseLevelMeta').textContent = `${lvlMeta.name} — ${lvlMeta.subtitle}`;
       }
-    } else if (tfBox) {
-      tfBox.classList.add('hidden');
+
+      // Render ONLY the 6 lessons for activeLevel
+      const listEl = $('courseUnitsList');
+      if (listEl) {
+        listEl.innerHTML = '';
+        COURSE_UNITS.filter(u => u.level === activeLevel).forEach(lesson => {
+          const isCurrent = lesson.day === state.currentDay;
+          const isDone = doneDays.has(lesson.day) || profile.unitMastery[lesson.id]?.status === 'done';
+          const isPlacedHere = profile.placedUnitId === lesson.id;
+          const isClearedByPlacement = !isDone && profile.unitMastery[lesson.id]?.status === 'placed';
+
+          const statusText = isDone
+            ? 'Done ✓'
+            : (isPlacedHere ? '🎯 Recommended' : (isCurrent ? 'Up Next' : (isClearedByPlacement ? 'Cleared' : 'Start')));
+          const statusCls = isDone
+            ? 'border-[var(--success)] text-[var(--success)]'
+            : (isCurrent || isPlacedHere ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[var(--card-border)] text-[var(--muted-foreground)]');
+          const cardBorder = isCurrent
+            ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]'
+            : (isDone ? 'border-[var(--success)]' : 'border-[var(--border)]');
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.unitId = lesson.id;
+          btn.className = `min-h-[44px] text-left p-3.5 rounded-2xl border ${cardBorder} bg-[var(--card)] flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] transition-transform min-w-0`;
+          btn.innerHTML = `
+            <div class="space-y-1.5 min-w-0 w-full">
+              <div class="flex items-center justify-between gap-1.5 text-[11px] font-mono">
+                <span class="font-bold text-[var(--muted-foreground)]">Lesson ${lesson.day} · ${escapeHtml(lesson.duration)}</span>
+                <span class="px-2 py-0.5 rounded-md bg-[var(--background)] border ${statusCls} font-bold shrink-0">${escapeHtml(statusText)}</span>
+              </div>
+              <div class="text-sm font-extrabold text-[var(--foreground)] leading-snug break-words">${escapeHtml(lesson.title)}</div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed break-words">${escapeHtml(lesson.goal || lesson.bigIdea || '')}</p>
+            </div>
+          `;
+          btn.addEventListener('click', () => openLessonStudio(lesson.day, { phase: 'learn', stepIdx: 0 }));
+          listEl.appendChild(btn);
+        });
+      }
+      setHints([], []);
+      return;
     }
 
-    // A/B Ear Comparison
-    const compWrap = $('lessonCompareBox');
-    if (lesson.compare) {
-      compWrap.classList.remove('hidden');
-      $('compareBtnA').textContent = `▶ ${lesson.compare.labelA}`;
-      $('compareBtnB').textContent = `▶ ${lesson.compare.labelB}`;
-      $('compareTakeaway').textContent = lesson.compare.takeaway;
-    } else {
-      compWrap.classList.add('hidden');
+    // STATE B: Distraction-Free Focused Lesson Studio
+    const lesson = curUnit;
+    const steps = lesson.steps || [];
+    const step = steps[state.lessonStepIdx] || steps[0];
+    const phase = state.courseLessonPhase || 'learn';
+    const tc = lesson.transferChallenge || null;
+    const targets = tc?.targets || [];
+
+    $('lessonDayBadge').textContent = `Level ${lesson.level} · Lesson ${lesson.day}`;
+    $('lessonTitle').textContent = lesson.title;
+
+    // Progress indicator across Learn (0) -> Play Steps (1..N) -> Apply It (N+1)
+    const totalStages = steps.length + 2;
+    const currentStageIndex = phase === 'learn' ? 1 : (phase === 'apply' ? totalStages : (state.lessonStepIdx + 2));
+    if ($('lessonStudioProgressBar')) {
+      $('lessonStudioProgressBar').style.width = `${Math.round((currentStageIndex / totalStages) * 100)}%`;
+    }
+    if ($('lessonStepProgressText')) {
+      $('lessonStepProgressText').textContent = phase === 'learn'
+        ? `Learn · ${steps.length} Play Steps ahead`
+        : (phase === 'apply'
+          ? `★ Apply It · ${Math.min(state.transferStepIdx, targets.length)}/${targets.length} played`
+          : `Step ${state.lessonStepIdx + 1} of ${steps.length}`);
     }
 
-    // Step indicator dots
+    // Linear phase & step pills ([Learn] -> [1]..[N] -> [★ Apply It])
     const dots = $('lessonStepDots');
-    dots.innerHTML = '';
-    lesson.steps.forEach((s, idx) => {
-      const pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = `px-2 py-0.5 rounded text-xs font-mono border cursor-pointer transition-colors ${
-        idx === state.lessonStepIdx
-          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-semibold'
-          : idx < state.lessonStepIdx
-          ? 'bg-[var(--card)] text-[var(--success)] border-[var(--success)]'
-          : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--card-border)]'
-      }`;
-      pill.textContent = idx < state.lessonStepIdx ? `✓ ${idx + 1}` : `${idx + 1}`;
-      pill.addEventListener('click', () => {
+    if (dots) {
+      dots.innerHTML = '';
+      const makePill = (label, isActive, isPast, attrs, onClick) => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        Object.entries(attrs).forEach(([k, v]) => { pill.dataset[k] = v; });
+        pill.className = `min-h-[44px] px-3 py-2 rounded-xl text-xs font-mono font-bold border cursor-pointer active:scale-[0.98] transition-transform ${
+          isActive
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+            : isPast
+            ? 'bg-[var(--background)] text-[var(--success)] border-[var(--success)]'
+            : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--card-border)]'
+        }`;
+        pill.textContent = label;
+        pill.addEventListener('click', onClick);
+        dots.appendChild(pill);
+      };
+
+      makePill(phase !== 'learn' ? '✓ Learn' : 'Learn', phase === 'learn', phase !== 'learn', { phase: 'learn' }, () => {
+        clearLessonAdvanceTimer();
         clearLessonDemoTimer(true);
-        state.lessonStepIdx = idx;
-        resetLessonStepTiming();
+        state.courseLessonPhase = 'learn';
         state.lessonBanner = '';
         state.activeNotes.clear();
         state.activeVelocities.clear();
         renderCoachTab();
       });
-      dots.appendChild(pill);
-    });
 
-    $('lessonStepPrompt').textContent = step.prompt;
-    $('lessonStepWhy').textContent = step.why;
-    $('lessonMagnetBadge').textContent = step.magnetNote || '';
+      steps.forEach((_, idx) => {
+        const isCurrentStep = phase === 'play' && idx === state.lessonStepIdx;
+        const isDoneStep = phase === 'apply' || (phase === 'play' && idx < state.lessonStepIdx);
+        makePill(isDoneStep ? `✓ ${idx + 1}` : `${idx + 1}`, isCurrentStep, isDoneStep, { stepIdx: String(idx) }, () => {
+          clearLessonAdvanceTimer();
+          clearLessonDemoTimer(true);
+          state.courseLessonPhase = 'play';
+          state.lessonStepIdx = idx;
+          resetLessonStepTiming();
+          state.lessonBanner = '';
+          state.activeNotes.clear();
+          state.activeVelocities.clear();
+          renderCoachTab();
+        });
+      });
 
-    const bannerEl = $('lessonBanner');
-    if (state.lessonBanner) {
-      bannerEl.textContent = state.lessonBanner;
-      bannerEl.classList.remove('hidden');
-    } else {
-      bannerEl.classList.add('hidden');
+      const applyDone = profile.unitMastery[lesson.id]?.status === 'done' || (targets.length > 0 && state.transferStepIdx >= targets.length);
+      makePill(applyDone ? '★ Apply It ✓' : '★ Apply It', phase === 'apply', applyDone && phase !== 'apply', { phase: 'apply' }, () => {
+        clearLessonAdvanceTimer();
+        clearLessonDemoTimer(true);
+        state.courseLessonPhase = 'apply';
+        state.transferLastMatchMs = 0;
+        state.transferWaitingRelease = false;
+        state.transferLastMatchedTarget = null;
+        state.transferLastMatchedNotes = null;
+        state.transferStatusMsg = '';
+        state.lessonBanner = '';
+        resetLessonStepTiming();
+        state.activeNotes.clear();
+        state.activeVelocities.clear();
+        renderCoachTab();
+      });
     }
 
-    // Repertoire Piece Player vs Interactive Prep Steps visibility
-    const showRep = renderRepertoirePanel();
-    if (!showRep) {
-      // Highlight shared (green) vs moving (amber) notes compared to previous step!
+    // Show ONLY the active phase card!
+    $('lessonConceptCard')?.classList.toggle('hidden', phase !== 'learn');
+    $('coachInteractiveCard')?.classList.toggle('hidden', phase !== 'play');
+    $('transferChallengeBox')?.classList.toggle('hidden', phase !== 'apply');
+
+    // PHASE 1: LEARN
+    if (phase === 'learn') {
+      const ctxBanner = $('lessonContextBanner');
+      if (ctxBanner) {
+        if (state.lessonBanner) {
+          ctxBanner.textContent = state.lessonBanner;
+          ctxBanner.classList.remove('hidden');
+        } else {
+          ctxBanner.classList.add('hidden');
+        }
+      }
+      if ($('lessonGoalText')) $('lessonGoalText').textContent = lesson.goal || '';
+      if ($('lessonWhyMattersText')) $('lessonWhyMattersText').textContent = lesson.whyItMatters || '';
+      if ($('lessonBigIdea')) $('lessonBigIdea').textContent = lesson.bigIdea || '';
+      if ($('lessonHandSetup')) $('lessonHandSetup').textContent = lesson.handSetup || '';
+      if ($('lessonAudiatePrompt')) $('lessonAudiatePrompt').textContent = lesson.audiatePrompt || '';
+
+      const glossWrap = $('lessonGlossaryWrap');
+      const glossList = $('lessonGlossaryList');
+      if (glossWrap && glossList) {
+        const items = Array.isArray(lesson.conceptGlossary) ? lesson.conceptGlossary : [];
+        glossWrap.classList.toggle('hidden', items.length === 0);
+        glossList.innerHTML = '';
+        items.forEach(g => {
+          const chip = document.createElement('div');
+          chip.className = 'p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs leading-relaxed';
+          chip.innerHTML = `<span class="font-bold text-[var(--primary)]">${escapeHtml(g.term)}:</span> <span class="text-[var(--foreground)]">${escapeHtml(g.plain)}</span>`;
+          glossList.appendChild(chip);
+        });
+      }
+
+      const audBtn = $('lessonAudiateBtn');
+      if (audBtn) {
+        audBtn.textContent = state.audiatedUnits.has(lesson.id) ? '▶ Hear Again ✓' : '▶ Hear It First';
+      }
+
+      const compWrap = $('lessonCompareBox');
+      if (compWrap && lesson.compare) {
+        compWrap.classList.remove('hidden');
+        $('compareBtnA').textContent = `▶ ${lesson.compare.labelA}`;
+        $('compareBtnB').textContent = `▶ ${lesson.compare.labelB}`;
+        $('compareTakeaway').textContent = lesson.compare.takeaway;
+      } else if (compWrap) {
+        compWrap.classList.add('hidden');
+      }
+
+      const openWheelBtn = $('coachOpenWheelBtn');
+      if (openWheelBtn) {
+        openWheelBtn.classList.toggle('hidden', !(lesson.id === 'L2U1' || lesson.id === 'L4U2'));
+      }
+
+      setHints([], []);
+      applyCueFadingVisuals();
+      syncReturnToSourceButton();
+      return;
+    }
+
+    // PHASE 2: GUIDED PLAY STEPS
+    if (phase === 'play' && step) {
+      if ($('lessonHandFingerBadge')) {
+        $('lessonHandFingerBadge').textContent = formatHandFingerLabel(step.hand, step.fingering);
+      }
+
+      const cueBtn = $('cueFadeBadge');
+      if (cueBtn) {
+        cueBtn.textContent = `Key Guides: ${getCueModePlainLabel(state.cueFadingMode)}`;
+        cueBtn.classList.toggle('border-[var(--warning)]', state.cueFadingMode === 'memory');
+        cueBtn.classList.toggle('text-[var(--warning)]', state.cueFadingMode === 'memory');
+        cueBtn.classList.toggle('border-[var(--card-border)]', state.cueFadingMode !== 'memory');
+        cueBtn.classList.toggle('text-[var(--primary)]', state.cueFadingMode !== 'memory');
+      }
+
+      const stageBadge = $('lessonStageBadge');
+      if (stageBadge) {
+        stageBadge.textContent = step.stageLabel || `Step ${state.lessonStepIdx + 1}`;
+        stageBadge.classList.toggle('hidden', !stageBadge.textContent);
+      }
+
+      const magBadge = $('lessonMagnetBadge');
+      if (magBadge) {
+        magBadge.textContent = step.magnetNote || '';
+        magBadge.classList.toggle('hidden', !step.magnetNote);
+      }
+
+      $('lessonStepPrompt').textContent = step.prompt || '';
+      $('lessonStepWhy').textContent = step.why || '';
+
+      const tipWrap = $('lessonCoachTipWrap');
+      const tipEl = $('lessonCoachTip');
+      if (tipWrap && tipEl) {
+        tipEl.textContent = step.coachTip || '';
+        tipWrap.classList.toggle('hidden', !step.coachTip);
+      }
+
+      const bannerEl = $('lessonBanner');
+      if (bannerEl) {
+        if (state.lessonBanner) {
+          bannerEl.textContent = state.lessonBanner;
+          bannerEl.classList.remove('hidden');
+        } else {
+          bannerEl.classList.add('hidden');
+        }
+      }
+
+      const nextBtn = $('lessonNextStepBtn');
+      if (nextBtn) {
+        nextBtn.textContent = state.lessonStepIdx >= steps.length - 1 ? 'Go to ★ Apply It →' : 'Next →';
+      }
+
+      const prevStep = state.lessonStepIdx > 0 ? steps[state.lessonStepIdx - 1] : null;
       const prevSet = new Set(prevStep ? prevStep.suggestedNotes : []);
       const common = step.suggestedNotes.filter(n => prevSet.has(n));
       const moved = step.suggestedNotes.filter(n => !prevSet.has(n));
       setHints(common, moved);
-      renderCoachStepSheet(COURSE_UNITS[state.currentDay - 1]);
-    } else if (!state.pieceActive) {
-      setHints([], []);
+      renderCoachStepSheet(lesson);
+      applyCueFadingVisuals();
+      syncReturnToSourceButton();
+      return;
     }
+
+    // PHASE 3: INTERACTIVE "APPLY IT"
+    if (phase === 'apply' && tc) {
+      const clampedIdx = Math.max(0, Math.min(targets.length, state.transferStepIdx));
+      state.transferStepIdx = clampedIdx;
+      const allPlayed = targets.length > 0 && clampedIdx >= targets.length;
+      const curTarget = !allPlayed ? targets[clampedIdx] : null;
+
+      if ($('transferBadge')) $('transferBadge').textContent = `★ ${tc.badge || 'Apply It'}`;
+      if ($('transferProgressCount')) $('transferProgressCount').textContent = `${clampedIdx} of ${targets.length} played`;
+      if ($('transferChallengeTitle')) $('transferChallengeTitle').textContent = tc.title || '';
+      if ($('transferChallengeGoal')) $('transferChallengeGoal').textContent = tc.goal || tc.prompt || '';
+      const tcPromptEl = $('transferChallengePrompt');
+      if (tcPromptEl) {
+        const showExtraPrompt = !tc.goal && !!tc.prompt;
+        tcPromptEl.textContent = showExtraPrompt ? tc.prompt : '';
+        tcPromptEl.classList.toggle('hidden', !showExtraPrompt);
+      }
+
+      // Render live target pills
+      const pillsWrap = $('transferProgressPills');
+      if (pillsWrap) {
+        pillsWrap.innerHTML = '';
+        targets.forEach((t, idx) => {
+          const isDoneTarget = idx < clampedIdx;
+          const isNextTarget = idx === clampedIdx;
+          const pill = document.createElement('span');
+          pill.dataset.transferTargetIdx = String(idx);
+          pill.dataset.transferState = isDoneTarget ? 'done' : (isNextTarget ? 'active' : 'pending');
+          pill.className = `px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-mono font-bold ${
+            isDoneTarget
+              ? 'bg-[var(--background)] border-[var(--success)] text-[var(--success)]'
+              : isNextTarget
+              ? 'bg-[var(--primary)] border-transparent text-[var(--primary-foreground)]'
+              : 'bg-[var(--background)] border-[var(--card-border)] text-[var(--muted-foreground)]'
+          }`;
+          pill.textContent = isDoneTarget ? `${t.label} ✓` : (isNextTarget ? `${t.label} (next)` : t.label);
+          pillsWrap.appendChild(pill);
+        });
+      }
+
+      // Show Keys Hint button & Hint box
+      const hintBtn = $('transferHintToggleBtn');
+      if (hintBtn) {
+        hintBtn.textContent = state.transferShowKeys ? '🎹 Hide Keys Hint' : '🎹 Show Keys Hint';
+        hintBtn.classList.toggle('border-[var(--warning)]', state.transferShowKeys);
+        hintBtn.classList.toggle('text-[var(--warning)]', state.transferShowKeys);
+      }
+      const hintBox = $('transferHintBox');
+      if (hintBox) {
+        hintBox.classList.toggle('hidden', !state.transferShowKeys);
+        if (state.transferShowKeys) {
+          if ($('transferTargetFinger')) {
+            $('transferTargetFinger').textContent = curTarget
+              ? `Next target: ${curTarget.label} · ${formatHandFingerLabel(curTarget.hand, curTarget.fingering)}`
+              : 'All targets played!';
+          }
+          if ($('transferHintText')) $('transferHintText').textContent = tc.hintText || '';
+        }
+      }
+
+      // Live status line
+      const statusEl = $('transferStatusText');
+      if (statusEl) {
+        if (allPlayed) {
+          statusEl.textContent = lesson.day >= COURSE_UNITS.length
+            ? '★ Course Complete! You mastered all 24 lessons.'
+            : '★ Lesson Mastered! Ready for the next lesson.';
+          statusEl.className = 'px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--success)] text-xs sm:text-sm font-bold text-[var(--success)] leading-snug';
+        } else if (state.transferStatusMsg) {
+          statusEl.textContent = state.transferStatusMsg;
+          statusEl.className = 'px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--warning)] text-xs sm:text-sm font-semibold text-[var(--foreground)] leading-snug';
+        } else if (curTarget) {
+          statusEl.textContent = `Play ${curTarget.label} (${formatHandFingerLabel(curTarget.hand, curTarget.fingering)}) on your piano — or tap 🎹 Show Keys Hint anytime.`;
+          statusEl.className = 'px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm font-semibold text-[var(--foreground)] leading-snug';
+        }
+      }
+
+      // Companion Piece / Drill Bridge
+      const bridgeCard = $('lessonBridgeCard');
+      const bridgeDesc = $('lessonBridgeDesc');
+      const bridgeBtn = $('lessonBridgeBtn');
+      if (bridgeCard && bridgeDesc && bridgeBtn) {
+        const piece = lesson.repertoireId ? getRepertoirePiece(lesson.repertoireId) : null;
+        const drill = !piece && lesson.drillId ? getPracticeDrill(lesson.drillId) : null;
+        if (piece) {
+          bridgeCard.classList.remove('hidden');
+          bridgeDesc.textContent = `Ready for the full piece? Practice ${piece.title} note-by-note.`;
+          bridgeBtn.textContent = `Open ${piece.title.split('(')[0].trim()} →`;
+        } else if (drill) {
+          bridgeCard.classList.remove('hidden');
+          bridgeDesc.textContent = lesson.companionDrillSummary || `Want extra finger practice? Try ${drill.title}.`;
+          bridgeBtn.textContent = `Open ${drill.title.split('—')[0].trim()} →`;
+        } else {
+          bridgeCard.classList.add('hidden');
+        }
+      }
+
+      const doneBtn = $('transferDoneBtn');
+      if (doneBtn) {
+        doneBtn.textContent = lesson.day >= COURSE_UNITS.length
+          ? 'Finish Course ★'
+          : (allPlayed ? 'Next Lesson →' : 'Complete & Next Lesson →');
+      }
+
+      // Keyboard hints: lit ONLY when Show Keys Hint is ON and not finished
+      if (state.transferShowKeys && curTarget?.suggestedNotes?.length) {
+        setHints([], curTarget.suggestedNotes);
+      } else {
+        setHints([], []);
+      }
+      applyCueFadingVisuals();
+      syncReturnToSourceButton();
+    }
+  }
+
+  function renderCoachTab() {
+    const subNav = $('courseSubNav');
+    const inLessonStudio = state.courseSubTab === 'lessons' && state.courseLessonView === 'studio' && state.studioMode === 'none';
+    const inMediaStudio = state.studioMode !== 'none' && !!getActiveRepertoirePiece();
+    const hideChrome = inLessonStudio || inMediaStudio;
+
+    if (subNav) subNav.classList.toggle('hidden', hideChrome);
+    document.querySelectorAll('.course-sub-btn').forEach(btn => {
+      btn.dataset.active = btn.dataset.courseSub === state.courseSubTab ? 'true' : 'false';
+    });
+
+    $('course-pane-lessons')?.classList.toggle('hidden', inMediaStudio || state.courseSubTab !== 'lessons');
+    $('course-pane-drills')?.classList.toggle('hidden', inMediaStudio || state.courseSubTab !== 'drills');
+    $('course-pane-repertoire')?.classList.toggle('hidden', inMediaStudio || state.courseSubTab !== 'repertoire');
+    $('course-pane-progress')?.classList.toggle('hidden', inMediaStudio || state.courseSubTab !== 'progress');
+
+    if (inMediaStudio) {
+      renderRepertoirePanel();
+      if (!state.pieceActive) setHints([], []);
+    } else {
+      $('repertoirePanel')?.classList.add('hidden');
+      if (state.courseSubTab === 'lessons') {
+        renderLessonsPane();
+      } else if (state.courseSubTab === 'drills') {
+        renderTodaySessionCard();
+        renderDrillsLibrary();
+        setHints([], []);
+      } else if (state.courseSubTab === 'repertoire') {
+        renderPiecesGallery();
+        setHints([], []);
+      } else if (state.courseSubTab === 'progress') {
+        renderPlacementPanel();
+        renderSkillProfileDrawer();
+        renderMasteryBreakdown();
+        setHints([], []);
+      }
+    }
+
+    // Keep Progress counters fresh even when another sub-tab is active
+    if (state.courseSubTab !== 'lessons') {
+      const doneCount = getProfileDoneDays(state.activeProfile).size;
+      if ($('coachProgressText')) $('coachProgressText').textContent = `${doneCount}/${COURSE_UNITS.length} Lessons`;
+      if ($('coachProgressBar')) $('coachProgressBar').style.width = `${Math.round((doneCount / COURSE_UNITS.length) * 100)}%`;
+    }
+    if (state.courseSubTab !== 'progress') {
+      renderSkillProfileDrawer();
+    }
+    if (state.courseSubTab !== 'drills') {
+      renderSavedDrills();
+    }
+
     applyCueFadingVisuals();
-    renderSkillProfileDrawer();
-    renderTodaySessionCard();
-    renderPlacementPanel();
     syncReturnToSourceButton();
     updateTopBadges();
   }
@@ -1817,7 +2471,8 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       body.innerHTML = renderGrandStaffSvg(score, {
         startBar: 1,
         endBar: score.totalBars,
-        barsPerSystem: Math.min(4, Math.max(2, score.totalBars)),
+        barsPerSystem: Math.min(6, Math.max(2, score.totalBars)),
+        systemWidth: Math.min(1160, Math.max(820, score.totalBars * 225)),
         hand: 'both',
         cueMode: state.cueFadingMode,
         chordMarkers: score.chordMarkers,
@@ -1836,23 +2491,27 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
   }
 
   function getActiveRepertoirePiece() {
+    if (state.studioMode === 'none') return null;
     if (state.repImportedPiece) return state.repImportedPiece;
-    const unit = COURSE_UNITS[state.currentDay - 1];
-    if (unit && unit.kind === 'repertoire' && unit.repertoireId) {
-      return getRepertoirePiece(unit.repertoireId);
-    }
-    if (state.repActiveDrill) {
+    if (state.studioMode === 'drill') {
       if (state.repActiveDrillId) {
         const picked = getPracticeDrill(state.repActiveDrillId);
         if (picked) return picked;
       }
-      if (unit && unit.drillId) return getPracticeDrill(unit.drillId);
+      return null;
+    }
+    if (state.studioMode === 'piece') {
+      if (state.repActivePieceId) {
+        const picked = getRepertoirePiece(state.repActivePieceId);
+        if (picked) return picked;
+      }
+      return null;
     }
     return null;
   }
 
   function isRepertoirePanelVisible() {
-    return state.tab === 'coach' && !!getActiveRepertoirePiece() && !state.repShowPrepSteps;
+    return state.tab === 'coach' && state.studioMode !== 'none' && !!getActiveRepertoirePiece();
   }
 
   function getRepPassKey(piece, profileIdOverride = null) {
@@ -1909,7 +2568,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       const startBtn = $('repStartBtn');
       const demoBtn = $('repDemoBtn');
       if (startBtn) startBtn.textContent = '▶ Practice';
-      if (demoBtn) demoBtn.textContent = '▶ Audiate / Demo';
+      if (demoBtn) demoBtn.textContent = '▶ Hear Demo';
     }
   }
 
@@ -1979,11 +2638,14 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     if (state.tab !== 'coach') {
       switchTab('coach');
     }
-    jumpToCourseUnit(dayNum, 0);
-    state.lessonBanner = sourceInfo?.why
-      ? `🎓 From ${sourceInfo.label}: ${sourceInfo.why}`
-      : `🎓 Reviewing ${unitId} from ${sourceInfo?.label || 'your song'}`;
-    renderCoachTab();
+    openLessonStudio(dayNum, {
+      phase: 'learn',
+      stepIdx: 0,
+      keepReturnToSource: true,
+      banner: sourceInfo?.why
+        ? `🎓 From ${sourceInfo.label}: ${sourceInfo.why}`
+        : `🎓 Reviewing ${unitId} from ${sourceInfo?.label || 'your music'}`,
+    });
     syncReturnToSourceButton();
   }
 
@@ -2003,11 +2665,13 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     }
     if (src.kind === 'piece') {
       if (state.tab !== 'coach') switchTab('coach');
-      jumpToCourseUnit(src.day || state.currentDay, 0);
-      if (src.importedPiece) state.repImportedPiece = src.importedPiece;
-      state.repActiveDrill = !!src.activeDrill;
-      state.repSectionIdx = Number.isFinite(src.sectionIdx) ? src.sectionIdx : -1;
-      state.repShowPrepSteps = false;
+      const secIdx = Number.isFinite(src.sectionIdx) ? src.sectionIdx : -1;
+      if (src.studioMode === 'drill') {
+        openDrillInStudio(src.importedPiece || src.drillId);
+      } else {
+        openPieceInStudio(src.importedPiece || src.pieceId);
+      }
+      state.repSectionIdx = secIdx;
       renderCoachTab();
     }
   }
@@ -2059,7 +2723,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       btn.type = 'button';
       btn.dataset.theoryUnit = c.unitId;
       btn.title = c.why || `Open ${c.unitId}`;
-      btn.className = 'px-2 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-[11px] font-semibold text-[var(--foreground)] cursor-pointer text-left';
+      btn.className = 'min-h-[44px] px-2.5 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] text-xs font-semibold text-[var(--foreground)] cursor-pointer text-left active:scale-[0.98] transition-transform';
       btn.innerHTML = `<span class="font-mono text-[var(--primary)]">${escapeHtml(c.unitId)}</span> · ${escapeHtml(c.label)}`;
       btn.addEventListener('click', () => {
         const src = typeof sourceFactory === 'function' ? sourceFactory(c) : null;
@@ -2139,9 +2803,10 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     updateRepTheorySpotlight(state.pieceActive && state.repSession?.getCurrentSlice() ? state.repSession.getCurrentSlice().bar : null);
     renderTheoryUnitChips($('repTheoryUnits'), analysis.concepts, (c) => ({
       kind: 'piece',
-      day: state.currentDay,
+      studioMode: state.studioMode,
+      pieceId: state.repActivePieceId,
+      drillId: state.repActiveDrillId,
       importedPiece: state.repImportedPiece,
-      activeDrill: state.repActiveDrill,
       sectionIdx: state.repSectionIdx,
       label: piece.title,
       why: c.why,
@@ -2149,7 +2814,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
     if (!wrap || !body || state.practiceViewMode === 'waterfall') return;
 
-    const cueLabels = { full: 'Full (note letters)', ghost: 'Ghost (ledger hints)', memory: 'Memory (sight-read)' };
+    const cueLabels = { full: 'Full (note letters)', ghost: 'Faint (ledger hints)', memory: 'Off (sight-read)' };
     const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'C Major');
     const metaEl = $('repSheetMeta');
     if (metaEl) {
@@ -2181,72 +2846,31 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
   function renderRepertoirePanel() {
     const piece = getActiveRepertoirePiece();
-    const unit = COURSE_UNITS[state.currentDay - 1];
     const repPanel = $('repertoirePanel');
-    const interCard = $('coachInteractiveCard');
-    const openPieceBtn = $('coachOpenPieceBtn');
-    const showRep = !!piece && !state.repShowPrepSteps;
-    const unitDrills = unit ? getPracticeDrillsForUnit(unit.id) : [];
-    const hasLaunchableScore = !!piece || !!(unit && (unit.repertoireId || unit.drillId || unitDrills.length));
+    const showRep = state.studioMode !== 'none' && !!piece;
 
     if (repPanel) repPanel.classList.toggle('hidden', !showRep);
-    if (interCard) interCard.classList.toggle('hidden', showRep);
-    if (openPieceBtn) {
-      openPieceBtn.classList.toggle('hidden', !hasLaunchableScore || showRep);
-      if (hasLaunchableScore && !showRep) {
-        openPieceBtn.textContent = (unit && unit.kind === 'repertoire')
-          ? '🎼 Open Piece Player'
-          : (unit?.drillLabel || '🎼 Open Practice Drill');
-      }
-    }
-    const openWheelBtn = $('coachOpenWheelBtn');
-    if (openWheelBtn) {
-      const showWheelLink = !showRep && unit && (unit.id === 'L2U1' || unit.id === 'L4U2');
-      openWheelBtn.classList.toggle('hidden', !showWheelLink);
-    }
-
-    // Extra interactive drill chips on multi-drill units (e.g., F Major + D Major + Staccato on L2U2)
-    const extraRow = $('coachExtraDrillsRow');
-    if (extraRow) {
-      const showExtras = !showRep && unit && unit.kind !== 'repertoire' && unitDrills.length > 1;
-      extraRow.classList.toggle('hidden', !showExtras);
-      if (showExtras) {
-        extraRow.innerHTML = '<span class="text-[11px] font-semibold text-[var(--muted-foreground)]">More Sheet Drills:</span>';
-        unitDrills.slice(1).forEach(d => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.dataset.drillId = d.id;
-          btn.className = 'px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer';
-          btn.textContent = `🎼 ${d.title.split('—')[0].trim()}`;
-          btn.addEventListener('click', () => {
-            stopPiecePlayback(true);
-            state.repActiveDrill = true;
-            state.repActiveDrillId = d.id;
-            state.repSectionIdx = -1;
-            state.repShowPrepSteps = false;
-            state.repLiveStatus = '';
-            renderCoachTab();
-          });
-          extraRow.appendChild(btn);
-        });
-      }
-    }
-
     if (!piece || !showRep) return false;
 
-    // Multi-drill switcher strip inside Repertoire Panel when practicing a multi-drill unit
+    const backBtn = $('repBackBtn');
+    if (backBtn) {
+      backBtn.textContent = state.studioMode === 'drill' ? '← Back to Drills' : '← Back to Pieces';
+    }
+
+    // Multi-drill switcher strip inside Drill Studio when practicing a drill that shares a unit with sibling drills
+    const siblingDrills = piece.unitId ? getPracticeDrillsForUnit(piece.unitId) : [];
     const unitDrillsRow = $('repUnitDrillsRow');
     if (unitDrillsRow) {
-      const showSwitcher = !!piece.isPracticeDrill && unitDrills.length > 1;
+      const showSwitcher = !!piece.isPracticeDrill && siblingDrills.length > 1;
       unitDrillsRow.classList.toggle('hidden', !showSwitcher);
       if (showSwitcher) {
-        unitDrillsRow.innerHTML = '<span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Unit Drills:</span>';
-        unitDrills.forEach(d => {
+        unitDrillsRow.innerHTML = '<span class="text-[11px] font-semibold text-[var(--muted-foreground)]">Related Drills:</span>';
+        siblingDrills.forEach(d => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.dataset.switchDrillId = d.id;
           const isCur = d.id === piece.id;
-          btn.className = `px-2.5 py-1 rounded-lg border cursor-pointer ${
+          btn.className = `min-h-[44px] px-3 py-1.5 rounded-xl border cursor-pointer active:scale-[0.98] transition-transform ${
             isCur
               ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
               : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--card-border)] font-medium'
@@ -2254,12 +2878,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
           btn.textContent = d.title.split('—')[0].trim();
           btn.addEventListener('click', () => {
             if (d.id === piece.id) return;
-            stopPiecePlayback(true);
-            state.repActiveDrill = true;
-            state.repActiveDrillId = d.id;
-            state.repSectionIdx = -1;
-            state.repLiveStatus = '';
-            renderCoachTab();
+            openDrillInStudio(d.id);
           });
           unitDrillsRow.appendChild(btn);
         });
@@ -2269,12 +2888,8 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     const kindBadge = $('repPieceKindBadge');
     if (kindBadge) {
       kindBadge.textContent = piece.isPracticeDrill
-        ? '🎹 Scale / Reading Drill'
+        ? '🎹 Practice Drill'
         : (piece.isAiDrill ? '✨ AI 4-Bar Drill' : '🎼 Classical / Blues Piece');
-    }
-    const prepToggleBtn = $('repPrepToggleBtn');
-    if (prepToggleBtn) {
-      prepToggleBtn.textContent = piece.isPracticeDrill ? '← Back to Lesson' : 'Prep Steps ▾';
     }
 
     const sec = getActiveRepSectionBounds(piece);
@@ -2306,15 +2921,14 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       }
     }
 
-    // Cue Fade badge with clean-pass counter
+    // Cue Fade badge with clean-pass counter (Plain English: Full / Faint / Off)
     const passCount = Number(state.repPassCounts[getRepPassKey(piece)] || 0);
     const cueBadge = $('repCueFadeBadge');
     if (cueBadge) {
       const targetStr = state.cueFadingMode === 'full'
         ? `${Math.min(passCount, 2)}/2`
         : (state.cueFadingMode === 'ghost' ? `${Math.min(Math.max(0, passCount - 2), 2)}/2` : '★');
-      const labelMap = { full: 'Full', ghost: 'Ghost', memory: 'Memory' };
-      cueBadge.textContent = `Guides: ${labelMap[state.cueFadingMode] || 'Full'} (${targetStr})`;
+      cueBadge.textContent = `Key Guides: ${getCueModePlainLabel(state.cueFadingMode)} (${targetStr})`;
       cueBadge.classList.toggle('border-[var(--warning)]', state.cueFadingMode === 'memory');
       cueBadge.classList.toggle('text-[var(--warning)]', state.cueFadingMode === 'memory');
       cueBadge.classList.toggle('border-[var(--card-border)]', state.cueFadingMode !== 'memory');
@@ -2334,7 +2948,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     syncPracticeViewButtons();
     syncTheoryToggleButtons();
 
-    $('repDemoBtn').textContent = state.repDemoPlaying ? '■ Stop Demo' : '▶ Audiate / Demo';
+    $('repDemoBtn').textContent = state.repDemoPlaying ? '■ Stop Demo' : '▶ Hear Demo';
     $('repStartBtn').textContent = state.pieceActive ? '■ Stop' : '▶ Practice';
 
     // Render 4-bar Section Loop chips
@@ -2349,7 +2963,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         chip.type = 'button';
         chip.dataset.repSection = String(opt.idx);
         const isSel = state.repSectionIdx === opt.idx;
-        chip.className = `px-2.5 py-1 rounded-lg border font-mono cursor-pointer ${
+        chip.className = `min-h-[44px] px-3 py-1.5 rounded-xl border font-mono cursor-pointer active:scale-[0.98] transition-transform ${
           isSel
             ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-bold'
             : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--card-border)] font-medium'
@@ -2576,7 +3190,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     state.repFlowUserNotes = 0;
     state.repLiveStatus = '';
     $('repStartBtn').textContent = '■ Stop';
-    $('repDemoBtn').textContent = '▶ Audiate / Demo';
+    $('repDemoBtn').textContent = '▶ Hear Demo';
 
     if (state.repMode === 'wait') {
       if (state.waterfallOpen) {
@@ -2676,15 +3290,14 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     stopPiecePlayback(true);
 
     if (userNotes >= 2) {
-      const unit = COURSE_UNITS[state.currentDay - 1];
-      const matchesUnit = !!(unit && unit.kind === 'repertoire' && unit.repertoireId === session.pieceId);
+      const linkedUnit = COURSE_UNITS.find(u => u.kind === 'repertoire' && u.repertoireId === session.pieceId) || null;
       const syntheticTake = { _profileId: pid, _profileRecorded: false, noteCount: userNotes };
       recordTakeOnceIntoActiveProfile(syntheticTake, result.review, {
         profileId: pid,
         source: 'repertoire',
         pieceId: session.pieceId,
-        skipUnitMastery: !matchesUnit,
-        unitId: matchesUnit ? unit.id : null,
+        skipUnitMastery: !linkedUnit,
+        unitId: linkedUnit ? linkedUnit.id : null,
       });
       onPiecePassCompleted(result.stats.cleanPass, result.stats, result.review, pid);
     } else {
@@ -2707,16 +3320,16 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       if (nextCue !== state.cueFadingMode) {
         state.cueFadingMode = nextCue;
         fadeUpgradeNote = nextCue === 'ghost'
-          ? ' ✨ Adaptive Cue Fading: Guides dimmed to Ghost!'
-          : (nextCue === 'memory' ? ' 🧠 Adaptive Cue Fading: Guides set to Memory for a Retention Pass!' : '');
+          ? ' ✨ Key Guides dimmed to Faint!'
+          : (nextCue === 'memory' ? ' 🧠 Key Guides set to Off for a Memory Pass!' : '');
       }
-      const unit = COURSE_UNITS[state.currentDay - 1];
-      if (unit && unit.kind === 'repertoire' && unit.repertoireId === piece?.id) {
+      const linkedUnit = COURSE_UNITS.find(u => u.kind === 'repertoire' && u.repertoireId === piece?.id) || null;
+      if (linkedUnit) {
         const prof = getActiveSkillProfile(pid);
-        if (pid === 'adult') state.completedDays.add(unit.day);
-        const existingMastery = prof.unitMastery[unit.id];
+        if (pid === 'adult') state.completedDays.add(linkedUnit.day);
+        const existingMastery = prof.unitMastery[linkedUnit.id];
         const prevAttempts = existingMastery?.attempts || 0;
-        prof.unitMastery[unit.id] = {
+        prof.unitMastery[linkedUnit.id] = {
           status: 'done',
           bestScore: Math.max(existingMastery?.bestScore || 0, flowReview?.scores?.groove || stats?.accuracy || 92),
           attempts: flowReview ? Math.max(1, prevAttempts) : (prevAttempts + 1),
@@ -2740,27 +3353,22 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     try {
       const buf = await file.arrayBuffer();
       const parsed = parseStandardMidiFile(buf, file.name || 'Imported MIDI');
-      stopPiecePlayback(true);
-      state.repImportedPiece = parsed;
-      state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-      state.repShowPrepSteps = false;
-      state.repSectionIdx = -1;
-      state.repLiveStatus = `✓ Loaded "${parsed.title}" (${parsed.notes.length} notes, ${parsed.totalBars} bars, ${parsed.bpm} BPM). Tap ▶ Practice!`;
-      renderCoachTab();
+      openPieceInStudio(parsed, {
+        status: `✓ Loaded "${parsed.title}" (${parsed.notes.length} notes, ${parsed.totalBars} bars, ${parsed.bpm} BPM). Tap ▶ Practice!`,
+      });
     } catch (err) {
       state.repError = `Could not parse MIDI file: ${err?.message || 'Invalid .mid format'}`;
       renderRepertoirePanel();
     }
   }
 
-  function checkLiveTechniqueValidators(step) {
+  function checkLiveTechniqueValidators(spec) {
     // Gracefully pass through when playing via on-screen touch/QWERTY (no MIDI velocity/pedal hardware)
     if (state.midiCount === 0 || state.lastNoteSource !== 'midi') {
       return { ok: true, hint: '' };
     }
 
-    if (step.requirePedalLift) {
+    if (spec.requirePedalLift) {
       const now = Date.now();
       const recentLift = state.lastPedalLiftMs >= state.lessonStepStartMs && (now - state.lastPedalLiftMs) <= 2200;
       if (!recentLift) {
@@ -2771,7 +3379,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       }
     }
 
-    if (step.requireLhSoft) {
+    if (spec.requireLhSoft) {
       const active = [...state.activeNotes].sort((a, b) => a - b);
       const low = active.filter(m => m < 55).map(m => state.activeVelocities.get(m) || 80);
       const high = active.filter(m => m >= 55).map(m => state.activeVelocities.get(m) || 80);
@@ -2791,7 +3399,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       }
     }
 
-    if (step.requireTopVoiceLoud) {
+    if (spec.requireTopVoiceLoud) {
       const active = [...state.activeNotes].sort((a, b) => a - b);
       if (active.length >= 3) {
         const topMidi = active[active.length - 1];
@@ -2809,60 +3417,276 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       }
     }
 
+    if (Number.isFinite(spec.maxVelocity) && spec.maxVelocity > 0) {
+      const vels = [...state.activeNotes].map(m => state.activeVelocities.get(m) || 70);
+      if (vels.length) {
+        const avgVel = vels.reduce((a, b) => a + b, 0) / vels.length;
+        if (avgVel > spec.maxVelocity) {
+          return {
+            ok: false,
+            hint: 'Right chord! Now try landing a little softer and calmer so the notes bloom gently.',
+          };
+        }
+      }
+    }
+
     return { ok: true, hint: '' };
+  }
+
+  function formatBassMismatchHint(lesson, targetLabel, missingBassPc) {
+    const flat = useFlats(lesson?.key?.root ?? 0, lesson?.key?.mode ?? 'maj');
+    const bassName = pcName(missingBassPc, flat);
+    return `Almost! Put ${bassName} in the bass (lowest note) for ${targetLabel}.`;
+  }
+
+  function markUnitMastered(lesson, bestScore = 96) {
+    if (!lesson) return;
+    if (state.activeProfile === 'adult') state.completedDays.add(lesson.day);
+    const profile = getActiveSkillProfile(state.activeProfile);
+    profile.unitMastery[lesson.id] = {
+      status: 'done',
+      bestScore: Math.max(profile.unitMastery[lesson.id]?.bestScore || 0, bestScore),
+      attempts: (profile.unitMastery[lesson.id]?.attempts || 0) + 1,
+      lastSeenMs: Date.now(),
+      nextReviewMs: Date.now() + 7 * 24 * 3600 * 1000,
+    };
+    persist();
+  }
+
+  function checkTransferTargetMatch(lesson) {
+    const tc = lesson?.transferChallenge;
+    const targets = tc?.targets || [];
+    if (!targets.length || state.transferStepIdx >= targets.length) return;
+    if (!state.activeNotes.size) return;
+
+    const target = targets[state.transferStepIdx];
+    const now = Date.now();
+    if (state.transferWaitingRelease) {
+      if ((now - state.transferLastMatchMs) < 120) return;
+      const prevT = state.transferLastMatchedTarget;
+      const stillMatchesPrev = prevT
+        ? matchTargetNotes(
+            state.activeNotes,
+            prevT.targetChord || null,
+            prevT.targetNotes || null,
+            {
+              requireBassPc: prevT.requireBassPc,
+              allowShell: prevT.allowShell,
+            }
+          ).matched
+        : true;
+      if (stillMatchesPrev) {
+        const isDistinctTarget = !!prevT && (
+          (target.targetChord || '') !== (prevT.targetChord || '')
+          || (target.requireBassPc ?? null) !== (prevT.requireBassPc ?? null)
+          || !!target.allowShell !== !!prevT.allowShell
+          || (target.targetNotes || []).join(',') !== (prevT.targetNotes || []).join(',')
+        );
+        const hasNewNote = state.transferLastMatchedNotes
+          ? [...state.activeNotes].some(n => !state.transferLastMatchedNotes.has(n))
+          : false;
+        const matchesNext = isDistinctTarget && hasNewNote && matchTargetNotes(
+          state.activeNotes,
+          target.targetChord || null,
+          target.targetNotes || null,
+          {
+            requireBassPc: target.requireBassPc,
+            allowShell: target.allowShell,
+          }
+        ).matched;
+        if (!matchesNext) return;
+      }
+      state.transferWaitingRelease = false;
+      state.transferLastMatchedTarget = null;
+      state.transferLastMatchedNotes = null;
+    }
+
+    const matchRes = matchTargetNotes(
+      state.activeNotes,
+      target.targetChord || null,
+      target.targetNotes || null,
+      {
+        requireBassPc: target.requireBassPc,
+        allowShell: target.allowShell,
+      }
+    );
+
+    if (!matchRes.matched) {
+      if (matchRes.reason === 'bass_mismatch' && Number.isInteger(matchRes.missingBassPc)) {
+        state.transferStatusMsg = formatBassMismatchHint(lesson, target.label || target.targetChord || 'this chord', matchRes.missingBassPc);
+        renderLessonsPane();
+      }
+      return;
+    }
+
+    // CRITICAL: check requirePedalLift STRICTLY per-target (never OR tc.requirePedalLift onto targets[0])
+    const techSpec = {
+      requirePedalLift: !!target.requirePedalLift,
+      requireLhSoft: !!(target.requireLhSoft || tc.requireLhSoft),
+      requireTopVoiceLoud: !!(target.requireTopVoiceLoud || tc.requireTopVoiceLoud),
+      maxVelocity: target.maxVelocity || tc.maxVelocity || null,
+    };
+    const tech = checkLiveTechniqueValidators(techSpec);
+    if (!tech.ok) {
+      state.transferStatusMsg = tech.hint;
+      renderLessonsPane();
+      return;
+    }
+
+    state.transferLastMatchMs = now;
+    state.transferStepIdx += 1;
+    state.transferStatusMsg = '';
+    resetLessonStepTiming();
+
+    if (state.latch) {
+      state.activeNotes.clear();
+      state.activeVelocities.clear();
+      state.transferWaitingRelease = false;
+      state.transferLastMatchedTarget = null;
+      state.transferLastMatchedNotes = null;
+    } else {
+      state.transferWaitingRelease = true;
+      state.transferLastMatchedTarget = target;
+      state.transferLastMatchedNotes = new Set(state.activeNotes);
+    }
+
+    if (state.transferStepIdx >= targets.length) {
+      markUnitMastered(lesson, 96);
+      sound.playSequence([[60, 64, 67], [64, 67, 72]], 180);
+      renderCoachTab();
+      updatePianoVisuals();
+      return;
+    }
+
+    renderLessonsPane();
+    updatePianoVisuals();
   }
 
   function checkLessonStepMatch() {
     if (lessonAdvanceLock) return;
     const lesson = COURSE_UNITS[state.currentDay - 1];
-    const step = lesson?.steps[state.lessonStepIdx];
+    if (!lesson) return;
+
+    if (state.courseLessonPhase === 'apply') {
+      checkTransferTargetMatch(lesson);
+      return;
+    }
+    if (state.courseLessonPhase !== 'play') return;
+
+    const step = lesson.steps?.[state.lessonStepIdx];
     if (!step) return;
 
-    if (notesMatchTarget(state.activeNotes, step.targetChord, step.targetNotes)) {
-      const tech = checkLiveTechniqueValidators(step);
-      if (!tech.ok) {
-        state.lessonBanner = tech.hint;
+    const matchRes = matchTargetNotes(
+      state.activeNotes,
+      step.targetChord || null,
+      step.targetNotes || null,
+      {
+        requireBassPc: step.requireBassPc,
+        allowShell: step.allowShell,
+      }
+    );
+
+    if (!matchRes.matched) {
+      if (matchRes.reason === 'bass_mismatch' && Number.isInteger(matchRes.missingBassPc)) {
+        const hint = formatBassMismatchHint(lesson, step.targetChord || 'this chord', matchRes.missingBassPc);
+        state.lessonBanner = hint;
         const bannerEl = $('lessonBanner');
         if (bannerEl) {
-          bannerEl.textContent = tech.hint;
+          bannerEl.textContent = hint;
           bannerEl.classList.remove('hidden');
         }
-        return;
       }
+      return;
+    }
 
-      lessonAdvanceLock = true;
-      const isLast = state.lessonStepIdx >= lesson.steps.length - 1;
-      if (isLast) {
-        if (state.activeProfile === 'adult') state.completedDays.add(lesson.day);
-        const profile = getActiveSkillProfile(state.activeProfile);
+    const tech = checkLiveTechniqueValidators(step);
+    if (!tech.ok) {
+      state.lessonBanner = tech.hint;
+      const bannerEl = $('lessonBanner');
+      if (bannerEl) {
+        bannerEl.textContent = tech.hint;
+        bannerEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    clearLessonAdvanceTimer();
+    lessonAdvanceLock = true;
+    const matchedStepIdx = state.lessonStepIdx;
+    const isLast = matchedStepIdx >= lesson.steps.length - 1;
+    if (isLast) {
+      const profile = getActiveSkillProfile(state.activeProfile);
+      if (profile.unitMastery[lesson.id]?.status !== 'done') {
         profile.unitMastery[lesson.id] = {
-          status: 'done',
-          bestScore: Math.max(profile.unitMastery[lesson.id]?.bestScore || 0, 95),
+          status: 'in_progress',
+          bestScore: profile.unitMastery[lesson.id]?.bestScore || null,
           attempts: (profile.unitMastery[lesson.id]?.attempts || 0) + 1,
           lastSeenMs: Date.now(),
-          nextReviewMs: Date.now() + 5 * 24 * 3600 * 1000,
+          nextReviewMs: profile.unitMastery[lesson.id]?.nextReviewMs || 0,
         };
         persist();
-        const nextNum = Math.min(COURSE_UNITS.length, lesson.day + 1);
-        state.lessonBanner = `✓ ${lesson.id} Complete! Try the Transfer Challenge below or advance to Unit ${nextNum}.`;
-        renderCoachTab();
-        setTimeout(() => { lessonAdvanceLock = false; }, 650);
-      } else {
-        state.lessonBanner = `✓ Nailed it! Moving to Step ${state.lessonStepIdx + 2}…`;
-        renderCoachTab();
-        setTimeout(() => {
-          state.lessonStepIdx++;
-          resetLessonStepTiming();
-          state.lessonBanner = '';
-          if (state.latch) {
-            state.activeNotes.clear();
-            state.activeVelocities.clear();
-          }
-          lessonAdvanceLock = false;
-          renderCoachTab();
-          updatePianoVisuals();
-        }, 620);
       }
+      state.lessonBanner = '✓ All guided steps complete! Opening ★ Apply It…';
+      renderCoachTab();
+      lessonAdvanceTimer = setTimeout(() => {
+        lessonAdvanceTimer = null;
+        if (
+          state.tab !== 'coach'
+          || state.courseSubTab !== 'lessons'
+          || state.courseLessonView !== 'studio'
+          || state.courseLessonPhase !== 'play'
+          || state.currentDay !== lesson.day
+          || state.lessonStepIdx !== matchedStepIdx
+        ) {
+          lessonAdvanceLock = false;
+          return;
+        }
+        state.courseLessonPhase = 'apply';
+        state.transferStepIdx = 0;
+        state.transferShowKeys = !!lesson.transferChallenge?.defaultShowKeys;
+        state.transferLastMatchMs = 0;
+        state.transferWaitingRelease = false;
+        state.transferLastMatchedTarget = null;
+        state.transferLastMatchedNotes = null;
+        state.transferStatusMsg = '';
+        state.lessonBanner = '';
+        resetLessonStepTiming();
+        if (state.latch) {
+          state.activeNotes.clear();
+          state.activeVelocities.clear();
+        }
+        lessonAdvanceLock = false;
+        renderCoachTab();
+        updatePianoVisuals();
+        window.scrollTo(0, 0);
+      }, 620);
+    } else {
+      state.lessonBanner = `✓ Nailed it! Moving to Step ${matchedStepIdx + 2}…`;
+      renderCoachTab();
+      lessonAdvanceTimer = setTimeout(() => {
+        lessonAdvanceTimer = null;
+        if (
+          state.tab !== 'coach'
+          || state.courseSubTab !== 'lessons'
+          || state.courseLessonView !== 'studio'
+          || state.courseLessonPhase !== 'play'
+          || state.currentDay !== lesson.day
+          || state.lessonStepIdx !== matchedStepIdx
+        ) {
+          lessonAdvanceLock = false;
+          return;
+        }
+        state.lessonStepIdx++;
+        resetLessonStepTiming();
+        state.lessonBanner = '';
+        if (state.latch) {
+          state.activeNotes.clear();
+          state.activeVelocities.clear();
+        }
+        lessonAdvanceLock = false;
+        renderCoachTab();
+        updatePianoVisuals();
+      }, 620);
     }
   }
 
@@ -5251,7 +6075,11 @@ ${baseChart}`,
     if (tabName !== 'coach' && state.placementRecording) {
       cancelPlacementCheck();
     }
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
     stopPiecePlayback();
+    stopArrangedSong();
+    stopMidiPlayback();
     stopJamLoop();
     state.tab = tabName;
     sound.stopMetronome();
@@ -5987,13 +6815,16 @@ ${baseChart}`,
     $('toggleToolsBarBtn').textContent = state.toolsBarOpen ? 'Tools ▴' : 'Tools ▾';
   });
   $('profileToggleBtn').addEventListener('click', () => {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
     stopPiecePlayback();
+    stopMidiPlayback();
     state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
     if (state.repImportedPiece?.profileId && state.repImportedPiece.profileId !== state.activeProfile) {
       state.repImportedPiece = null;
-      state.repActiveDrill = false;
       state.repActiveDrillId = null;
-      state.repShowPrepSteps = false;
+      state.repActivePieceId = null;
+      state.studioMode = 'none';
       state.repSectionIdx = -1;
       state.repLiveStatus = '';
     }
@@ -6128,11 +6959,6 @@ ${baseChart}`,
     $('handelDetailsPanel').classList.toggle('hidden', !state.handelWhyOpen);
     $('toggleHandelWhyBtn').textContent = state.handelWhyOpen ? 'Hide Story ▴' : 'Story & Demos ▾';
   });
-  $('toggleCoachWhyBtn').addEventListener('click', () => {
-    state.coachWhyOpen = !state.coachWhyOpen;
-    $('coachDetailsPanel').classList.toggle('hidden', !state.coachWhyOpen);
-    $('toggleCoachWhyBtn').textContent = state.coachWhyOpen ? 'Hide Idea ▴' : 'Idea & Ear Compare ▾';
-  });
   $('handelHarpsichordBtn').addEventListener('click', () => {
     sound.timbre = sound.timbre === 'harpsichord' ? 'grand' : 'harpsichord';
     if (sound.timbre === 'grand') sound.loadGrandSamples();
@@ -6217,14 +7043,46 @@ ${baseChart}`,
     openGeneratedSongLesson(buildLessonFromSong({ ...parsed, bpm: 88, source: 'handel-composer' }), { rawSheet: comp.sheetText });
   });
 
-  // Coach Buttons
-  $('courseFirstUnitBtn').addEventListener('click', () => jumpToCourseUnit(1, 0));
-  $('roadmapStartOverBtn').addEventListener('click', () => jumpToCourseUnit(1, 0));
-  $('coursePrevUnitBtn').addEventListener('click', () => {
-    if (state.currentDay > 1) jumpToCourseUnit(state.currentDay - 1, 0);
+  // Course 4-Sub-Tab Navigation & Map Controls
+  document.querySelectorAll('.course-sub-btn').forEach(btn => {
+    btn.addEventListener('click', () => setCourseSubTab(btn.dataset.courseSub));
   });
-  $('courseNextUnitBtn').addEventListener('click', () => {
-    if (state.currentDay < COURSE_UNITS.length) jumpToCourseUnit(state.currentDay + 1, 0);
+  document.querySelectorAll('.course-level-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const lvl = Number(btn.dataset.courseLevel);
+      if (lvl >= 1 && lvl <= 4) {
+        state.courseMapLevel = lvl;
+        renderLessonsPane();
+      }
+    });
+  });
+  document.querySelectorAll('.drills-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.drillsFilter = btn.dataset.drillsFilter || 'all';
+      renderDrillsLibrary();
+    });
+  });
+  $('courseHeroStartBtn').addEventListener('click', () => {
+    openLessonStudio(state.currentDay, { phase: 'learn', stepIdx: 0 });
+  });
+  $('courseGoSkillCheckBtn').addEventListener('click', () => {
+    setCourseSubTab('progress');
+  });
+
+  // Focused Lesson Studio Controls (Learn -> Play -> Apply It)
+  $('lessonBackToMapBtn').addEventListener('click', exitLessonStudio);
+  $('lessonStartPlayingBtn').addEventListener('click', () => {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    state.courseLessonPhase = 'play';
+    state.lessonStepIdx = 0;
+    resetLessonStepTiming();
+    state.lessonBanner = '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    renderCoachTab();
+    updatePianoVisuals();
+    window.scrollTo(0, 0);
   });
   $('compareBtnA').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
@@ -6241,71 +7099,62 @@ ${baseChart}`,
       ? l.audiateSeq
       : l.steps.map(s => s.suggestedNotes);
     state.audiatedUnits.add(l.id);
-    state.lessonBanner = `🎧 Audiating ${l.id}: listen to the phrase shape and resonance first!`;
     renderCoachTab();
     playCoachDemoAndRestoreHints(seq, 820);
   });
   $('lessonHearStepBtn').addEventListener('click', () => {
     const step = COURSE_UNITS[state.currentDay - 1]?.steps[state.lessonStepIdx];
-    if (step) {
-      clearLessonDemoTimer(true);
+    if (!step) return;
+    clearLessonDemoTimer(true);
+    if (Array.isArray(step.demoSeq) && step.demoSeq.length > 1) {
+      playCoachDemoAndRestoreHints(step.demoSeq, 650);
+    } else {
       restoreCurrentLessonStepHints();
-      sound.playChord(step.suggestedNotes);
+      const notes = (Array.isArray(step.demoSeq) && step.demoSeq[0]?.length)
+        ? step.demoSeq[0]
+        : step.suggestedNotes;
+      if (notes?.length) sound.playChord(notes, 0.028, 1.15);
     }
   });
   $('lessonPrevStepBtn').addEventListener('click', () => {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    state.lessonBanner = '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
     if (state.lessonStepIdx > 0) {
-      clearLessonDemoTimer(true);
       state.lessonStepIdx--;
       resetLessonStepTiming();
-      state.lessonBanner = '';
-      state.activeNotes.clear();
-      state.activeVelocities.clear();
       renderCoachTab();
-    } else if (state.currentDay > 1) {
-      const prevUnit = COURSE_UNITS[state.currentDay - 2];
-      const lastIdx = prevUnit?.steps?.length ? prevUnit.steps.length - 1 : 0;
-      jumpToCourseUnit(state.currentDay - 1, lastIdx);
+    } else {
+      state.courseLessonPhase = 'learn';
+      renderCoachTab();
     }
   });
   $('lessonNextStepBtn').addEventListener('click', () => {
     const l = COURSE_UNITS[state.currentDay - 1];
     if (!l) return;
+    clearLessonAdvanceTimer();
     clearLessonDemoTimer(true);
+    state.lessonBanner = '';
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
     if (state.lessonStepIdx < l.steps.length - 1) {
       state.lessonStepIdx++;
       resetLessonStepTiming();
-      state.lessonBanner = '';
-      state.activeNotes.clear();
-      state.activeVelocities.clear();
       renderCoachTab();
     } else {
-      stopPiecePlayback();
-      if (state.activeProfile === 'adult') state.completedDays.add(l.day);
-      const profile = getActiveSkillProfile(state.activeProfile);
-      profile.unitMastery[l.id] = {
-        status: 'done',
-        bestScore: Math.max(profile.unitMastery[l.id]?.bestScore || 0, 90),
-        attempts: (profile.unitMastery[l.id]?.attempts || 0) + 1,
-        lastSeenMs: Date.now(),
-        nextReviewMs: Date.now() + 5 * 24 * 3600 * 1000,
-      };
-      state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
-      state.lessonStepIdx = 0;
-      state.activeSessionBlockId = null;
-      state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-      state.repShowPrepSteps = false;
-      state.repImportedPiece = null;
-      state.repSectionIdx = -1;
-      state.repLiveStatus = '';
-      state.repError = '';
+      state.courseLessonPhase = 'apply';
+      state.transferStepIdx = 0;
+      state.transferShowKeys = !!l.transferChallenge?.defaultShowKeys;
+      state.transferLastMatchMs = 0;
+      state.transferWaitingRelease = false;
+      state.transferLastMatchedTarget = null;
+      state.transferLastMatchedNotes = null;
+      state.transferStatusMsg = '';
       resetLessonStepTiming();
-      state.lessonBanner = '';
-      state.activeNotes.clear();
-      state.activeVelocities.clear();
-      persist();
       renderCoachTab();
+      window.scrollTo(0, 0);
     }
   });
   $('cueFadeBadge').addEventListener('click', () => {
@@ -6317,7 +7166,62 @@ ${baseChart}`,
     renderCoachTab();
   });
 
-  // Phase 2: Repertoire Piece Player Controls
+  // Phase 3: Interactive "Apply It" Controls
+  $('transferHearBtn').addEventListener('click', () => {
+    const l = COURSE_UNITS[state.currentDay - 1];
+    const seq = l?.transferChallenge?.demoSeq;
+    if (Array.isArray(seq) && seq.length) {
+      playCoachDemoAndRestoreHints(seq, 800);
+    }
+  });
+  $('transferHintToggleBtn').addEventListener('click', () => {
+    state.transferShowKeys = !state.transferShowKeys;
+    renderLessonsPane();
+    updatePianoVisuals();
+  });
+  $('transferRestartBtn').addEventListener('click', () => {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
+    state.transferStepIdx = 0;
+    state.transferLastMatchMs = 0;
+    state.transferWaitingRelease = false;
+    state.transferLastMatchedTarget = null;
+    state.transferLastMatchedNotes = null;
+    state.transferStatusMsg = '';
+    resetLessonStepTiming();
+    state.activeNotes.clear();
+    state.activeVelocities.clear();
+    renderLessonsPane();
+    updatePianoVisuals();
+  });
+  $('lessonBridgeBtn').addEventListener('click', () => {
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (!l) return;
+    if (l.repertoireId && getRepertoirePiece(l.repertoireId)) {
+      openPieceInStudio(l.repertoireId);
+    } else if (l.drillId && getPracticeDrill(l.drillId)) {
+      openDrillInStudio(l.drillId);
+    }
+  });
+  $('lessonRepeatBtn').addEventListener('click', () => {
+    openLessonStudio(state.currentDay, { phase: 'learn', stepIdx: 0 });
+  });
+  $('transferDoneBtn').addEventListener('click', () => {
+    const l = COURSE_UNITS[state.currentDay - 1];
+    if (!l) return;
+    markUnitMastered(l, 96);
+    if (l.day < COURSE_UNITS.length) {
+      openLessonStudio(l.day + 1, { phase: 'learn', stepIdx: 0 });
+    } else {
+      exitLessonStudio();
+    }
+  });
+
+  // Phase 2: Focused Drill & Piece Studio Controls
+  $('repBackBtn').addEventListener('click', exitRepertoireStudio);
+  $('repStudioUploadMidBtn').addEventListener('click', () => {
+    $('repUploadMidInput')?.click();
+  });
   $('repCueFadeBadge').addEventListener('click', () => {
     const order = ['full', 'ghost', 'memory'];
     const idx = (order.indexOf(state.cueFadingMode) + 1) % order.length;
@@ -6377,13 +7281,20 @@ ${baseChart}`,
       if (secIdx >= 0) {
         stopPiecePlayback();
         state.repSectionIdx = secIdx;
-        state.repLiveStatus = `Looping ${piece.sections[secIdx].label} — tap ▶ Practice or ▶ Audiate / Demo!`;
+        state.repLiveStatus = `Looping ${piece.sections[secIdx].label} — tap ▶ Practice or ▶ Hear Demo!`;
         renderRepertoirePanel();
         updateRepTheorySpotlight(barNum);
         return;
       }
     }
     // Otherwise audiate a crisp preview of the tapped measure and spotlight its theory
+    if (state.repDemoPlaying) {
+      stopPiecePlayback();
+    } else if (!state.pieceActive) {
+      state.repTimers.forEach(t => clearTimeout(t));
+      state.repTimers = [];
+      sound.cancelSequences();
+    }
     const bpm = Math.round((piece.bpm || 100) * state.repSpeed);
     const msPerBeat = 60000 / Math.max(40, bpm);
     const barStartBeat = (barNum - 1) * (piece.beatsPerMeasure || 4);
@@ -6392,9 +7303,10 @@ ${baseChart}`,
       barNotes.forEach(n => {
         const delayMs = Math.max(0, Math.round((n.beat - barStartBeat) * msPerBeat));
         const durSec = Math.max(0.18, (n.dur * msPerBeat) / 1000);
-        setTimeout(() => {
+        const tid = setTimeout(() => {
           sound.playNote(n.midi, Math.max(0.2, Math.min(1, (n.vel || 80) / 127)), 0, durSec);
         }, delayMs);
+        state.repTimers.push(tid);
       });
       updateGrandStaffCursor($('repSheetMusicBody'), {
         activeBeat: barStartBeat,
@@ -6414,28 +7326,6 @@ ${baseChart}`,
     if (file) handleMidiFileUpload(file);
     e.target.value = '';
   });
-  $('repPrepToggleBtn').addEventListener('click', () => {
-    stopPiecePlayback();
-    if (state.repActiveDrill) {
-      state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-      state.repShowPrepSteps = false;
-    } else {
-      state.repShowPrepSteps = true;
-    }
-    renderCoachTab();
-  });
-  $('coachOpenPieceBtn').addEventListener('click', () => {
-    const unit = COURSE_UNITS[state.currentDay - 1];
-    if (unit && unit.drillId && unit.kind !== 'repertoire') {
-      state.repActiveDrill = true;
-      state.repActiveDrillId = unit.drillId;
-      state.repSectionIdx = -1;
-      state.repLiveStatus = '';
-    }
-    state.repShowPrepSteps = false;
-    renderCoachTab();
-  });
   $('coachStepSheetToggleBtn').addEventListener('click', () => {
     state.coachShowStepSheet = !state.coachShowStepSheet;
     renderCoachStepSheet(COURSE_UNITS[state.currentDay - 1]);
@@ -6443,11 +7333,13 @@ ${baseChart}`,
   $('coachStepSheetBody').addEventListener('click', (e) => {
     const hit = e.target?.closest?.('[data-sheet-bar-hit]');
     if (!hit) return;
-    const barNum = Number(hit.dataset.sheetBarHit);
+    const barNum = Number(hit.getAttribute('data-sheet-bar-hit'));
     const unit = COURSE_UNITS[state.currentDay - 1];
     if (!unit || !Number.isFinite(barNum)) return;
     const targetIdx = Math.max(0, Math.min((unit.steps?.length || 1) - 1, barNum - 1));
+    clearLessonAdvanceTimer();
     clearLessonDemoTimer(true);
+    state.courseLessonPhase = 'play';
     state.lessonStepIdx = targetIdx;
     resetLessonStepTiming();
     state.lessonBanner = '';
@@ -6456,64 +7348,22 @@ ${baseChart}`,
     renderCoachTab();
     const step = unit.steps?.[targetIdx];
     if (step?.suggestedNotes?.length) {
-      sound.playChord(step.suggestedNotes, 0.85, 0.9);
+      sound.playChord(step.suggestedNotes, 0.028, 0.9);
     }
   });
 
-  $('transferDoneBtn').addEventListener('click', () => {
-    const l = COURSE_UNITS[state.currentDay - 1];
-    if (!l) return;
-    if (state.activeProfile === 'adult') state.completedDays.add(l.day);
-    const profile = getActiveSkillProfile(state.activeProfile);
-    profile.unitMastery[l.id] = {
-      status: 'done',
-      bestScore: Math.max(profile.unitMastery[l.id]?.bestScore || 0, 96),
-      attempts: (profile.unitMastery[l.id]?.attempts || 0) + 1,
-      lastSeenMs: Date.now(),
-      nextReviewMs: Date.now() + 7 * 24 * 3600 * 1000,
-    };
-    state.lessonBanner = `★ ${l.id} Mastered via Transfer Challenge!`;
-    persist();
-    renderCoachTab();
-  });
-
-  $('toggleRoadmapBtn').addEventListener('click', () => {
-    const wrap = $('roadmapGridsWrap');
-    const hidden = wrap.classList.toggle('hidden');
-    $('toggleRoadmapBtn').textContent = hidden ? 'All 4 Levels ▾' : 'Close ▴';
-  });
-  $('toggleSkillProfileBtn').addEventListener('click', () => {
-    state.skillProfileOpen = !state.skillProfileOpen;
-    renderSkillProfileDrawer();
-  });
-  $('placementCheckBtn').addEventListener('click', () => {
-    state.placementOpen = !state.placementOpen;
-    renderPlacementPanel();
-  });
+  // Progress & 60s Skill Check + AI Drills Controls
   $('placementStartBtn').addEventListener('click', startPlacementCheck);
   $('placementStopBtn').addEventListener('click', finishPlacementCheck);
   $('placementCancelBtn').addEventListener('click', cancelPlacementCheck);
   $('placementJumpBtn').addEventListener('click', () => {
     if (!state.placementResult || typeof state.placementResult.unitIndex !== 'number') return;
-    stopPiecePlayback(true);
-    state.repImportedPiece = null;
-    state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-    state.repShowPrepSteps = false;
-    state.repSectionIdx = -1;
-    state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
-    state.lessonStepIdx = 0;
-    resetLessonStepTiming();
-    state.placementOpen = false;
-    state.lessonBanner = `🎯 ${state.placementResult.headline} — welcome to your starting unit!`;
-    state.activeNotes.clear();
-    state.activeVelocities.clear();
-    persist();
-    renderCoachTab();
-  });
-  $('toggleSessionCardBtn').addEventListener('click', () => {
-    state.sessionCardOpen = !state.sessionCardOpen;
-    renderTodaySessionCard();
+    const recDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
+    openLessonStudio(recDay, {
+      phase: 'learn',
+      stepIdx: 0,
+      banner: `🎯 ${state.placementResult.headline} — welcome to your recommended lesson!`,
+    });
   });
   $('aiSessionPlanBtn').addEventListener('click', requestAiTodaySessionPlan);
   $('aiSessionPlanCloseBtn').addEventListener('click', () => {
@@ -7197,7 +8047,11 @@ ${baseChart}`,
     toggleSettings(false);
   });
   $('resetProgressBtn').addEventListener('click', () => {
+    clearLessonAdvanceTimer();
+    clearLessonDemoTimer(true);
     stopPiecePlayback();
+    stopArrangedSong();
+    stopMidiPlayback();
     if (state.activeProfile === 'adult') {
       state.completedDays.clear();
     }
@@ -7208,15 +8062,26 @@ ${baseChart}`,
     state.aiSessionPlanByProfile[state.activeProfile] = '';
     state.aiSessionPlanOpen = false;
     state.cueFadingMode = 'full';
+    state.studioMode = 'none';
+    state.courseSubTab = 'lessons';
+    state.courseLessonView = 'map';
+    state.courseLessonPhase = 'learn';
+    state.courseMapLevel = 1;
     state.repImportedPiece = null;
-    state.repActiveDrill = false;
-      state.repActiveDrillId = null;
-    state.repShowPrepSteps = false;
+    state.repActiveDrillId = null;
+    state.repActivePieceId = null;
     state.repSectionIdx = -1;
     state.repLiveStatus = '';
     state.repError = '';
     state.currentDay = 1;
     state.lessonStepIdx = 0;
+    state.transferStepIdx = 0;
+    state.transferShowKeys = false;
+    state.transferLastMatchMs = 0;
+    state.transferWaitingRelease = false;
+    state.transferLastMatchedTarget = null;
+    state.transferLastMatchedNotes = null;
+    state.transferStatusMsg = '';
     resetLessonStepTiming();
     state.skillProfiles[state.activeProfile] = createEmptySkillProfile(state.activeProfile);
     state.prevCoachReviewByProfile[state.activeProfile] = null;

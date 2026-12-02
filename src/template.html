@@ -59,6 +59,9 @@
       color: #18181b;
     }
     .main-tab-btn[data-active="true"],
+    .course-sub-btn[data-active="true"],
+    .course-level-btn[data-active="true"],
+    .drills-filter-btn[data-active="true"],
     .song-stage-btn[data-active="true"],
     .handel-sub-btn[data-active="true"],
     .rep-hand-btn[data-active="true"],
@@ -78,6 +81,9 @@
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
     }
     .main-tab-btn[data-active="false"],
+    .course-sub-btn[data-active="false"],
+    .course-level-btn[data-active="false"],
+    .drills-filter-btn[data-active="false"],
     .song-stage-btn[data-active="false"],
     .handel-sub-btn[data-active="false"],
     .rep-hand-btn[data-active="false"],
@@ -203,6 +209,13 @@
       background: linear-gradient(180deg, #27272a 0%, #18181b 82%, #09090b 100%);
       color: #a1a1aa;
     }
+    #coachStepSheetBody svg {
+      max-height: 140px;
+    }
+    #trailChips button {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
@@ -304,7 +317,7 @@
   </div>
 
   <!-- MAIN WORKSPACE STAGE -->
-  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-3 space-y-3">
+  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-2 space-y-2.5">
 
     <!-- ================================================================ -->
     <!-- VIEW 0: HANDEL STUDIO (KID-FRIENDLY COMPOSING EXPLORER, AGE 7+)  -->
@@ -468,178 +481,409 @@
     </section>
 
     <!-- ================================================================ -->
-    <!-- VIEW 1: 4-LEVEL ADAPTIVE PIANO COURSE (24 UNITS)                 -->
+    <!-- VIEW 1: 4-LEVEL ADAPTIVE PIANO COURSE (4 SUB-TABS + STUDIO MODE) -->
     <!-- ================================================================ -->
-    <section id="view-coach" class="hidden space-y-3">
-      <!-- Compact Top Course Strip + Collapsible Roadmap / Skill Profile / Placement -->
-      <div class="p-2.5 sm:px-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <button id="courseFirstUnitBtn" type="button" title="Jump to beginning (Level 1 · Unit 1)" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] text-xs font-semibold cursor-pointer shrink-0">⏮ Unit 1</button>
-            <button id="coursePrevUnitBtn" type="button" title="Previous Unit" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer shrink-0">←</button>
-            <span id="lessonDayBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--primary)] shrink-0">Level 1 · Unit 1</span>
-            <button id="courseNextUnitBtn" type="button" title="Next Unit" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer shrink-0">→</button>
-            <h3 id="lessonTitle" class="text-sm sm:text-base font-bold tracking-tight text-[var(--foreground)] truncate"></h3>
-            <span id="coachProgressText" class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">0 / 24</span>
+    <section id="view-coach" class="hidden space-y-3 min-w-0 max-w-full">
+      <!-- Segmented 4-Sub-Tab Course Navigation (auto-hides inside Focused Lesson/Drill/Piece Studio) -->
+      <nav id="courseSubNav" aria-label="Course Sections" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+        <button type="button" class="course-sub-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-course-sub="lessons" data-active="true">📚 Lessons</button>
+        <button type="button" class="course-sub-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-course-sub="drills" data-active="false">🎹 Drills</button>
+        <button type="button" class="course-sub-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-course-sub="repertoire" data-active="false">🎼 Pieces</button>
+        <button type="button" class="course-sub-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-course-sub="progress" data-active="false">📊 Progress</button>
+      </nav>
+
+      <!-- ============================================================== -->
+      <!-- PANE 1: LESSONS (Calm Course Map -> Distraction-Free Studio)   -->
+      <!-- ============================================================== -->
+      <div id="course-pane-lessons" class="space-y-3 min-w-0 max-w-full">
+        <!-- STATE A: Calm Course Map -->
+        <div id="courseLessonsMap" class="space-y-3 min-w-0 max-w-full">
+          <!-- Continue Learning Hero Card -->
+          <div id="courseHeroCard" class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3 min-w-0 max-w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="courseHeroBadge" class="px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-bold text-[var(--primary)]">Level 1 · Lesson 1</span>
+              <span id="coachProgressText" class="text-xs font-mono font-semibold text-[var(--muted-foreground)]">0/24 Lessons</span>
+            </div>
+            <div class="space-y-1 min-w-0">
+              <h2 id="courseHeroTitle" class="text-lg sm:text-xl font-extrabold tracking-tight text-[var(--foreground)] leading-snug break-words"></h2>
+              <p id="courseHeroGoal" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed break-words"></p>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden">
+              <div id="coachProgressBar" class="h-full bg-[var(--success)] transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+              <button id="courseHeroStartBtn" type="button" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Start Lesson 1 →</button>
+              <button id="courseGoSkillCheckBtn" type="button" class="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-xs sm:text-sm font-semibold text-[var(--foreground)] cursor-pointer active:scale-[0.98] transition-transform">Already play? Take 60s Skill Check →</button>
+            </div>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button id="returnToSourceBtn" type="button" class="hidden px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-xs font-bold text-[var(--primary)] cursor-pointer">← Back to Piece</button>
-            <div id="lessonStepDots" class="flex items-center gap-1"></div>
-            <button id="toggleRoadmapBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--foreground)] cursor-pointer">All 4 Levels ▾</button>
-            <button id="toggleSkillProfileBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-xs font-semibold text-[var(--primary)] cursor-pointer">Skill Profile ▾</button>
-            <button id="placementCheckBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-xs font-semibold text-[var(--warning)] cursor-pointer">🎯 60s Placement</button>
+
+          <!-- Level 1–4 Filter Pills (only 6 lessons shown at a time!) -->
+          <div class="space-y-2.5 min-w-0 max-w-full">
+            <div id="courseLevelTabs" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[var(--card)] border border-[var(--border)]" role="tablist" aria-label="Course Levels">
+              <button type="button" class="course-level-btn min-h-[44px] px-2.5 py-2 rounded-xl border text-left text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-course-level="1" data-active="true">Level 1 · 0/6</button>
+              <button type="button" class="course-level-btn min-h-[44px] px-2.5 py-2 rounded-xl border text-left text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-course-level="2" data-active="false">Level 2 · 0/6</button>
+              <button type="button" class="course-level-btn min-h-[44px] px-2.5 py-2 rounded-xl border text-left text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-course-level="3" data-active="false">Level 3 · 0/6</button>
+              <button type="button" class="course-level-btn min-h-[44px] px-2.5 py-2 rounded-xl border text-left text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-course-level="4" data-active="false">Level 4 · 0/6</button>
+            </div>
+            <p id="courseLevelMeta" class="text-xs text-[var(--muted-foreground)] px-1 leading-relaxed"></p>
+            <div id="courseUnitsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 min-w-0 max-w-full"></div>
           </div>
-        </div>
-        <div class="w-full h-1 rounded-full bg-[var(--background)] overflow-hidden">
-          <div id="coachProgressBar" class="h-full bg-[var(--success)] transition-all duration-300" style="width: 0%"></div>
         </div>
 
-        <!-- 4-Level / 24-Unit Collapsible Roadmap Drawer -->
-        <div id="roadmapGridsWrap" class="hidden space-y-2 pt-1.5 border-t border-[var(--card-border)]">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span class="text-[var(--muted-foreground)]">Tap any unit to jump directly:</span>
-            <button id="roadmapStartOverBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">⏮ Jump to Beginning (Level 1 · Unit 1)</button>
+        <!-- STATE B: Distraction-Free Focused Lesson Studio -->
+        <div id="courseLessonStudio" class="hidden space-y-2 min-w-0 max-w-full">
+          <!-- Studio Top Bar & Linear Phase/Step Dots -->
+          <div id="lessonStudioTopBar" class="p-2.5 sm:px-3.5 sm:py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1.5 min-w-0 max-w-full">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                <button id="lessonBackToMapBtn" type="button" class="min-h-[44px] px-3 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-xs sm:text-sm font-bold text-[var(--foreground)] cursor-pointer active:scale-[0.98] transition-transform shrink-0">← All Lessons</button>
+                <button id="returnToSourceBtn" type="button" class="hidden min-h-[44px] px-3 py-1.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-xs sm:text-sm font-bold text-[var(--primary)] cursor-pointer active:scale-[0.98] transition-transform shrink-0">← Back to Piece</button>
+                <div class="flex flex-wrap items-baseline gap-1.5 min-w-0 w-full sm:w-auto sm:flex-1 sm:pl-1">
+                  <span id="lessonDayBadge" class="px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-bold text-[var(--primary)] shrink-0">Level 1 · Lesson 1</span>
+                  <h3 id="lessonTitle" class="text-sm sm:text-base font-extrabold tracking-tight text-[var(--foreground)] leading-snug break-words min-w-0"></h3>
+                </div>
+              </div>
+              <span id="lessonStepProgressText" class="text-xs font-mono font-semibold text-[var(--muted-foreground)] shrink-0">Learn · Step 0/5</span>
+            </div>
+            <div class="w-full h-1 rounded-full bg-[var(--background)] overflow-hidden">
+              <div id="lessonStudioProgressBar" class="h-full bg-[var(--primary)] transition-all duration-300" style="width: 10%"></div>
+            </div>
+            <div id="lessonStepDots" class="flex flex-wrap items-center gap-1.5"></div>
           </div>
-          <div id="level1Header" class="text-xs font-semibold text-[var(--muted-foreground)]">Level 1 — Foundations &amp; Smooth Chords</div>
-          <div id="level1Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
-          <div id="level2Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 2 — Groove, Bass &amp; Independence</div>
-          <div id="level2Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
-          <div id="level3Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 3 — Harmony Colors &amp; Singing Melody</div>
-          <div id="level3Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
-          <div id="level4Header" class="text-xs font-semibold text-[var(--muted-foreground)] pt-1">Level 4 — Expressive Arranging &amp; Jazz</div>
-          <div id="level4Grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
-        </div>
 
-        <!-- 5-Pillar MIDI Skill Profile Drawer -->
-        <div id="skillProfileDrawer" class="hidden space-y-2.5 pt-2 border-t border-[var(--card-border)] text-xs">
+          <!-- PHASE 1: LEARN (Always-Visible Plain-English Concept Card) -->
+          <div id="lessonConceptCard" class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 min-w-0 max-w-full">
+            <div id="lessonContextBanner" class="hidden px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--primary)] text-[var(--primary)] text-xs sm:text-sm font-semibold leading-snug break-words"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1 min-w-0">
+                <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--primary)]">What You’ll Learn</div>
+                <p id="lessonGoalText" class="text-sm font-semibold text-[var(--foreground)] leading-relaxed break-words"></p>
+              </div>
+              <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1 min-w-0">
+                <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Why It Matters</div>
+                <p id="lessonWhyMattersText" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed break-words"></p>
+              </div>
+            </div>
+
+            <div class="space-y-1.5 min-w-0">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">The Big Idea</div>
+              <p id="lessonBigIdea" class="text-sm text-[var(--foreground)] leading-relaxed break-words"></p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1 min-w-0">
+              <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--warning)]">Hand Setup</div>
+              <p id="lessonHandSetup" class="text-xs sm:text-sm font-medium text-[var(--foreground)] leading-relaxed break-words"></p>
+            </div>
+
+            <div id="lessonGlossaryWrap" class="hidden space-y-1.5 min-w-0">
+              <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Quick Plain-English Terms</div>
+              <div id="lessonGlossaryList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--primary)] flex flex-wrap items-center justify-between gap-2.5">
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--primary)]">Listen First</div>
+                <p id="lessonAudiatePrompt" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed break-words"></p>
+              </div>
+              <button id="lessonAudiateBtn" type="button" class="min-h-[44px] px-4 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform shrink-0">▶ Hear It First</button>
+            </div>
+
+            <!-- Optional A/B Ear Comparison -->
+            <div id="lessonCompareBox" class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2">
+              <div class="text-xs font-bold text-[var(--muted-foreground)]">Compare the Sound (A vs B):</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="compareBtnA" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform"></button>
+                <button id="compareBtnB" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform"></button>
+              </div>
+              <p id="compareTakeaway" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--card-border)]">
+              <button id="coachOpenWheelBtn" type="button" class="hidden min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">🎡 Open Chord Wheel</button>
+              <button id="lessonStartPlayingBtn" type="button" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform ml-auto">Start Playing →</button>
+            </div>
+          </div>
+
+          <!-- PHASE 2: GUIDED PLAY STEPS -->
+          <div id="coachInteractiveCard" class="hidden p-2 sm:px-3 sm:py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1.5 min-w-0 max-w-full">
+            <!-- Clean Top Utility Strip (Max 3 Controls) -->
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span id="lessonHandFingerBadge" class="min-h-[44px] inline-flex items-center px-3 py-1 rounded-xl bg-[var(--background)] border border-[var(--primary)] text-xs font-mono font-bold text-[var(--primary)]">RH · 1–3–5</span>
+                <span id="lessonStageBadge" class="px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-bold text-[var(--foreground)]"></span>
+                <span id="lessonMagnetBadge" class="px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--warning)]"></span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button id="cueFadeBadge" type="button" title="Tap to switch key guides: Full, Faint, or Off" class="min-h-[44px] px-3 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs font-mono font-semibold text-[var(--primary)] cursor-pointer active:scale-[0.98] transition-transform">Key Guides: Full</button>
+                <button id="coachStepSheetToggleBtn" type="button" title="Show or hide live Grand Staff sheet music for this lesson" class="min-h-[44px] px-3 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs font-semibold text-[var(--primary)] cursor-pointer active:scale-[0.98] transition-transform">🎼 Staff: On</button>
+              </div>
+            </div>
+
+            <div id="lessonBanner" class="hidden px-3 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--success)] text-[var(--success)] text-xs sm:text-sm font-semibold leading-snug"></div>
+
+            <div class="space-y-1 min-w-0">
+              <div id="lessonStepPrompt" class="text-base sm:text-lg font-extrabold tracking-tight text-[var(--foreground)] leading-snug break-words"></div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 items-start">
+                <p id="lessonStepWhy" class="text-xs text-[var(--muted-foreground)] leading-snug break-words"></p>
+                <div id="lessonCoachTipWrap" class="px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--foreground)] leading-snug">
+                  <span class="font-bold text-[var(--primary)]">Tip:</span> <span id="lessonCoachTip"></span>
+                </div>
+              </div>
+
+              <!-- Live Interactive Grand Staff Sheet Music for Active Unit's Steps -->
+              <div id="coachStepSheetWrap" class="rounded-xl bg-[var(--background)] border border-[var(--card-border)] px-1.5 py-1 space-y-0.5 overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono text-[var(--muted-foreground)]">
+                  <span id="coachStepSheetMeta" class="font-semibold text-[var(--foreground)]">Live Chord Sheet Music</span>
+                  <span>Tap any bar to hear &amp; jump to that step</span>
+                </div>
+                <div id="coachStepSheetBody" class="overflow-x-hidden text-[var(--foreground)]"></div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--card-border)]">
+              <button id="lessonHearStepBtn" type="button" class="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Hear Step</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="lessonPrevStepBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">← Back</button>
+                <button id="lessonNextStepBtn" type="button" class="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Next →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- PHASE 3: INTERACTIVE "APPLY IT" FINAL STAGE (Hidden during Learn & Guided Play) -->
+          <div id="transferChallengeBox" class="hidden p-2.5 sm:p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-2 min-w-0 max-w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="transferBadge" class="px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--primary)] text-xs font-mono font-bold text-[var(--primary)]">★ Apply It</span>
+              <span id="transferProgressCount" class="text-xs font-mono font-bold text-[var(--foreground)]">0 of 3 played</span>
+            </div>
+
+            <div class="space-y-1 min-w-0">
+              <h4 id="transferChallengeTitle" class="text-base sm:text-xl font-extrabold tracking-tight text-[var(--foreground)] leading-snug break-words"></h4>
+              <p id="transferChallengeGoal" class="text-xs sm:text-sm font-medium text-[var(--foreground)] leading-snug break-words"></p>
+              <p id="transferChallengePrompt" class="hidden text-xs sm:text-sm text-[var(--muted-foreground)] leading-snug break-words"></p>
+            </div>
+
+            <!-- Live Target Progress Pills -->
+            <div id="transferProgressPills" class="flex flex-wrap items-center gap-1.5 sm:gap-2"></div>
+
+            <!-- Interactive Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="transferHearBtn" type="button" class="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Hear Example</button>
+              <button id="transferHintToggleBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform">🎹 Show Keys Hint</button>
+              <button id="transferRestartBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform">↺ Restart</button>
+            </div>
+
+            <!-- Optional Hint Box (revealed on 1 tap of Show Keys Hint) -->
+            <div id="transferHintBox" class="hidden p-2.5 rounded-xl bg-[var(--background)] border border-[var(--warning)] space-y-1 text-xs">
+              <div id="transferTargetFinger" class="font-mono font-bold text-[var(--warning)]"></div>
+              <p id="transferHintText" class="text-[var(--foreground)] leading-relaxed"></p>
+            </div>
+
+            <!-- Live Coaching Status -->
+            <div id="transferStatusText" class="px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm font-semibold text-[var(--foreground)] leading-snug"></div>
+
+            <!-- Optional Companion Drill / Piece Bridge -->
+            <div id="lessonBridgeCard" class="hidden p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2">
+              <div id="lessonBridgeDesc" class="text-xs sm:text-sm text-[var(--foreground)] font-medium min-w-0"></div>
+              <button id="lessonBridgeBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform shrink-0">Open Practice →</button>
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--card-border)]">
+              <button id="lessonRepeatBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform">↺ Repeat Lesson</button>
+              <button id="transferDoneBtn" type="button" class="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--success)] text-white text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Complete &amp; Next Lesson →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- PANE 2: DRILLS (Daily Practice + AI Coach + 24-Drill Library)  -->
+      <!-- ============================================================== -->
+      <div id="course-pane-drills" class="hidden space-y-3 min-w-0 max-w-full">
+        <div id="courseDrillsBrowse" class="space-y-3 min-w-0 max-w-full">
+          <!-- Today's 15-Min Practice (Always Expanded Cleanly Here) -->
+          <div id="todaySessionCard" class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 min-w-0 max-w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+                <h3 class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">Today’s 15-Min Practice</h3>
+                <span class="px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[11px] font-mono font-semibold text-[var(--primary)]">Guided 4-Part Practice</span>
+              </div>
+              <span id="todaySessionSubtitle" class="text-xs text-[var(--muted-foreground)] break-words"></span>
+            </div>
+            <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
+          </div>
+
+          <!-- Gemini 4 Hydrogen AI Practice Coach & Saved 4-Bar Drills -->
+          <div id="aiCoachToolsCard" class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 min-w-0 max-w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">✨ AI Practice Coach</h3>
+                <p class="text-xs text-[var(--muted-foreground)]">Custom 15-min plan or playable 4-bar drill for your weak spots (Gemini 4 Hydrogen).</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+                <button id="aiSessionPlanBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">✨ AI Custom Plan</button>
+                <button id="aiCustomDrillBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">🎹 Generate 4-Bar Drill</button>
+              </div>
+            </div>
+            <div id="aiSessionPlanBox" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--primary)] space-y-2 min-w-0 max-w-full">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-[var(--primary)]">✨ Gemini 4 Hydrogen Coach</span>
+                <button id="aiSessionPlanCloseBtn" type="button" class="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
+              </div>
+              <div id="aiSessionPlanText" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed whitespace-pre-line break-words min-w-0 max-w-full"></div>
+            </div>
+            <div id="savedDrillsRow" class="hidden pt-2 border-t border-[var(--card-border)] space-y-1.5">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)]">Saved 4-Bar AI Drills:</div>
+              <div id="savedDrillsChips" class="flex flex-wrap items-center gap-1.5"></div>
+            </div>
+          </div>
+
+          <!-- Filterable 24-Drill Library -->
+          <div id="drillsLibrarySection" class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 min-w-0 max-w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">Technique &amp; Reading Drills</h3>
+              <span id="drillsLibraryCount" class="text-xs font-mono text-[var(--muted-foreground)]">24 Drills</span>
+            </div>
+            <div id="drillsFilterRow" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter Drills">
+              <button type="button" class="drills-filter-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-drills-filter="all" data-active="true">All (24)</button>
+              <button type="button" class="drills-filter-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-drills-filter="reading" data-active="false">Reading</button>
+              <button type="button" class="drills-filter-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-drills-filter="scales" data-active="false">Scales</button>
+              <button type="button" class="drills-filter-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-drills-filter="rhythm" data-active="false">Rhythm</button>
+              <button type="button" class="drills-filter-btn min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform" data-drills-filter="chords" data-active="false">Chords &amp; Touch</button>
+            </div>
+            <div id="drillsLibraryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 min-w-0 max-w-full"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- PANE 3: PIECES (7 Graded Classical & Blues Pieces + .mid)      -->
+      <!-- ============================================================== -->
+      <div id="course-pane-repertoire" class="hidden space-y-3 min-w-0 max-w-full">
+        <div id="coursePiecesBrowse" class="space-y-3 min-w-0 max-w-full">
+          <div class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5">
+            <div class="min-w-0 space-y-0.5">
+              <h3 class="text-base sm:text-lg font-extrabold text-[var(--foreground)]">Classical &amp; Blues Pieces</h3>
+              <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">Practice note-by-note with Wait-Mode, Hands Separate, Grand Staff, and live harmony guides.</p>
+            </div>
+            <label class="min-h-[44px] inline-flex items-center px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform shrink-0">
+              📂 Upload .mid File
+              <input id="repUploadMidInput" type="file" accept=".mid,.midi" class="hidden" />
+            </label>
+          </div>
+          <div id="piecesGalleryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 min-w-0 max-w-full"></div>
+        </div>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- PANE 4: PROGRESS (60s Skill Check + 5-Pillar Profile + Levels) -->
+      <!-- ============================================================== -->
+      <div id="course-pane-progress" class="hidden space-y-3 min-w-0 max-w-full">
+        <!-- 60-Second Skill Check (Always Visible Here — Zero Colliding Drawers) -->
+        <div id="placementPanel" class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--warning)] space-y-2.5 text-xs sm:text-sm min-w-0 max-w-full">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span id="skillProfileActiveBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[var(--primary)] font-semibold">Adult Profile</span>
+            <div class="font-extrabold text-[var(--foreground)]">🎯 60-Second Skill Check</div>
+            <span id="placementTimerBadge" class="hidden font-mono font-bold px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--error)] text-[var(--error)] text-xs">0:00 / 1:00</span>
+          </div>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">
+            Play any song, chord progression, or short melody for 15–60 seconds on your keyboard. KeySense analyzes your groove, inversions, pedaling, and hand balance locally ($0) and recommends your best starting lesson.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="placementStartBtn" type="button" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">● Start 60s Skill Check</button>
+            <button id="placementStopBtn" type="button" class="hidden min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--error)] text-white text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">■ Stop &amp; Place Me</button>
+            <button id="placementCancelBtn" type="button" class="hidden min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] text-xs sm:text-sm font-semibold cursor-pointer">Cancel</button>
+          </div>
+          <div id="placementResultBox" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--success)] space-y-2">
+            <div id="placementHeadline" class="font-bold text-[var(--success)]"></div>
+            <p id="placementReason" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed"></p>
+            <button id="placementJumpBtn" type="button" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Start at Recommended Lesson →</button>
+          </div>
+        </div>
+
+        <!-- 5-Pillar MIDI Skill Profile (Always Visible Here) -->
+        <div id="skillProfileDrawer" class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs min-w-0 max-w-full">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">5-Pillar MIDI Skill Profile</h3>
+              <span id="skillProfileActiveBadge" class="px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--primary)] text-[var(--primary)] font-semibold">Adult Profile</span>
               <span id="skillProfileTakesCount" class="font-mono text-[var(--muted-foreground)]">0 takes analyzed</span>
             </div>
             <span id="skillProfileGutBadge" class="font-mono text-[var(--muted-foreground)]">Ear Calibration: —</span>
           </div>
-          <div id="skillPillarsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5"></div>
-          <div id="skillTransitionsWrap" class="hidden space-y-1">
-            <div class="text-[var(--muted-foreground)] font-medium">Slowest transitions (auto-queued for Warmup):</div>
+          <div id="skillPillarsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+          <div id="skillTransitionsWrap" class="hidden space-y-1.5">
+            <div class="text-[var(--muted-foreground)] font-semibold">Slowest chord transitions (auto-queued for Warmup):</div>
             <div id="skillTransitionsChips" class="flex flex-wrap items-center gap-1.5"></div>
           </div>
         </div>
 
-        <!-- 60-Second MIDI Placement Check Panel -->
-        <div id="placementPanel" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--warning)] space-y-2.5 text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="font-bold text-[var(--foreground)]">🎯 60-Second Play-Anything Placement Check</div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span id="placementTimerBadge" class="hidden font-mono font-semibold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--error)] text-[var(--error)]">0:00 / 1:00</span>
-              <button id="placementCancelBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
-            </div>
-          </div>
-          <p class="text-[var(--muted-foreground)] leading-relaxed">
-            Play any song, chord progression, or short melody for 15–60 seconds on your keyboard. KeySense analyzes your groove, inversions, pedaling, and hand balance locally ($0) and recommends your starting Level &amp; Unit.
-          </p>
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="placementStartBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">● Start 60s Check</button>
-            <button id="placementStopBtn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-[var(--error)] text-white font-semibold cursor-pointer">■ Stop &amp; Place Me</button>
-          </div>
-          <div id="placementResultBox" class="hidden p-2.5 rounded-lg bg-[var(--card)] border border-[var(--success)] space-y-1.5">
-            <div id="placementHeadline" class="font-bold text-[var(--success)]"></div>
-            <p id="placementReason" class="text-[var(--foreground)] leading-relaxed"></p>
-            <button id="placementJumpBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Jump to Recommended Unit →</button>
-          </div>
+        <!-- 4-Level Mastery Breakdown -->
+        <div id="courseMasteryBreakdown" class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 min-w-0 max-w-full">
+          <h3 class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">Course Mastery by Level</h3>
+          <div id="masteryLevelsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
         </div>
       </div>
 
-      <!-- Today's 15-Min Interleaved 3-Rep Session Runner -->
-      <div id="todaySessionCard" class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2 text-xs">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-            <span class="font-bold text-[var(--foreground)]">Today’s 15-Min Session</span>
-            <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-mono">Interleaved 3-Rep</span>
-            <span id="todaySessionSubtitle" class="text-[var(--muted-foreground)] truncate max-w-full"></span>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
-            <button id="aiSessionPlanBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">✨ AI Plan</button>
-            <button id="aiCustomDrillBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">🎹 4-Bar Drill</button>
-            <button id="toggleSessionCardBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer shrink-0">Show ▾</button>
-          </div>
-        </div>
-        <div id="todaySessionBody" class="hidden space-y-2">
-          <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"></div>
-          <div id="aiSessionPlanBox" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--primary)] space-y-1.5 min-w-0 max-w-full">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-bold text-[var(--primary)]">✨ Gemini 4 Hydrogen Coach</span>
-              <button id="aiSessionPlanCloseBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
-            </div>
-            <div id="aiSessionPlanText" class="text-xs text-[var(--foreground)] leading-relaxed whitespace-pre-line break-words min-w-0 max-w-full"></div>
-          </div>
-        </div>
-        <div id="savedDrillsRow" class="hidden pt-1.5 border-t border-[var(--card-border)] space-y-1">
-          <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">Saved 4-Bar AI Drills:</div>
-          <div id="savedDrillsChips" class="flex flex-wrap items-center gap-1.5"></div>
-        </div>
-      </div>
-
-      <!-- Phase 2: Repertoire Piece Player Panel (auto-shown on Repertoire units & .mid imports) -->
-      <div id="repertoirePanel" class="hidden p-3.5 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3 overflow-hidden">
-        <!-- Row 1: Piece Header, Cue Fade Badge & .mid Upload -->
+      <!-- ============================================================== -->
+      <!-- UNIFIED FOCUSED DRILL / PIECE STUDIO (Wait/Flow + Grand Staff) -->
+      <!-- ============================================================== -->
+      <div id="repertoirePanel" class="hidden p-3.5 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3 overflow-hidden min-w-0 max-w-full">
+        <!-- Row 1: Clean Studio Breadcrumb, Title & Secondary Controls -->
         <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0 max-w-full space-y-0.5">
-            <div class="flex flex-wrap items-center gap-1.5 max-w-full">
-              <span id="repPieceKindBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[11px] font-mono font-bold text-[var(--primary)] shrink-0">🎼 Classical / MIDI Piece</span>
-              <h4 id="repPieceTitle" class="text-base sm:text-lg font-extrabold tracking-tight text-[var(--foreground)] break-words max-w-full"></h4>
+          <div class="min-w-0 max-w-full space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="repBackBtn" type="button" class="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-xs sm:text-sm font-bold text-[var(--foreground)] cursor-pointer active:scale-[0.98] transition-transform shrink-0">← Back to Pieces</button>
+              <span id="repPieceKindBadge" class="px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--primary)] text-[11px] font-mono font-bold text-[var(--primary)] shrink-0">🎼 Classical / Blues Piece</span>
             </div>
+            <h4 id="repPieceTitle" class="text-base sm:text-lg font-extrabold tracking-tight text-[var(--foreground)] break-words max-w-full"></h4>
             <div id="repPieceMeta" class="text-xs font-mono text-[var(--muted-foreground)] break-words"></div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
-            <button id="repSaveDrillBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-semibold cursor-pointer">★ Save Drill</button>
-            <button id="repTheoryToggleBtn" type="button" title="Show Roman numerals, chord jobs & live theory insights on the staff" class="px-2.5 py-1 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-mono font-semibold cursor-pointer">Theory: On</button>
-            <button id="repCueFadeBadge" type="button" title="Adaptive Cue Fading: Full -> Ghost -> Memory (auto-advances after clean passes, or tap to cycle)" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Guides: Full (0/2)</button>
-            <label class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">
-              Upload .mid
-              <input id="repUploadMidInput" type="file" accept=".mid,.midi" class="hidden" />
-            </label>
-            <button id="repPrepToggleBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] font-medium cursor-pointer">Prep Steps ▾</button>
+            <button id="repSaveDrillBtn" type="button" class="hidden min-h-[44px] px-3 py-2 rounded-xl border border-[var(--success)] bg-[var(--background)] text-[var(--success)] font-bold cursor-pointer active:scale-[0.98] transition-transform">★ Save Drill</button>
+            <button id="repTheoryToggleBtn" type="button" title="Show Roman numerals, chord jobs &amp; live harmony insights on the staff" class="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-mono font-semibold cursor-pointer active:scale-[0.98] transition-transform">Theory: On</button>
+            <button id="repCueFadeBadge" type="button" title="Tap to switch key guides: Full, Faint, or Off" class="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer active:scale-[0.98] transition-transform">Key Guides: Full (0/2)</button>
+            <button id="repStudioUploadMidBtn" type="button" class="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer active:scale-[0.98] transition-transform">📂 .mid</button>
           </div>
         </div>
 
-        <p id="repAudiateCue" class="text-xs text-[var(--primary)] leading-relaxed"></p>
-        <div id="repErrorMsg" class="hidden px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--error)] text-xs text-[var(--error)] font-medium"></div>
+        <p id="repAudiateCue" class="text-xs sm:text-sm text-[var(--primary)] leading-relaxed"></p>
+        <div id="repErrorMsg" class="hidden px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--error)] text-xs text-[var(--error)] font-medium"></div>
 
-        <!-- Row 2: Touch-First Practice Controls (Hand, Mode, Speed, Transport) -->
-        <div class="flex flex-wrap items-center gap-1.5 text-xs">
-          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Hand">
-            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="lh" data-active="false">LH</button>
-            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="rh" data-active="false">RH</button>
-            <button type="button" class="rep-hand-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-hand="both" data-active="true">Both</button>
+        <!-- Row 2: Touch-First Practice Controls (All >=44px Tall) -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Hand">
+            <button type="button" class="rep-hand-btn min-h-[44px] px-2.5 py-2 rounded-lg border cursor-pointer" data-hand="lh" data-active="false">LH</button>
+            <button type="button" class="rep-hand-btn min-h-[44px] px-2.5 py-2 rounded-lg border cursor-pointer" data-hand="rh" data-active="false">RH</button>
+            <button type="button" class="rep-hand-btn min-h-[44px] px-2.5 py-2 rounded-lg border cursor-pointer" data-hand="both" data-active="true">Both</button>
           </div>
 
-          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Mode">
-            <button type="button" class="rep-mode-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-mode="wait" data-active="true">Wait</button>
-            <button type="button" class="rep-mode-btn px-2.5 py-1.5 rounded-md border cursor-pointer" data-mode="flow" data-active="false">Flow</button>
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Mode">
+            <button type="button" class="rep-mode-btn min-h-[44px] px-2.5 py-2 rounded-lg border cursor-pointer" data-mode="wait" data-active="true">Wait</button>
+            <button type="button" class="rep-mode-btn min-h-[44px] px-2.5 py-2 rounded-lg border cursor-pointer" data-mode="flow" data-active="false">Flow</button>
           </div>
 
-          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Speed">
-            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="0.6" data-active="false">60%</button>
-            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="0.75" data-active="false">75%</button>
-            <button type="button" class="rep-speed-btn px-2 py-1.5 rounded-md border font-mono cursor-pointer" data-speed="1" data-active="true">100%</button>
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Practice Speed">
+            <button type="button" class="rep-speed-btn min-h-[44px] px-2.5 py-2 rounded-lg border font-mono cursor-pointer" data-speed="0.6" data-active="false">60%</button>
+            <button type="button" class="rep-speed-btn min-h-[44px] px-2.5 py-2 rounded-lg border font-mono cursor-pointer" data-speed="0.75" data-active="false">75%</button>
+            <button type="button" class="rep-speed-btn min-h-[44px] px-2.5 py-2 rounded-lg border font-mono cursor-pointer" data-speed="1" data-active="true">100%</button>
           </div>
 
-          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Visual Guide View">
-            <button type="button" class="rep-view-btn px-2 py-1.5 rounded-md border cursor-pointer" data-view="sheet" data-active="false">Sheet</button>
-            <button type="button" class="rep-view-btn px-2 py-1.5 rounded-md border cursor-pointer" data-view="waterfall" data-active="false">Waterfall</button>
-            <button type="button" class="rep-view-btn px-2 py-1.5 rounded-md border cursor-pointer" data-view="both" data-active="true">Both</button>
+          <div class="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)]" role="group" aria-label="Visual Guide View">
+            <button type="button" class="rep-view-btn min-h-[44px] px-2.5 py-2 rounded-lg border cursor-pointer" data-view="sheet" data-active="false">Sheet</button>
+            <button type="button" class="rep-view-btn min-h-[44px] px-2.5 py-2 rounded-lg border cursor-pointer" data-view="waterfall" data-active="false">Waterfall</button>
+            <button type="button" class="rep-view-btn min-h-[44px] px-2.5 py-2 rounded-lg border cursor-pointer" data-view="both" data-active="true">Both</button>
           </div>
 
-          <button id="repDemoBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">▶ Audiate / Demo</button>
-          <button id="repStartBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">▶ Practice</button>
+          <button id="repDemoBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Hear Demo</button>
+          <button id="repStartBtn" type="button" class="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Practice</button>
         </div>
 
-        <!-- Row 3: Multi-Drill Switcher (when a unit has 2+ Scale/Rhythm drills) & 4-Bar Section Loop Chips -->
+        <!-- Row 3: Multi-Drill Switcher & 4-Bar Section Loop Chips -->
         <div id="repUnitDrillsRow" class="hidden flex flex-wrap items-center gap-1.5 text-xs"></div>
         <div id="repLoopChips" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
 
-        <!-- Row 4: Interactive Grand Staff Sheet Music (4 bars/system, Cue-Fading note labels, live playhead) -->
+        <!-- Row 4: Interactive Grand Staff Sheet Music -->
         <div id="repSheetMusicWrap" class="rounded-xl bg-[var(--background)] border border-[var(--card-border)] p-2 sm:p-2.5 space-y-1.5 overflow-hidden">
           <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono text-[var(--muted-foreground)]">
             <span id="repSheetMeta" class="font-semibold text-[var(--foreground)]">Sheet Music · Grand Staff</span>
@@ -648,83 +892,17 @@
           <div id="repSheetMusicBody" class="max-h-[275px] sm:max-h-[320px] overflow-y-auto overflow-x-hidden snap-y snap-mandatory text-[var(--foreground)] space-y-1"></div>
         </div>
 
-        <!-- Row 5: Live Music Theory Connection (Bar/Phrase Spotlight + Clickable Course Lessons) -->
+        <!-- Row 5: Live Music Theory Connection -->
         <div id="repTheoryCard" class="p-2.5 sm:p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2 text-xs">
           <div id="repTheorySpotlight" class="text-[var(--foreground)] leading-relaxed"></div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[11px] font-mono font-semibold text-[var(--muted-foreground)]">Theory Lessons in This Piece:</span>
+            <span class="text-[11px] font-mono font-semibold text-[var(--muted-foreground)]">Lessons in This Piece:</span>
             <div id="repTheoryUnits" class="flex flex-wrap items-center gap-1.5"></div>
           </div>
         </div>
 
         <!-- Row 6: Live Wait/Flow Status Strip -->
         <div id="repLivePrompt" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm font-medium text-[var(--foreground)] leading-snug"></div>
-      </div>
-
-      <!-- Music-Stand Stage Card for Active Unit -->
-      <div id="coachInteractiveCard" class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
-        <div id="lessonBanner" class="hidden px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--success)] text-[var(--success)] text-xs font-semibold"></div>
-
-        <div class="space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
-              <button id="cueFadeBadge" type="button" title="Adaptive Cue Fading: tap to cycle Full -> Ghost -> Memory guides" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">Guides: Full</button>
-              <button id="coachOpenPieceBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">🎼 Open Piece Player</button>
-              <button id="coachOpenWheelBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">🎡 Chord Wheel</button>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button id="coachStepSheetToggleBtn" type="button" title="Show or hide live Grand Staff sheet music for these chord steps" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">🎼 Staff: On</button>
-              <button id="toggleCoachWhyBtn" type="button" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)] cursor-pointer">Idea &amp; Ear Compare ▾</button>
-            </div>
-          </div>
-          <div id="coachExtraDrillsRow" class="hidden flex flex-wrap items-center gap-1.5 text-xs"></div>
-          <div id="lessonStepPrompt" class="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--foreground)] leading-snug"></div>
-          <p id="lessonStepWhy" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed"></p>
-          <p id="lessonAudiatePrompt" class="text-xs text-[var(--primary)] leading-relaxed"></p>
-
-          <!-- Live Interactive Grand Staff Sheet Music for Active Unit's Chord Steps -->
-          <div id="coachStepSheetWrap" class="rounded-xl bg-[var(--background)] border border-[var(--card-border)] p-2 sm:p-2.5 space-y-1 overflow-hidden">
-            <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono text-[var(--muted-foreground)]">
-              <span id="coachStepSheetMeta" class="font-semibold text-[var(--foreground)]">Live Chord Sheet Music</span>
-              <span>Tap any bar to hear &amp; jump to that step</span>
-            </div>
-            <div id="coachStepSheetBody" class="overflow-x-hidden text-[var(--foreground)]"></div>
-          </div>
-        </div>
-
-        <!-- Collapsible Big Idea + A/B Ear Comparison -->
-        <div id="coachDetailsPanel" class="hidden space-y-2.5">
-          <p id="lessonBigIdea" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed"></p>
-          <div id="lessonCompareBox" class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1.5">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-semibold text-[var(--muted-foreground)]">Hear the Difference:</span>
-              <button id="compareBtnA" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium cursor-pointer"></button>
-              <button id="compareBtnB" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs font-semibold cursor-pointer"></button>
-            </div>
-            <p id="compareTakeaway" class="text-xs text-[var(--muted-foreground)]"></p>
-          </div>
-        </div>
-
-        <!-- Variable Transfer Challenge (Schmidt's Schema Theory) -->
-        <div id="transferChallengeBox" class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="min-w-0 space-y-0.5">
-            <div class="font-bold text-[var(--foreground)]">🔀 Transfer Challenge: <span id="transferChallengeTitle"></span></div>
-            <p id="transferChallengePrompt" class="text-[var(--muted-foreground)] leading-relaxed"></p>
-          </div>
-          <button id="transferDoneBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-semibold cursor-pointer shrink-0">Mark Mastered ★</button>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[var(--card-border)]">
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="lessonAudiateBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer">🎧 Audiate First</button>
-            <button id="lessonHearStepBtn" type="button" class="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer">▶ Hear Target</button>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button id="lessonPrevStepBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">← Prev Step</button>
-            <button id="lessonNextStepBtn" type="button" class="px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-bold cursor-pointer">Next Step →</button>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -1212,17 +1390,17 @@
   <footer id="pianoDock" class="sticky bottom-0 z-20 bg-[var(--card)] border-t border-[var(--border)] px-3 sm:px-4 pt-2.5 pb-3 no-select">
     <div id="pianoDockInner" class="max-w-5xl mx-auto space-y-2">
       <!-- Live Readout, MIDI Recorder & Controls -->
-      <div id="pianoDockHeader" class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-baseline gap-2 min-w-0">
-          <span id="liveChordName" class="text-lg font-bold tracking-tight text-[var(--foreground)] leading-none">Ready</span>
-          <span id="liveJobBadge" class="hidden text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)]"></span>
-          <span id="pedalBadge" class="hidden text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--success)] text-[var(--success)]">Pedal ●</span>
-          <span id="liveNotesText" class="text-xs text-[var(--muted-foreground)] truncate">Tap keys or play your MIDI keyboard</span>
+      <div id="pianoDockHeader" class="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-w-0">
+        <div class="flex items-baseline gap-1.5 min-w-0 flex-1 overflow-hidden">
+          <span id="liveChordName" class="text-lg font-bold tracking-tight text-[var(--foreground)] leading-none shrink-0">Ready</span>
+          <span id="liveJobBadge" class="hidden text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] shrink-0"></span>
+          <span id="pedalBadge" class="hidden text-xs font-mono font-semibold px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--success)] text-[var(--success)] shrink-0">Pedal ●</span>
+          <span id="liveNotesText" class="text-xs text-[var(--muted-foreground)] truncate min-w-0">Tap keys or play your MIDI keyboard</span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <div class="flex flex-wrap items-center justify-end gap-1 lg:gap-1.5 text-xs shrink-0 min-w-0 max-w-full">
           <!-- MIDI Recorder Strip -->
-          <button id="recBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">● Rec</button>
+          <button id="recBtn" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer whitespace-nowrap shrink-0">● Rec</button>
           <div id="recActions" class="hidden inline-flex flex-wrap items-center gap-1">
             <button id="recPlayBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">▶ Play</button>
             <button id="recMelodyBtn" type="button" title="Generate a singing melody that plays right alongside your exact recording!" class="px-2.5 py-1.5 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] font-semibold cursor-pointer">✨ + Melody</button>
@@ -1233,23 +1411,23 @@
             <button id="recClearBtn" type="button" aria-label="Clear MIDI Recording" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
           </div>
 
-          <div id="trailChips" class="flex items-center gap-1 overflow-x-auto max-w-[180px]"></div>
-          <button id="playTrailBtn" type="button" class="hidden px-2 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">▶ Loop</button>
+          <div id="trailChips" class="flex items-center gap-1 overflow-hidden max-w-[140px] lg:max-w-[160px] shrink-0"></div>
+          <button id="playTrailBtn" type="button" class="hidden px-2 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer whitespace-nowrap shrink-0">▶ Loop</button>
 
-          <span class="hidden md:inline-flex items-center gap-2 px-1.5 text-[var(--muted-foreground)]">
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--success)]"></span><span id="hintLegendGreen">Keep</span></span>
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[var(--warning)]"></span><span id="hintLegendAmber">Move</span></span>
+          <span class="hidden md:inline-flex items-center gap-1.5 px-1 text-[var(--muted-foreground)] shrink-0">
+            <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="w-2 h-2 rounded-full bg-[var(--success)]"></span><span id="hintLegendGreen">Keep</span></span>
+            <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="w-2 h-2 rounded-full bg-[var(--warning)]"></span><span id="hintLegendAmber">Move</span></span>
           </span>
 
-          <button id="waterfallBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Waterfall</button>
-          <button id="keyRangeBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Keys: 2.5 Oct</button>
-          <button id="latchBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer">Hold: On</button>
-          <div id="octGroup" class="inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
+          <button id="waterfallBtn" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer whitespace-nowrap shrink-0">Waterfall</button>
+          <button id="keyRangeBtn" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer whitespace-nowrap shrink-0">Keys: 2.5 Oct</button>
+          <button id="latchBtn" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-medium cursor-pointer whitespace-nowrap shrink-0">Hold: On</button>
+          <div id="octGroup" class="inline-flex items-center rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden shrink-0">
             <button id="octDownBtn" type="button" class="px-2 py-1.5 cursor-pointer">−</button>
             <span id="octLabel" class="px-1.5 font-mono text-[var(--muted-foreground)]">Oct 0</span>
             <button id="octUpBtn" type="button" class="px-2 py-1.5 cursor-pointer">+</button>
           </div>
-          <button id="clearBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer">Clear</button>
+          <button id="clearBtn" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer whitespace-nowrap shrink-0">Clear</button>
         </div>
       </div>
 

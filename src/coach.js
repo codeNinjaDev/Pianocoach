@@ -8,6 +8,7 @@ import {
   useFlats,
   detectChord,
   parseChordSymbol,
+  getChordIntervals,
   estimateKey,
   buildVoicing,
   bestVoiceLeading,
@@ -1790,4 +1791,88 @@ export function simplifySongForLevel(song, level = 'original') {
     summary,
   };
 }
+
+// ----------------------------------------------------------------------------
+// 6. PURE TARGET-NOTE & CHORD MATCHING HELPER (Slash-Bass + Shell Voicings)
+// ----------------------------------------------------------------------------
+
+/**
+ * Pure, zero-DOM matcher for guided lesson steps and interactive "Apply It" targets.
+ * Supports:
+ * - Exact pitch-class matching when `targetExactNotes` is provided
+ * - Chord matching via `parseChordSymbol(targetChordSym)` with +1 extra-pc voicing tolerance
+ * - Optional 3-note jazz shell voicings (`opts.allowShell === true` for '7', 'maj7', 'm7')
+ * - Slash-bass verification when `opts.requireBassPc` is specified or `targetChordSym` includes '/'
+ *
+ * @param {Set<number>|number[]} activeNotes
+ * @param {string|null} targetChordSym
+ * @param {number[]|null} [targetExactNotes=null]
+ * @param {{ requireBassPc?: number, allowShell?: boolean }} [opts={}]
+ * @returns {{ matched: boolean, reason: string, missingBassPc?: number }}
+ */
+export function matchTargetNotes(activeNotes, targetChordSym, targetExactNotes = null, opts = {}) {
+  const rawArr = activeNotes instanceof Set
+    ? Array.from(activeNotes)
+    : (Array.isArray(activeNotes) ? activeNotes : []);
+  const activeArr = rawArr.filter(n => Number.isFinite(n)).map(n => Math.round(n));
+  if (!activeArr.length) return { matched: false, reason: 'empty' };
+
+  const normPc = n => ((n % 12) + 12) % 12;
+  const activePcs = new Set(activeArr.map(normPc));
+  const lowestPc = normPc(Math.min(...activeArr));
+  const safeOpts = opts && typeof opts === 'object' ? opts : {};
+
+  // 1. Exact pitch-class set match (e.g., 2-note discovery anchors or guide tones)
+  if (Array.isArray(targetExactNotes) && targetExactNotes.length > 0) {
+    const reqPcs = new Set(
+      targetExactNotes.filter(n => Number.isFinite(n)).map(n => normPc(Math.round(n)))
+    );
+    if (!reqPcs.size) return { matched: false, reason: 'no_target' };
+    const exactOk = reqPcs.size === activePcs.size && [...reqPcs].every(p => activePcs.has(p));
+    if (!exactOk) return { matched: false, reason: 'notes_mismatch' };
+
+    if (Number.isInteger(safeOpts.requireBassPc)) {
+      const expectedBassPc = normPc(safeOpts.requireBassPc);
+      if (lowestPc !== expectedBassPc) {
+        return { matched: false, reason: 'bass_mismatch', missingBassPc: expectedBassPc };
+      }
+    }
+    return { matched: true, reason: 'exact_match' };
+  }
+
+  // 2. Chord symbol match (with optional 3-note shell & slash-bass enforcement)
+  if (targetChordSym && typeof targetChordSym === 'string') {
+    const parsed = parseChordSymbol(targetChordSym);
+    if (!parsed) return { matched: false, reason: 'invalid_chord' };
+
+    const expectedBassPc = Number.isInteger(safeOpts.requireBassPc)
+      ? normPc(safeOpts.requireBassPc)
+      : (targetChordSym.includes('/') ? normPc(parsed.bass) : null);
+
+    const reqPcs = new Set(parsed.pcs.map(normPc));
+    const fullExtraCount = [...activePcs].filter(p => !reqPcs.has(p) && p !== expectedBassPc).length;
+    const fullMatched = [...reqPcs].every(p => activePcs.has(p)) && fullExtraCount <= 1;
+
+    let shellMatched = false;
+    if (!fullMatched && safeOpts.allowShell === true && (parsed.q === '7' || parsed.q === 'maj7' || parsed.q === 'm7')) {
+      const shellIv = getChordIntervals(parsed.q, 'shell');
+      const shellPcs = new Set(shellIv.map(step => normPc(parsed.root + step)));
+      const shellExtraCount = [...activePcs].filter(p => !shellPcs.has(p) && p !== expectedBassPc).length;
+      shellMatched = [...shellPcs].every(p => activePcs.has(p)) && shellExtraCount <= 1;
+    }
+
+    if (!fullMatched && !shellMatched) {
+      return { matched: false, reason: 'chord_mismatch' };
+    }
+
+    if (expectedBassPc !== null && lowestPc !== expectedBassPc) {
+      return { matched: false, reason: 'bass_mismatch', missingBassPc: expectedBassPc };
+    }
+
+    return { matched: true, reason: shellMatched && !fullMatched ? 'shell_match' : 'chord_match' };
+  }
+
+  return { matched: false, reason: 'no_target' };
+}
+
 

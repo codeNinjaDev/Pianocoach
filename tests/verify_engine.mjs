@@ -1471,6 +1471,7 @@ test('Phase 2 Hardening: rejects hostile uint32/VLQ .mid buffers, fixes Arabesqu
 import {
   parseAndValidateAiEtude,
   simplifySongForLevel,
+  matchTargetNotes,
 } from '../src/coach.js';
 
 console.log('\n13. Phase 3: Gemini 4 Hydrogen JSON Mode, 4-Bar Micro-Etude & Song Simplifier');
@@ -2287,6 +2288,275 @@ test('Custom Melody Vibe Prompt shapes both Gemini payloads and offline Loop & R
   assert.ok(highFastRec.notes.length > lowSlowRec.notes.length + 4, `Expected fast recording melody (${highFastRec.notes.length}) to have more notes than sparse (${lowSlowRec.notes.length})`);
   assert.ok(avgMidi(highFastRec.notes) > avgMidi(lowSlowRec.notes) + 3, 'Expected high recording melody to sit clearly higher than low warm melody');
   assert.ok(highFastRec.tip.includes('High sparkling playful fast run'));
+});
+
+// ============================================================================
+// 16. Course Revamp: Pedagogy, Interactive "Apply It", Validator & Notation Fixes
+// ============================================================================
+console.log('\n16. Course Revamp: Pedagogy, Interactive Apply It, Validator & Notation Fixes');
+
+test('All 24 units have gentle 4-6 step pedagogy, explicit hand/fingering/coachTip/demoSeq & fixed L3U5 key', () => {
+  const validHands = new Set(['rh', 'lh', 'both']);
+  assert.equal(COURSE_UNITS.length, 24);
+
+  for (const unit of COURSE_UNITS) {
+    assert.ok(typeof unit.goal === 'string' && unit.goal.length >= 15, `${unit.id} missing plain-English goal`);
+    assert.ok(typeof unit.whyItMatters === 'string' && unit.whyItMatters.length >= 15, `${unit.id} missing whyItMatters`);
+    assert.ok(typeof unit.handSetup === 'string' && unit.handSetup.length >= 10, `${unit.id} missing handSetup`);
+    assert.ok(Array.isArray(unit.conceptGlossary) && unit.conceptGlossary.length >= 1, `${unit.id} missing conceptGlossary`);
+    for (const item of unit.conceptGlossary) {
+      assert.ok(item.term && item.plain, `${unit.id} glossary entry missing term/plain`);
+    }
+    assert.ok(unit.steps.length >= 4 && unit.steps.length <= 6, `${unit.id} should have 4-6 progressive steps, got ${unit.steps.length}`);
+
+    unit.steps.forEach((step, sIdx) => {
+      assert.ok(typeof step.stageLabel === 'string' && step.stageLabel.length >= 3, `${unit.id} step ${sIdx + 1} missing stageLabel`);
+      assert.ok(validHands.has(step.hand), `${unit.id} step ${sIdx + 1} invalid hand: ${step.hand}`);
+      assert.ok(typeof step.fingering === 'string' && step.fingering.length >= 3, `${unit.id} step ${sIdx + 1} missing fingering`);
+      assert.ok(typeof step.coachTip === 'string' && step.coachTip.length >= 10, `${unit.id} step ${sIdx + 1} missing coachTip`);
+      assert.ok(Array.isArray(step.demoSeq) && step.demoSeq.length >= 1, `${unit.id} step ${sIdx + 1} missing demoSeq`);
+      assert.ok(Array.isArray(step.suggestedNotes) && step.suggestedNotes.length >= 2, `${unit.id} step ${sIdx + 1} suggestedNotes < 2`);
+      const selfMatch = matchTargetNotes(step.suggestedNotes, step.targetChord || null, step.targetNotes || null, {
+        requireBassPc: step.requireBassPc,
+        allowShell: step.allowShell,
+      });
+      assert.equal(selfMatch.matched, true, `${unit.id} step ${sIdx + 1} suggestedNotes failed matchTargetNotes (${selfMatch.reason})`);
+    });
+  }
+
+  // L3U5 key bug fix: Csus4 -> C -> Cadd9 -> D9sus4 must live in C Major so Roman numerals are accurate
+  const l3u5 = COURSE_UNITS.find(u => u.id === 'L3U5');
+  assert.equal(l3u5.key.root, 0, 'L3U5 key.root must be 0 (C Major)');
+  assert.equal(l3u5.key.mode, 'maj', 'L3U5 key.mode must be maj');
+  const l3u5Score = buildSheetScoreFromCourseUnit(l3u5);
+  assert.equal(l3u5Score.chordMarkers[1].roman, 'I', 'L3U5 step 2 (C) must have Roman numeral I in C Major');
+});
+
+test('All 24 units have structured interactive Apply It (transferChallenge) targets & demos', () => {
+  const validHands = new Set(['rh', 'lh', 'both']);
+  for (const unit of COURSE_UNITS) {
+    const tc = unit.transferChallenge;
+    assert.ok(tc, `${unit.id} missing transferChallenge`);
+    assert.ok(typeof tc.title === 'string' && tc.title.length >= 4, `${unit.id} transferChallenge missing title`);
+    assert.ok(typeof tc.prompt === 'string' && tc.prompt.length >= 10, `${unit.id} transferChallenge missing prompt`);
+    assert.ok(typeof tc.badge === 'string' && tc.badge.startsWith('Apply It'), `${unit.id} transferChallenge badge should use plain-English Apply It`);
+    assert.ok(typeof tc.goal === 'string' && tc.goal.length >= 15, `${unit.id} transferChallenge missing goal`);
+    assert.ok(typeof tc.hintText === 'string' && tc.hintText.length >= 10, `${unit.id} transferChallenge missing hintText`);
+    assert.ok(typeof tc.defaultShowKeys === 'boolean', `${unit.id} transferChallenge missing boolean defaultShowKeys`);
+    assert.ok(Array.isArray(tc.demoSeq) && tc.demoSeq.length >= 2, `${unit.id} transferChallenge demoSeq must have >= 2 items`);
+    assert.ok(Array.isArray(tc.targets) && tc.targets.length >= 3 && tc.targets.length <= 6, `${unit.id} transferChallenge targets must have 3-6 steps, got ${tc.targets?.length}`);
+
+    tc.targets.forEach((t, tIdx) => {
+      assert.ok(typeof t.label === 'string' && t.label.length >= 1, `${unit.id} target ${tIdx + 1} missing label`);
+      assert.ok(validHands.has(t.hand), `${unit.id} target ${tIdx + 1} invalid hand: ${t.hand}`);
+      assert.ok(typeof t.fingering === 'string' && t.fingering.length >= 3, `${unit.id} target ${tIdx + 1} missing fingering`);
+      assert.ok(Array.isArray(t.suggestedNotes) && t.suggestedNotes.length >= 2, `${unit.id} target ${tIdx + 1} suggestedNotes < 2`);
+      if (t.targetChord) {
+        const parsed = parseChordSymbol(t.targetChord);
+        assert.ok(parsed, `${unit.id} target ${tIdx + 1} invalid targetChord: ${t.targetChord}`);
+        const detected = detectChord(t.suggestedNotes);
+        assert.equal(detected.root, parsed.root, `${unit.id} target ${tIdx + 1} suggestedNotes root mismatch for ${t.targetChord}`);
+      }
+      const res = matchTargetNotes(t.suggestedNotes, t.targetChord || null, t.targetNotes || null, {
+        requireBassPc: t.requireBassPc,
+        allowShell: t.allowShell,
+      });
+      assert.equal(res.matched, true, `${unit.id} target ${tIdx + 1} suggestedNotes failed matchTargetNotes (${res.reason})`);
+    });
+  }
+});
+
+test('matchTargetNotes enforces slash-bass requireBassPc and optional 3-note shell voicings accurately', () => {
+  // 1) 3-note G7 shell [55, 59, 65] (G3, B3, F4)
+  const shellPass = matchTargetNotes([55, 59, 65], 'G7', null, { allowShell: true });
+  assert.equal(shellPass.matched, true);
+  assert.equal(shellPass.reason, 'shell_match');
+
+  const shellFail = matchTargetNotes([55, 59, 65], 'G7', null, { allowShell: false });
+  assert.equal(shellFail.matched, false);
+  assert.equal(shellFail.reason, 'chord_mismatch');
+
+  // Dm7 & Cmaj7 shells
+  assert.equal(matchTargetNotes(new Set([50, 60, 65]), 'Dm7', null, { allowShell: true }).matched, true);
+  assert.equal(matchTargetNotes([48, 59, 64], 'Cmaj7', null, { allowShell: true }).matched, true);
+
+  // 2) Slash-bass G/B rejects root-position G [55, 59, 62] and accepts B in bass [47, 59, 62, 67]
+  const gbFail = matchTargetNotes([55, 59, 62], 'G/B');
+  assert.equal(gbFail.matched, false);
+  assert.equal(gbFail.reason, 'bass_mismatch');
+  assert.equal(gbFail.missingBassPc, 11);
+
+  const gbPass = matchTargetNotes([47, 59, 62, 67], 'G/B');
+  assert.equal(gbPass.matched, true);
+
+  // 3) Slash-bass C/E rejects C in bass [48, 60, 64, 67] and accepts E in bass [40, 64, 67, 72]
+  const ceFail = matchTargetNotes([48, 60, 64, 67], 'C/E');
+  assert.equal(ceFail.matched, false);
+  assert.equal(ceFail.reason, 'bass_mismatch');
+  assert.equal(ceFail.missingBassPc, 4);
+
+  const cePass = matchTargetNotes([40, 64, 67, 72], 'C/E');
+  assert.equal(cePass.matched, true);
+
+  // 4) Exact targetNotes match (e.g., L1U1 hand frame C4+G4)
+  assert.equal(matchTargetNotes([60, 67], null, [60, 67]).matched, true);
+  assert.equal(matchTargetNotes([60, 64, 67], null, [60, 67]).matched, false);
+  assert.equal(matchTargetNotes([], 'C').reason, 'empty');
+});
+
+test('buildSheetScoreFromCourseUnit honors explicit step.hand clefs & spells sharp keys (F#) cleanly', () => {
+  // 1) L1U2: every step has hand:'rh' -> ZERO bass-clef ('lh') jumps!
+  const l1u2 = COURSE_UNITS.find(u => u.id === 'L1U2');
+  const l1u2Score = buildSheetScoreFromCourseUnit(l1u2);
+  assert.ok(l1u2Score.notes.length > 0);
+  assert.equal(l1u2Score.notes.filter(n => n.hand === 'lh').length, 0, 'L1U2 RH-only steps must never jump to bass clef');
+  assert.ok(l1u2Score.notes.every(n => n.hand === 'rh'), 'All L1U2 notes must stay on treble clef (rh)');
+
+  // 2) L2U2: LH-only warmup bars stay purely on 'lh', both-hands bars split cleanly across 'lh' + 'rh'
+  const l2u2 = COURSE_UNITS.find(u => u.id === 'L2U2');
+  const l2u2Score = buildSheetScoreFromCourseUnit(l2u2);
+  const bar1Notes = l2u2Score.notes.filter(n => n.bar === 1);
+  const bar3Notes = l2u2Score.notes.filter(n => n.bar === 3);
+  assert.ok(bar1Notes.every(n => n.hand === 'lh'), 'L2U2 Bar 1 (hand: lh) must stay exclusively on bass clef');
+  assert.ok(bar3Notes.some(n => n.hand === 'lh') && bar3Notes.some(n => n.hand === 'rh'), 'L2U2 Bar 3 (hand: both) must split cleanly across LH & RH');
+
+  // 3) L2U6 (G Major): renders sharp F# and never flat Gb
+  const l2u6 = COURSE_UNITS.find(u => u.id === 'L2U6');
+  const l2u6Score = buildSheetScoreFromCourseUnit(l2u6);
+  const l2u6Svg = renderGrandStaffSvg(l2u6Score, { width: 800, cueMode: 'full', showTheory: true });
+  assert.ok(l2u6Svg.includes('F#') || l2u6Svg.includes('F♯'), 'L2U6 (G Major) sheet SVG should spell F#');
+  assert.ok(!l2u6Svg.includes('Gb') && !l2u6Svg.includes('G♭'), 'L2U6 (G Major) sheet SVG must NOT spell Gb');
+
+  // Direct verification of detectChord(rawMidis, flat) boolean fix on a G Major sharp step without targetChord
+  const sharpProbeScore = buildSheetScoreFromCourseUnit({
+    id: 'PROBE_G',
+    title: 'G Major Sharp Probe',
+    key: { root: 7, mode: 'maj' },
+    steps: [{ hand: 'rh', suggestedNotes: [54, 57] }], // F#3 + A3
+  });
+  assert.ok(sharpProbeScore.chordMarkers[0].symbol.includes('F#'), `Expected F# in G Major fallback marker, got ${sharpProbeScore.chordMarkers[0].symbol}`);
+  assert.ok(!sharpProbeScore.chordMarkers[0].symbol.includes('Gb'), `Must not spell Gb in G Major, got ${sharpProbeScore.chordMarkers[0].symbol}`);
+});
+
+test('All 24 PRACTICE_DRILLS carry valid category & level, and buildOfflineTodaySession carries rich block metadata', () => {
+  const validCategories = new Set(['reading', 'scales', 'rhythm', 'chords']);
+  const unitLevelMap = new Map(COURSE_UNITS.map(u => [u.id, u.level]));
+  assert.equal(PRACTICE_DRILLS.length, 24);
+
+  for (const drill of PRACTICE_DRILLS) {
+    assert.ok(validCategories.has(drill.category), `${drill.id} invalid category: ${drill.category}`);
+    assert.ok(Number.isInteger(drill.level) && drill.level >= 1 && drill.level <= 4, `${drill.id} invalid level: ${drill.level}`);
+    if (drill.unitId && unitLevelMap.has(drill.unitId)) {
+      assert.equal(drill.level, unitLevelMap.get(drill.unitId), `${drill.id} level must match linked unit ${drill.unitId}`);
+    }
+  }
+
+  const profile = createEmptySkillProfile('adult');
+  const session = buildOfflineTodaySession(profile, COURSE_UNITS, null);
+  assert.equal(session.blocks.length, 4);
+  const validBlockCats = new Set(['drill', 'lesson', 'repertoire', 'memory_drill']);
+  assert.deepEqual(
+    session.blocks.map(b => b.blockCategory),
+    ['drill', 'lesson', 'repertoire', 'memory_drill']
+  );
+  assert.deepEqual(
+    session.blocks.map(b => b.actionLabel),
+    ['Start 3-Rep Drill', 'Open Lesson', 'Play in Music', 'Start Memory Check']
+  );
+  for (const b of session.blocks) {
+    assert.ok(validBlockCats.has(b.blockCategory));
+    assert.ok(typeof b.actionLabel === 'string' && b.actionLabel.length >= 6);
+    assert.ok(b.drillId === null || typeof b.drillId === 'string');
+  }
+  assert.ok(typeof session.blocks[0].drillId === 'string', 'Warmup block should link a matching practice drillId');
+  assert.equal(session.blocks[3].drillId, session.blocks[0].drillId, 'Retrieval block should pair with warmup drillId');
+});
+
+test('matchTargetNotes preserves +1 color-tone tolerance on non-chord-tone slash chords (F/G, Dm/C)', () => {
+  // F/G (bass G2=43, F4=65, A4=69, C5=72) plus 1 extra color tone D5=74 should still match
+  const fgWithColor = matchTargetNotes([43, 65, 69, 72, 74], 'F/G');
+  assert.equal(fgWithColor.matched, true, `F/G + color tone D should match, got ${fgWithColor.reason}`);
+  // Two extra non-bass tones (D5=74 + E5=76) should still be rejected
+  assert.equal(matchTargetNotes([43, 65, 69, 72, 74, 76], 'F/G').matched, false);
+  // Wrong bass (F2=41 instead of G2=43) should return bass_mismatch
+  const fgWrongBass = matchTargetNotes([41, 65, 69, 72], 'F/G');
+  assert.equal(fgWrongBass.matched, false);
+  assert.equal(fgWrongBass.reason, 'bass_mismatch');
+  assert.equal(fgWrongBass.missingBassPc, 7);
+
+  // Dm/C (bass C3=48, D4=62, F4=65, A4=69) plus 1 extra color tone E4=64 should match
+  const dmcWithColor = matchTargetNotes([48, 62, 64, 65, 69], 'Dm/C');
+  assert.equal(dmcWithColor.matched, true, `Dm/C + color tone E should match, got ${dmcWithColor.reason}`);
+});
+
+test('buildOfflineTodaySession pedal fallback uses drill_broken_chords & migrateSavedProfileStore pins profileIds', () => {
+  const pedalWeakProfile = createEmptySkillProfile('adult');
+  pedalWeakProfile.pillars.groove = { score: 88, samples: 4 };
+  pedalWeakProfile.pillars.fluency = { score: 86, samples: 4 };
+  pedalWeakProfile.pillars.voicing = { score: 85, samples: 4 };
+  pedalWeakProfile.pillars.balance = { score: 84, samples: 4 };
+  pedalWeakProfile.pillars.pedal = { score: 42, samples: 4 };
+  const pedalSession = buildOfflineTodaySession(pedalWeakProfile, COURSE_UNITS, null);
+  assert.equal(pedalSession.weakestPillar, 'pedal');
+  assert.equal(pedalSession.blocks[0].drillId, 'drill_broken_chords', 'Pedal weakest pillar should warm up with drill_broken_chords');
+
+  // Even if corrupted localStorage swaps profileId inside adult/kid slots, migration pins them cleanly
+  const swappedStore = migrateSavedProfileStore({
+    schemaVersion: 2,
+    skillProfiles: {
+      adult: { ...createEmptySkillProfile('adult'), profileId: 'kid' },
+      kid: { ...createEmptySkillProfile('kid'), profileId: 'adult' },
+    },
+  }, COURSE_UNITS);
+  assert.equal(swappedStore.skillProfiles.adult.profileId, 'adult');
+  assert.equal(swappedStore.skillProfiles.kid.profileId, 'kid');
+});
+
+test('All 24 course units render in 1 Grand Staff system, honor explicit sheetLabel (C + Eb, F + Ab), and enforce 9sus4 bass notes', () => {
+  for (const unit of COURSE_UNITS) {
+    const score = buildSheetScoreFromCourseUnit(unit);
+    const layout = buildGrandStaffLayout(score, {
+      barsPerSystem: Math.min(6, Math.max(2, unit.steps.length)),
+    });
+    assert.equal(
+      layout.systems.length,
+      1,
+      `${unit.id} (${unit.steps.length} steps) must render in 1 Grand Staff system, got ${layout.systems.length}`
+    );
+  }
+
+  const l1u1 = COURSE_UNITS.find(u => u.id === 'L1U1');
+  const l1u1Score = buildSheetScoreFromCourseUnit(l1u1);
+  assert.equal(l1u1Score.chordMarkers[2].symbol, 'C + Eb', 'L1U1 Bar 3 must display C + Eb instead of C + D#');
+
+  const l3u2 = COURSE_UNITS.find(u => u.id === 'L3U2');
+  const l3u2Score = buildSheetScoreFromCourseUnit(l3u2);
+  assert.equal(l3u2Score.chordMarkers[2].symbol, 'F + Ab', 'L3U2 Bar 3 must display F + Ab instead of F + G#');
+
+  // L3U5 D9sus4 must enforce D in the bass (requireBassPc: 2) so Cadd9 [60,62,64,67] never falsely passes
+  const l3u5 = COURSE_UNITS.find(u => u.id === 'L3U5');
+  assert.equal(l3u5.steps[4].requireBassPc, 2, 'L3U5 Step 5 (D9sus4) must require D bass (pc=2)');
+  assert.equal(l3u5.transferChallenge.targets[3].requireBassPc, 2, 'L3U5 Apply It target 4 (D9sus4) must require D bass (pc=2)');
+  const cadd9VsD9sus4 = matchTargetNotes([60, 62, 64, 67], 'D9sus4', null, { requireBassPc: l3u5.steps[4].requireBassPc });
+  assert.equal(cadd9VsD9sus4.matched, false);
+  assert.equal(cadd9VsD9sus4.reason, 'bass_mismatch');
+  assert.equal(cadd9VsD9sus4.missingBassPc, 2);
+  assert.equal(
+    matchTargetNotes([50, 60, 64, 67], 'D9sus4', null, { requireBassPc: l3u5.steps[4].requireBassPc }).matched,
+    true
+  );
+
+  // L4U6 C9sus4 must enforce C in the bass (requireBassPc: 0) so Bbadd9 [58,60,62,65] never falsely passes
+  const l4u6 = COURSE_UNITS.find(u => u.id === 'L4U6');
+  assert.equal(l4u6.steps[2].requireBassPc, 0, 'L4U6 Step 3 (C9sus4) must require C bass (pc=0)');
+  const bbadd9VsC9sus4 = matchTargetNotes([58, 60, 62, 65], 'C9sus4', null, { requireBassPc: l4u6.steps[2].requireBassPc });
+  assert.equal(bbadd9VsC9sus4.matched, false);
+  assert.equal(bbadd9VsC9sus4.reason, 'bass_mismatch');
+  assert.equal(bbadd9VsC9sus4.missingBassPc, 0);
+  assert.equal(
+    matchTargetNotes([48, 58, 62, 65], 'C9sus4', null, { requireBassPc: l4u6.steps[2].requireBassPc }).matched,
+    true
+  );
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);

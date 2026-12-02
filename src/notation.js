@@ -298,7 +298,7 @@ export function buildGrandStaffLayout(score, opts = {}) {
   const totalBars = Math.max(1, Math.round(notationNum(score?.totalBars, 1)));
   const startBar = Math.max(1, Math.min(totalBars, Math.round(notationNum(opts.startBar, 1))));
   const endBar = Math.max(startBar, Math.min(totalBars, Math.round(notationNum(opts.endBar, totalBars))));
-  const barsPerSystem = Math.max(1, Math.min(4, Math.round(notationNum(opts.barsPerSystem, 4))));
+  const barsPerSystem = Math.max(1, Math.min(6, Math.round(notationNum(opts.barsPerSystem, 4))));
   const systemWidth = Math.max(460, Math.round(notationNum(opts.systemWidth, 760)));
   const hand = opts.hand === 'lh' || opts.hand === 'rh' ? opts.hand : 'both';
   const cueMode = opts.cueMode === 'ghost' || opts.cueMode === 'memory' ? opts.cueMode : 'full';
@@ -1504,27 +1504,65 @@ export function buildSheetScoreFromCourseUnit(unit) {
       : [];
 
     if (rawMidis.length > 0) {
-      const span = rawMidis[rawMidis.length - 1] - rawMidis[0];
-      const avg = rawMidis.reduce((s, m) => s + m, 0) / rawMidis.length;
-      const singleHand = rawMidis.length <= 4 && span <= 12;
-      const singleHandClef = avg >= 58 ? 'rh' : 'lh';
+      const explicitHand = step?.hand === 'rh' || step?.hand === 'lh' || step?.hand === 'both' ? step.hand : null;
 
-      for (const midi of rawMidis) {
-        const hand = singleHand ? singleHandClef : (midi < 60 ? 'lh' : 'rh');
-        notes.push({
-          midi,
-          beat: barStartBeat,
-          dur: beatsPerMeasure,
-          vel: hand === 'lh' ? 72 : 86,
-          hand,
-          bar: barNum,
+      if (explicitHand === 'rh' || explicitHand === 'lh') {
+        for (const midi of rawMidis) {
+          notes.push({
+            midi,
+            beat: barStartBeat,
+            dur: beatsPerMeasure,
+            vel: explicitHand === 'lh' ? 72 : 86,
+            hand: explicitHand,
+            bar: barNum,
+          });
+        }
+      } else if (explicitHand === 'both') {
+        const lhUnder55 = rawMidis.filter(m => m < 55);
+        const rhAt55Plus = rawMidis.filter(m => m >= 55);
+        const useSplit55 = lhUnder55.length > 0 && rhAt55Plus.length > 0;
+        rawMidis.forEach((midi, mIdx) => {
+          let hand;
+          if (rawMidis.length === 1) {
+            hand = midi < 60 ? 'lh' : 'rh';
+          } else if (useSplit55) {
+            hand = midi < 55 ? 'lh' : 'rh';
+          } else {
+            // Keep lowest bass tone on LH and upper voicing on RH so neither staff collapses awkwardly
+            hand = mIdx === 0 ? 'lh' : 'rh';
+          }
+          notes.push({
+            midi,
+            beat: barStartBeat,
+            dur: beatsPerMeasure,
+            vel: hand === 'lh' ? 72 : 86,
+            hand,
+            bar: barNum,
+          });
         });
+      } else {
+        const span = rawMidis[rawMidis.length - 1] - rawMidis[0];
+        const avg = rawMidis.reduce((s, m) => s + m, 0) / rawMidis.length;
+        const singleHand = rawMidis.length <= 4 && span <= 12;
+        const singleHandClef = avg >= 58 ? 'rh' : 'lh';
+
+        for (const midi of rawMidis) {
+          const hand = singleHand ? singleHandClef : (midi < 60 ? 'lh' : 'rh');
+          notes.push({
+            midi,
+            beat: barStartBeat,
+            dur: beatsPerMeasure,
+            vel: hand === 'lh' ? 72 : 86,
+            hand,
+            bar: barNum,
+          });
+        }
       }
     }
 
-    const detected = rawMidis.length >= 2 ? detectChord(rawMidis, { preferFlats: flat }) : null;
+    const detected = rawMidis.length >= 2 ? detectChord(rawMidis, flat) : null;
     const roman = detected ? (getRomanNumeral(detected, keyObj) || '') : '';
-    const symbol = String(step?.targetChord || detected?.symbol || `Step ${barNum}`).trim();
+    const symbol = String(step?.sheetLabel || step?.targetChord || detected?.symbol || `Step ${barNum}`).trim();
     chordMarkers.push({
       bar: barNum,
       beat: barStartBeat,

@@ -517,6 +517,11 @@ export function buildOfflineTodaySession(profile, units = [], activeSong = null,
 
   const topSpot = transList[0] || null;
   const pillarUnitFallback = safeUnits.find(u => u.skillTag === weakestPillar) || safeUnits[0] || null;
+  const warmupDrillId = pillarUnitFallback?.drillId
+    || safeUnits.find(u => u.skillTag === weakestPillar && u.drillId)?.drillId
+    || (weakestPillar === 'pedal' ? 'drill_broken_chords' : null)
+    || safeUnits.find(u => u.drillId)?.drillId
+    || null;
 
   const warmupBlock = topSpot
     ? {
@@ -528,6 +533,9 @@ export function buildOfflineTodaySession(profile, units = [], activeSong = null,
       cueMode: 'full',
       targetPair: topSpot.pair,
       unitDay: pillarUnitFallback?.day || 1,
+      blockCategory: 'drill',
+      drillId: warmupDrillId,
+      actionLabel: 'Start 3-Rep Drill',
       detail: `3 calm reps (${topSpot.stats.avgDelayMs}ms avg hesitation). Hear the arrival chord sing before your hands move.`,
     }
     : {
@@ -539,6 +547,9 @@ export function buildOfflineTodaySession(profile, units = [], activeSong = null,
       cueMode: 'full',
       targetPair: null,
       unitDay: pillarUnitFallback?.day || 1,
+      blockCategory: 'drill',
+      drillId: warmupDrillId,
+      actionLabel: 'Start 3-Rep Drill',
       detail: `3 unhurried reps — ${SKILL_PILLAR_META[weakestPillar].cue}`,
     };
 
@@ -547,7 +558,7 @@ export function buildOfflineTodaySession(profile, units = [], activeSong = null,
   const coreUnit = safeUnits.find(u => u.level >= minLevel && p.unitMastery[u.id]?.status !== 'done')
     || safeUnits.find(u => p.unitMastery[u.id]?.status !== 'done')
     || safeUnits[0]
-    || { id: 'L1U1', day: 1, level: 1, title: 'Finding Home & The Skip-a-Key Shape', songTitle: 'Let It Be' };
+    || { id: 'L1U1', day: 1, level: 1, title: 'Finding Home: Your First Major & Minor Chords', songTitle: 'Let It Be' };
 
   const coreBlock = {
     id: 'core',
@@ -558,6 +569,9 @@ export function buildOfflineTodaySession(profile, units = [], activeSong = null,
     cueMode: 'full',
     unitId: coreUnit.id,
     unitDay: coreUnit.day || 1,
+    blockCategory: 'lesson',
+    drillId: coreUnit.drillId || null,
+    actionLabel: 'Open Lesson',
     detail: coreUnit.audiatePrompt || coreUnit.bigIdea || 'Audiate the sound first, then glide through each chord step.',
   };
 
@@ -575,6 +589,9 @@ export function buildOfflineTodaySession(profile, units = [], activeSong = null,
     songTitle: applySongTitle,
     repertoireId: coreUnit.repertoireId || null,
     unitDay: coreUnit.day || 1,
+    blockCategory: 'repertoire',
+    drillId: null,
+    actionLabel: 'Play in Music',
     detail: coreUnit.repertoireId
       ? 'Bring the unit’s sound into a real classical piece with Ghost guides.'
       : `Play 4–8 bars of ${applySongTitle} focusing on phrase shape and smooth resonance.`,
@@ -591,6 +608,9 @@ export function buildOfflineTodaySession(profile, units = [], activeSong = null,
     cueMode: 'memory',
     targetPair: topSpot?.pair || null,
     unitDay: warmupBlock.unitDay,
+    blockCategory: 'memory_drill',
+    drillId: warmupDrillId,
+    actionLabel: 'Start Memory Check',
     detail: 'Switch guides to Memory (no visual hints) and play Block 1 cleanly from ear to lock it in overnight.',
   };
 
@@ -853,6 +873,8 @@ export function migrateSavedProfileStore(saved, units = []) {
 
   const adultProfile = spNormalizeProfile(raw.skillProfiles?.adult, 'adult');
   const kidProfile = spNormalizeProfile(raw.skillProfiles?.kid, 'kid');
+  adultProfile.profileId = 'adult';
+  kidProfile.profileId = 'kid';
 
   let completedDays = [];
   let currentDay = Number.isFinite(raw.currentDay) ? Math.max(1, Math.floor(raw.currentDay)) : 1;
