@@ -598,7 +598,7 @@
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="min-w-0 max-w-full space-y-0.5">
             <div class="flex flex-wrap items-center gap-1.5 max-w-full">
-              <span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[11px] font-mono font-bold text-[var(--primary)] shrink-0">🎼 Classical / MIDI Piece</span>
+              <span id="repPieceKindBadge" class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[11px] font-mono font-bold text-[var(--primary)] shrink-0">🎼 Classical / MIDI Piece</span>
               <h4 id="repPieceTitle" class="text-base sm:text-lg font-extrabold tracking-tight text-[var(--foreground)] break-words max-w-full"></h4>
             </div>
             <div id="repPieceMeta" class="text-xs font-mono text-[var(--muted-foreground)] break-words"></div>
@@ -1737,34 +1737,34 @@ const COURSE_LEVELS = [
   {
     level: 1,
     id: 'L1',
-    name: 'Level 1 · Foundations & Smooth Chords',
-    subtitle: 'Beginner — Chord Gravity, Inversions & Legato Pedal',
+    name: 'Level 1 · Reading, C/G Scales & Core Chords',
+    subtitle: 'Beginner — Treble & Bass Clef, Thumb-Under Scales, I–IV–V & Pedal',
     badge: 'Beginner',
-    repertoireSummary: 'Let It Be · Lean on Me · Reinagle Op. 1 No. 1',
+    repertoireSummary: 'Treble/Bass Reading · C & G Scales · Reinagle Allegretto',
   },
   {
     level: 2,
     id: 'L2',
-    name: 'Level 2 · Groove, Bass & Independence',
-    subtitle: 'Late Beginner — Alternating Bass, Slash Chords & Touch Balance',
+    name: 'Level 2 · Keys, Broken Chords, 6/8 & Bach',
+    subtitle: 'Late Beginner — Accidentals, D/F Scales, Arpeggios, 3/4 & 6/8 Time',
     badge: 'Late Beginner',
-    repertoireSummary: 'Someone Like You · Hallelujah · Bach Minuet in G',
+    repertoireSummary: 'Broken Chords · 6/8 Barcarolle · Bach Minuet in G',
   },
   {
     level: 3,
     id: 'L3',
-    name: 'Level 3 · Harmony Colors & Singing Melody',
-    subtitle: 'Early Intermediate — Warm 7ths, Borrowed Chords & Pinky Voicing',
+    name: 'Level 3 · Minor Scales, 12-Bar Blues & Für Elise',
+    subtitle: 'Early Intermediate — A Harmonic Minor, Blues, 7ths & Romantic Phrasing',
     badge: 'Early Interm.',
-    repertoireSummary: 'Creep · Imagine · Burgmüller La Candeur',
+    repertoireSummary: '12-Bar Blues · Beethoven Für Elise · Burgmüller La Candeur',
   },
   {
     level: 4,
     id: 'L4',
-    name: 'Level 4 · Expressive Arranging & Jazz',
-    subtitle: 'Intermediate — Jazz ii–V–I, All Keys, Turnarounds & Ear Fills',
+    name: 'Level 4 · Jazz, Scale Theory & Bach Prelude',
+    subtitle: 'Intermediate — Jazz ii–V–I, Circle of 5ths, Turnarounds & BWV 846',
     badge: 'Intermediate',
-    repertoireSummary: 'Autumn Leaves · Vienna · Burgmüller Arabesque',
+    repertoireSummary: 'Arabesque · Bach Prelude in C · Autumn Leaves & Arranging',
   },
 ];
 
@@ -1780,8 +1780,10 @@ const COURSE_UNITS = [
     week: 1,
     legacyDay: 1,
     kind: 'interactive',
+    drillId: 'drill_treble_reading',
+    drillLabel: '🎼 Treble Reading Drill (C4–G4)',
     skillTag: 'fluency',
-    title: 'Finding Home & The Skip-a-Key Shape',
+    title: 'Keyboard Landmarks, Treble Reading & Finding Home',
     duration: '4 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Foundations',
@@ -1833,8 +1835,10 @@ const COURSE_UNITS = [
     week: 1,
     legacyDay: 2,
     kind: 'interactive',
+    drillId: 'drill_bass_reading',
+    drillLabel: '🎼 Bass Clef & Hands-Together Drill',
     skillTag: 'fluency',
-    title: 'The 3 Chord Jobs: Home, Journey, Tension',
+    title: 'Bass Clef Reading & The 3 Chord Jobs (I, IV, V)',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Gravity',
@@ -1893,8 +1897,10 @@ const COURSE_UNITS = [
     week: 1,
     legacyDay: 3,
     kind: 'interactive',
+    drillId: 'drill_c_major_scale',
+    drillLabel: '🎼 C Major Scale Lab (1-2-3 | 1-2-3-4-5)',
     skillTag: 'fluency',
-    title: 'Half-Step Magnets: Why G7 Pulls So Hard',
+    title: 'C Major Scale (Thumb-Under) & Half-Step Magnets',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Tension',
@@ -1953,8 +1959,10 @@ const COURSE_UNITS = [
     week: 1,
     legacyDay: 4,
     kind: 'interactive',
+    drillId: 'drill_eighth_rests',
+    drillLabel: '🎼 Eighth Notes & Rests Reading Drill',
     skillTag: 'smooth',
-    title: 'Shared Notes: Move Just 1 Finger (C → Am → F)',
+    title: 'Eighth Notes, Rests & Shared-Note Chords',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Voice Leading',
@@ -2013,8 +2021,10 @@ const COURSE_UNITS = [
     week: 1,
     legacyDay: 5,
     kind: 'interactive',
+    drillId: 'drill_g_major_scale',
+    drillLabel: '🎼 G Major Scale Lab (1♯: F♯)',
     skillTag: 'smooth',
-    title: 'Smooth Inversions in 1 Hand Position',
+    title: 'G Major Scale (F♯) & Smooth Inversions',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Voice Leading',
@@ -2140,8 +2150,10 @@ const COURSE_UNITS = [
     week: 2,
     legacyDay: 6,
     kind: 'interactive',
+    drillId: 'drill_keys_accidentals',
+    drillLabel: '🎼 Accidentals Drill (♯, ♭ & ♮)',
     skillTag: 'groove',
-    title: 'The Hit-Song Loop (1–5–6–4) & Emotional Twists',
+    title: 'Musical Key, Accidentals & Hit-Song Loop (1–5–6–4)',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Groove',
@@ -2200,8 +2212,10 @@ const COURSE_UNITS = [
     week: 2,
     legacyDay: null,
     kind: 'interactive',
+    drillId: 'drill_d_f_scales',
+    drillLabel: '🎼 F Major (1♭) & D Major Scale Lab',
     skillTag: 'groove',
-    title: 'Alternating LH Bass Pulse (Ballad Feel)',
+    title: 'F/D Scales, Staccato & Alternating LH Bass',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Left Hand',
@@ -2260,8 +2274,10 @@ const COURSE_UNITS = [
     week: 2,
     legacyDay: null,
     kind: 'interactive',
+    drillId: 'drill_broken_chords',
+    drillLabel: '🎼 Broken-Chord Arpeggio Etude',
     skillTag: 'smooth',
-    title: 'Slash Chords & Walking Bass (C → G/B → Am)',
+    title: 'Broken Chords, Slash Chords & Walking Bass',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Bass Lines',
@@ -2383,8 +2399,10 @@ const COURSE_UNITS = [
     week: 2,
     legacyDay: null,
     kind: 'interactive',
+    drillId: 'drill_compound_68',
+    drillLabel: '🎼 6/8 Compound Time Barcarolle',
     skillTag: 'groove',
-    title: '3/4 Waltz Flow & Broken Arpeggios',
+    title: '3/4 Waltz Flow & 6/8 Compound Time',
     duration: '6 min',
     key: { root: 0, mode: 'maj' },
     tag: '3/4 Meter',
@@ -2508,8 +2526,10 @@ const COURSE_UNITS = [
     week: 3,
     legacyDay: 8,
     kind: 'interactive',
+    drillId: 'drill_a_minor_scales',
+    drillLabel: '🎼 A Harmonic Minor Scale Lab (G♯)',
     skillTag: 'fluency',
-    title: 'Warm 7th Chords (Cmaj7, Dm7, Am7)',
+    title: 'A Harmonic Minor Scale & Warm 7th Chords',
     duration: '5 min',
     key: { root: 0, mode: 'maj' },
     tag: 'Color',
@@ -2567,12 +2587,13 @@ const COURSE_UNITS = [
     day: 14,
     week: 3,
     legacyDay: 10,
-    kind: 'interactive',
-    skillTag: 'fluency',
-    title: 'Borrowed Minor Color (IV → iv, F → Fm)',
-    duration: '5 min',
+    kind: 'repertoire',
+    repertoireId: 'midnight_blues_c',
+    skillTag: 'groove',
+    title: 'Midnight 12-Bar Blues & Borrowed Minor Color',
+    duration: '8 min',
     key: { root: 0, mode: 'maj' },
-    tag: 'Emotion',
+    tag: 'Blues Repertoire',
     songTitle: 'Creep',
     audiatePrompt: 'Listen to the aching top melody A → Ab → G as bright F Major melts through borrowed F Minor back home to C.',
     audiateSeq: [[60, 64, 67], [60, 65, 69], [60, 65, 68], [60, 64, 67]],
@@ -2757,12 +2778,13 @@ const COURSE_UNITS = [
     day: 17,
     week: 3,
     legacyDay: 12,
-    kind: 'interactive',
+    kind: 'repertoire',
+    repertoireId: 'beethoven_fur_elise',
     skillTag: 'smooth',
-    title: 'Sus & Tension Colors (Csus4, Cadd9, C9sus4, D9sus4)',
-    duration: '6 min',
-    key: { root: 0, mode: 'maj' },
-    tag: 'Texture',
+    title: 'Beethoven Für Elise (Theme A) & Sus Colors',
+    duration: '9 min',
+    key: { root: 9, mode: 'min' },
+    tag: 'Classical Repertoire',
     songTitle: 'Vienna',
     audiatePrompt: 'Hear the suspended shimmer of Csus4 exhaling into C, then the iconic floating D9sus4 color from Billy Joel’s Vienna.',
     audiateSeq: [[60, 65, 67], [60, 64, 67], [60, 62, 64, 67], [50, 60, 64, 67]],
@@ -2936,8 +2958,10 @@ const COURSE_UNITS = [
     week: 4,
     legacyDay: 13,
     kind: 'interactive',
+    drillId: 'drill_circle_scales',
+    drillLabel: '🎼 Bb Major (2♭) & Scale Theory Lab',
     skillTag: 'fluency',
-    title: 'New Keys (G, F, Bb, Eb) & Flat/Sharp Fluency',
+    title: 'Scale Theory, Circle of 5ths & New Keys (G, F, Bb, Eb)',
     duration: '6 min',
     key: { root: 10, mode: 'maj' },
     tag: 'Transposing',
@@ -3116,12 +3140,13 @@ const COURSE_UNITS = [
     day: 23,
     week: 4,
     legacyDay: 14,
-    kind: 'interactive',
+    kind: 'repertoire',
+    repertoireId: 'bach_prelude_c',
     skillTag: 'balance',
-    title: 'Full Two-Hand Ballad Arranging',
-    duration: '7 min',
+    title: 'Bach Prelude in C Major (BWV 846) & Arranging',
+    duration: '9 min',
     key: { root: 0, mode: 'maj' },
-    tag: 'Arranging',
+    tag: 'Classical Repertoire',
     songTitle: 'Vienna',
     audiatePrompt: 'Hear a plain 4-chord pop loop bloom into a concert-ready ballad with Cmaj7, passionate E7, soulful Am7, and bittersweet Fm.',
     audiateSeq: [[60, 64, 67, 71], [59, 62, 64, 68], [57, 60, 64, 67], [53, 57, 60, 64], [60, 65, 68], [60, 64, 67, 71]],
@@ -9668,7 +9693,7 @@ function repMakeFourBarSections(totalBars) {
   return sections;
 }
 
-// Compact score builder: each bar spec is { rh: [[midi, offsetInBar, dur, vel?], ...], lh: [...] }
+// Compact score builder: each bar spec is { rh: [[midi, offsetInBar, dur, vel?, finger?], ...], lh: [...] }
 function repBuildScoreFromBars(bars, beatsPerMeasure, defaultRhVel = 86, defaultLhVel = 66) {
   const notes = [];
   bars.forEach((barObj, idx) => {
@@ -9681,14 +9706,18 @@ function repBuildScoreFromBars(bars, beatsPerMeasure, defaultRhVel = 86, default
         const off = Math.max(0, Number(item[1]) || 0);
         const dur = repClamp(item[2], 0.125, 16, 0.5);
         const vel = Math.round(repClamp(item[3] !== undefined ? item[3] : defVel, 25, 118, defVel));
-        notes.push({
+        const noteObj = {
           midi,
           beat: repRound(barStartBeat + off, 4),
           dur: repRound(dur, 4),
           vel,
           hand,
           bar: barNum,
-        });
+        };
+        if (item[4] !== undefined && Number.isInteger(item[4]) && item[4] >= 1 && item[4] <= 5) {
+          noteObj.finger = item[4];
+        }
+        notes.push(noteObj);
       }
     };
     pushHand(barObj.rh, 'rh', defaultRhVel);
@@ -9871,6 +9900,7 @@ const REPERTOIRE_PIECES = [
     key: { root: 9, mode: 'min', label: 'A Minor' },
     bpm: 112,
     beatsPerMeasure: 2,
+    timeSig: '2/4',
     totalBars: 16,
     source: 'curated',
     audiateCue: 'Feel the crisp, springy pizzicato pulse in the left hand launching sparkling 16th-note motifs above.',
@@ -9878,11 +9908,409 @@ const REPERTOIRE_PIECES = [
     notes: repBuildScoreFromBars(REP_ARABESQUE_BARS, 2, 90, 66),
     pedalEvents: [],
   },
+  // --------------------------------------------------------------------------
+  // 5. Midnight 12-Bar Blues in C (4/4, 12 bars, Walking Boogie LH + Blue-Note RH)
+  // --------------------------------------------------------------------------
+  {
+    id: 'midnight_blues_c',
+    title: 'Midnight 12-Bar Blues in C',
+    composer: 'KeySense Blues Studio',
+    level: 3,
+    unitId: 'L3U2',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 96,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 12,
+    source: 'curated',
+    audiateCue: 'Feel the relaxed walking boogie bass in the left hand while the right hand sings blue-note Eb → E slides.',
+    sections: repMakeFourBarSections(12),
+    notes: repBuildScoreFromBars([
+      // Bars 1-4: I7 (C7) Groove
+      { rh: [[67,0,1,86,3],[63,1,0.5,84,2],[64,1.5,1.5,88,3],[60,3,1,84,1]], lh: [[48,0,1,68,5],[52,1,1,64,3],[55,2,1,66,2],[57,3,1,64,1]] },
+      { rh: [[63,0,0.5,84,2],[64,0.5,1.5,88,3],[67,2,1,88,4],[70,3,1,90,5]], lh: [[58,0,1,68,1],[57,1,1,64,2],[55,2,1,66,3],[52,3,1,64,4]] },
+      { rh: [[72,0,1.5,92,5],[70,1.5,0.5,86,4],[67,2,1,86,3],[64,3,1,84,2]], lh: [[48,0,1,68,5],[52,1,1,64,3],[55,2,1,66,2],[57,3,1,64,1]] },
+      { rh: [[63,0,0.5,84,2],[64,0.5,1.5,86,3],[60,2,2,84,1]], lh: [[58,0,1,68,1],[57,1,1,64,2],[55,2,1,66,3],[52,3,1,64,4]] },
+      // Bars 5-8: IV7 (F7) -> I7 (C7)
+      { rh: [[65,0,1,88,1],[68,1,0.5,86,2],[69,1.5,1.5,90,3],[72,3,1,92,5]], lh: [[41,0,1,68,5],[45,1,1,64,3],[48,2,1,66,2],[50,3,1,64,1]] },
+      { rh: [[70,0,1.5,90,4],[69,1.5,0.5,86,3],[65,2,2,86,1]], lh: [[51,0,1,68,1],[50,1,1,64,2],[48,2,1,66,3],[45,3,1,64,4]] },
+      { rh: [[67,0,1,88,3],[63,1,0.5,84,2],[64,1.5,1.5,88,3],[60,3,1,84,1]], lh: [[48,0,1,68,5],[52,1,1,64,3],[55,2,1,66,2],[57,3,1,64,1]] },
+      { rh: [[67,0,1,88,3],[70,1,1,90,4],[72,2,2,92,5]], lh: [[58,0,1,68,1],[57,1,1,64,2],[55,2,1,66,3],[52,3,1,64,4]] },
+      // Bars 9-12: V7 (G7) -> IV7 (F7) -> I7 (C7) -> V7 Turnaround
+      { rh: [[71,0,1,92,4],[74,1,1,94,5],[71,2,1,88,4],[67,3,1,86,2]], lh: [[43,0,1,70,5],[47,1,1,66,3],[50,2,1,66,2],[53,3,1,68,1]] },
+      { rh: [[69,0,1,90,3],[72,1,1,92,5],[69,2,1,86,3],[65,3,1,84,1]], lh: [[41,0,1,70,5],[45,1,1,66,3],[48,2,1,66,2],[51,3,1,68,1]] },
+      { rh: [[63,0,0.5,86,2],[64,0.5,1,88,3],[67,1.5,0.5,88,4],[60,2,2,86,1]], lh: [[48,0,1,70,5],[52,1,1,66,3],[55,2,1,66,2],[58,3,1,66,1]] },
+      { rh: [[64,0,1,86,2],[67,0,1,86,4],[70,0,1,88,5],[65,2,2,88,2],[71,2,2,90,5]], lh: [[48,0,2,70,5],[43,2,2,72,5]] },
+    ], 4, 88, 66),
+    pedalEvents: [],
+  },
+  // --------------------------------------------------------------------------
+  // 6. Ludwig van Beethoven — Für Elise (WoO 59, Theme A, A Minor, 3/4, 16 bars)
+  // Public-domain iconic motif + flowing broken-chord LH arpeggios with fingerings
+  // --------------------------------------------------------------------------
+  {
+    id: 'beethoven_fur_elise',
+    title: 'Für Elise (Theme A, WoO 59)',
+    composer: 'Ludwig van Beethoven',
+    level: 3,
+    unitId: 'L3U5',
+    key: { root: 9, mode: 'min', label: 'A Minor' },
+    bpm: 108,
+    beatsPerMeasure: 3,
+    timeSig: '3/4',
+    totalBars: 16,
+    source: 'curated',
+    audiateCue: 'Let the silky E–D♯–E motif float lightly above the rolling left-hand A–E–A and E–E–G♯ arpeggios.',
+    sections: repMakeFourBarSections(16),
+    notes: repBuildScoreFromBars([
+      // Bars 1-4: Iconic opening phrase (Am -> E7 -> Am)
+      { rh: [[76,0,0.5,84,5],[75,0.5,0.5,82,4],[76,1,0.5,84,5],[75,1.5,0.5,82,4],[76,2,0.5,84,5],[71,2.5,0.5,82,2]], lh: [] },
+      { rh: [[74,0,0.5,84,4],[72,0.5,0.5,82,3],[69,1,1,86,1],[60,2,0.5,78,1],[64,2.5,0.5,80,2]], lh: [[45,1,0.5,64,5],[52,1.5,0.5,62,2],[57,2,1,62,1]] },
+      { rh: [[69,0,0.5,82,4],[71,0.5,1,84,5],[64,1.5,0.5,78,1],[68,2,0.5,80,2],[71,2.5,0.5,84,4]], lh: [[40,0.5,0.5,64,5],[52,1,0.5,62,2],[56,1.5,1,62,1]] },
+      { rh: [[72,0,1.5,88,5],[64,1.5,0.5,78,1],[76,2,0.5,84,5],[75,2.5,0.5,82,4]], lh: [[45,0,0.5,64,5],[52,0.5,0.5,62,2],[57,1,1,62,1]] },
+      // Bars 5-8: Answering phrase resolving cleanly to A Minor (Am -> E7 -> Am)
+      { rh: [[76,0,0.5,84,5],[75,0.5,0.5,82,4],[76,1,0.5,84,5],[71,1.5,0.5,82,2],[74,2,0.5,84,4],[72,2.5,0.5,82,3]], lh: [] },
+      { rh: [[69,0,1,86,1],[60,1,0.5,78,1],[64,1.5,0.5,80,2],[69,2,0.5,82,4],[71,2.5,0.5,84,5]], lh: [[45,0,0.5,64,5],[52,0.5,0.5,62,2],[57,1,1,62,1]] },
+      { rh: [[64,0,0.5,78,1],[72,0.5,0.5,84,4],[71,1,0.5,82,3],[69,1.5,1.5,84,1]], lh: [[40,0,0.5,64,5],[52,0.5,0.5,62,2],[56,1,0.5,62,1],[45,1.5,1.5,66,5]] },
+      { rh: [[71,0,0.5,82,2],[72,0.5,0.5,84,3],[74,1,0.5,86,4],[76,1.5,1.5,90,5]], lh: [[48,1.5,0.5,64,5],[55,2,0.5,62,2],[60,2.5,0.5,62,1]] },
+      // Bars 9-12: Bright Relative Major C -> G -> Am -> E7 bridge!
+      { rh: [[67,0,0.5,80,1],[77,0.5,0.5,90,5],[76,1,0.5,88,4],[74,1.5,1.5,86,3]], lh: [[43,1.5,0.5,64,5],[55,2,0.5,62,2],[59,2.5,0.5,62,1]] },
+      { rh: [[65,0,0.5,80,1],[76,0.5,0.5,88,5],[74,1,0.5,86,4],[72,1.5,1.5,84,3]], lh: [[45,1.5,0.5,64,5],[52,2,0.5,62,2],[57,2.5,0.5,62,1]] },
+      { rh: [[64,0,0.5,78,1],[74,0.5,0.5,86,5],[72,1,0.5,84,4],[71,1.5,1.5,84,3]], lh: [[40,1.5,0.5,66,5],[52,2,0.5,62,2],[56,2.5,0.5,62,1]] },
+      { rh: [[64,0,0.5,78,1],[76,0.5,0.5,84,5],[75,1,0.5,82,4],[76,1.5,0.5,84,5],[75,2,0.5,82,4],[76,2.5,0.5,84,5]], lh: [[40,0,1.5,64,5]] },
+      // Bars 13-16: Tender return of the main motif & peaceful A Minor cadence
+      { rh: [[71,0,0.5,82,2],[74,0.5,0.5,84,4],[72,1,0.5,82,3],[69,1.5,1.5,86,1]], lh: [[45,1.5,0.5,64,5],[52,2,0.5,62,2],[57,2.5,0.5,62,1]] },
+      { rh: [[60,0,0.5,78,1],[64,0.5,0.5,80,2],[69,1,0.5,82,4],[71,1.5,1.5,84,5]], lh: [[40,1.5,0.5,64,5],[52,2,0.5,62,2],[56,2.5,0.5,62,1]] },
+      { rh: [[64,0,0.5,78,1],[72,0.5,0.5,84,4],[71,1,0.5,82,3],[69,1.5,1.5,84,1]], lh: [[40,0,0.5,64,5],[52,0.5,0.5,62,2],[56,1,0.5,62,1],[45,1.5,1.5,66,5]] },
+      { rh: [[69,0,3,80,1],[72,0,3,78,3],[76,0,3,82,5]], lh: [[45,0,3,66,5],[52,0,3,60,2],[57,0,3,60,1]] },
+    ], 3, 84, 62),
+    pedalEvents: [],
+  },
+  // --------------------------------------------------------------------------
+  // 7. J.S. Bach — Prelude in C Major (BWV 846, Opening 16 Bars, 4/4)
+  // Authentic broken-chord harmonic journey: pure chord theory turned into poetry!
+  // --------------------------------------------------------------------------
+  {
+    id: 'bach_prelude_c',
+    title: 'Prelude in C Major (BWV 846)',
+    composer: 'Johann Sebastian Bach',
+    level: 4,
+    unitId: 'L4U5',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 84,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 16,
+    source: 'curated',
+    audiateCue: 'Let each bar ripple like water: hold the gentle left-hand foundation while your right hand paints one shifting chord per measure.',
+    sections: repMakeFourBarSections(16),
+    notes: repBuildScoreFromBars([
+      // Helper pattern: 2 identical 4-eighth arches per bar (authentic BWV 846 harmonic sequence!)
+      // 1: C
+      { lh: [[60,0,2,66,2],[64,0.5,1.5,64,1],[60,2,2,64,2],[64,2.5,1.5,62,1]], rh: [[67,1,0.5,78,1],[72,1.5,0.5,82,3],[76,2,0.5,86,5],[67,3,0.5,78,1],[72,3.5,0.5,82,3]] },
+      // 2: Dm7/C
+      { lh: [[60,0,2,66,3],[62,0.5,1.5,64,2],[60,2,2,64,3],[62,2.5,1.5,62,2]], rh: [[69,1,0.5,78,1],[74,1.5,0.5,82,3],[77,2,0.5,86,5],[69,3,0.5,78,1],[74,3.5,0.5,82,3]] },
+      // 3: G7/B
+      { lh: [[59,0,2,66,3],[62,0.5,1.5,64,1],[59,2,2,64,3],[62,2.5,1.5,62,1]], rh: [[67,1,0.5,78,1],[74,1.5,0.5,82,4],[77,2,0.5,86,5],[67,3,0.5,78,1],[74,3.5,0.5,82,4]] },
+      // 4: C
+      { lh: [[60,0,2,66,2],[64,0.5,1.5,64,1],[60,2,2,64,2],[64,2.5,1.5,62,1]], rh: [[67,1,0.5,78,1],[72,1.5,0.5,82,3],[76,2,0.5,86,5],[67,3,0.5,78,1],[72,3.5,0.5,82,3]] },
+      // 5: Am/C
+      { lh: [[60,0,2,66,2],[64,0.5,1.5,64,1],[60,2,2,64,2],[64,2.5,1.5,62,1]], rh: [[69,1,0.5,80,1],[76,1.5,0.5,84,3],[81,2,0.5,88,5],[69,3,0.5,80,1],[76,3.5,0.5,84,3]] },
+      // 6: D7/C
+      { lh: [[60,0,2,66,2],[62,0.5,1.5,64,1],[60,2,2,64,2],[62,2.5,1.5,62,1]], rh: [[66,1,0.5,80,1],[69,1.5,0.5,82,2],[74,2,0.5,86,5],[66,3,0.5,80,1],[69,3.5,0.5,82,2]] },
+      // 7: G/B
+      { lh: [[59,0,2,66,3],[62,0.5,1.5,64,1],[59,2,2,64,3],[62,2.5,1.5,62,1]], rh: [[67,1,0.5,80,1],[74,1.5,0.5,84,3],[79,2,0.5,88,5],[67,3,0.5,80,1],[74,3.5,0.5,84,3]] },
+      // 8: Cmaj7/B
+      { lh: [[59,0,2,66,3],[60,0.5,1.5,64,2],[59,2,2,64,3],[60,2.5,1.5,62,2]], rh: [[64,1,0.5,78,1],[67,1.5,0.5,82,2],[72,2,0.5,86,5],[64,3,0.5,78,1],[67,3.5,0.5,82,2]] },
+      // 9: Am7
+      { lh: [[57,0,2,66,3],[60,0.5,1.5,64,1],[57,2,2,64,3],[60,2.5,1.5,62,1]], rh: [[64,1,0.5,78,1],[67,1.5,0.5,82,2],[72,2,0.5,86,5],[64,3,0.5,78,1],[67,3.5,0.5,82,2]] },
+      // 10: D7
+      { lh: [[50,0,2,68,5],[57,0.5,1.5,64,1],[50,2,2,66,5],[57,2.5,1.5,62,1]], rh: [[62,1,0.5,78,1],[66,1.5,0.5,82,2],[72,2,0.5,86,5],[62,3,0.5,78,1],[66,3.5,0.5,82,2]] },
+      // 11: G
+      { lh: [[55,0,2,68,3],[59,0.5,1.5,64,1],[55,2,2,66,3],[59,2.5,1.5,62,1]], rh: [[62,1,0.5,78,1],[67,1.5,0.5,82,3],[71,2,0.5,86,5],[62,3,0.5,78,1],[67,3.5,0.5,82,3]] },
+      // 12: C#dim7/G
+      { lh: [[55,0,2,68,3],[58,0.5,1.5,64,2],[55,2,2,66,3],[58,2.5,1.5,62,2]], rh: [[64,1,0.5,80,1],[67,1.5,0.5,82,2],[73,2,0.5,88,5],[64,3,0.5,80,1],[67,3.5,0.5,82,2]] },
+      // 13: Dm/F
+      { lh: [[53,0,2,68,3],[57,0.5,1.5,64,1],[53,2,2,66,3],[57,2.5,1.5,62,1]], rh: [[62,1,0.5,78,1],[69,1.5,0.5,82,3],[74,2,0.5,86,5],[62,3,0.5,78,1],[69,3.5,0.5,82,3]] },
+      // 14: Bdim7/F
+      { lh: [[53,0,2,68,3],[56,0.5,1.5,64,2],[53,2,2,66,3],[56,2.5,1.5,62,2]], rh: [[62,1,0.5,80,1],[65,1.5,0.5,82,2],[71,2,0.5,88,5],[62,3,0.5,80,1],[65,3.5,0.5,82,2]] },
+      // 15: C/E
+      { lh: [[52,0,2,68,3],[55,0.5,1.5,64,1],[52,2,2,66,3],[55,2.5,1.5,62,1]], rh: [[60,1,0.5,78,1],[67,1.5,0.5,82,3],[72,2,0.5,86,5],[60,3,0.5,78,1],[67,3.5,0.5,82,3]] },
+      // 16: Fmaj7/E -> C resolve feel
+      { lh: [[52,0,2,66,3],[53,0.5,1.5,64,2],[52,2,2,64,3],[53,2.5,1.5,62,2]], rh: [[57,1,0.5,76,1],[60,1.5,0.5,80,2],[65,2,0.5,84,5],[60,3,1,82,2],[64,3,1,84,4]] },
+    ], 4, 82, 64),
+    pedalEvents: [],
+  },
+];
+
+// ============================================================================
+// INTERACTIVE SCALE, SIGHT-READING & BROKEN-CHORD PRACTICE DRILLS
+// (Bill Hilton-inspired progressive reading & technique drills with fingerings)
+// ============================================================================
+const PRACTICE_DRILLS = [
+  {
+    id: 'drill_treble_reading',
+    isPracticeDrill: true,
+    title: 'Treble Clef Sight-Reading (C4–G4)',
+    composer: 'Reading & Landmarks Drill',
+    level: 1,
+    unitId: 'L1U1',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 84,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Place RH thumb (1) on Middle C4. Read steps (line→space) and skips (line→line) cleanly without guessing!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[60,0,1,84,1],[62,1,1,84,2],[64,2,1,86,3],[65,3,1,86,4]], lh: [] },
+      { rh: [[67,0,2,88,5],[64,2,2,84,3]], lh: [] },
+      { rh: [[65,0,1,86,4],[64,1,1,84,3],[62,2,1,84,2],[64,3,1,86,3]], lh: [] },
+      { rh: [[60,0,4,86,1]], lh: [] },
+    ], 4, 84, 64),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_bass_reading',
+    isPracticeDrill: true,
+    title: 'Bass Clef & Hands-Together Reading',
+    composer: 'Reading & Landmarks Drill',
+    level: 1,
+    unitId: 'L1U2',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 82,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Remember: LH finger numbers mirror RH (pinky 5 on C3, thumb 1 on G3). Let both staves converse cleanly!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[64,2,2,84,3]], lh: [[48,0,2,72,5],[55,2,2,70,1]] },
+      { rh: [[65,0,2,86,4],[64,2,2,84,3]], lh: [[53,0,2,72,2],[48,2,2,70,5]] },
+      { rh: [[62,0,2,84,2],[67,2,2,86,5]], lh: [[55,0,2,72,1],[50,2,2,70,4]] },
+      { rh: [[60,0,4,86,1]], lh: [[48,0,4,72,5]] },
+    ], 4, 84, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_c_major_scale',
+    isPracticeDrill: true,
+    title: 'C Major Scale (Thumb-Under 1-2-3 | 1-2-3-4-5)',
+    composer: 'Scale Lab · Level 1',
+    level: 1,
+    unitId: 'L1U3',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 86,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Watch finger 1 tuck smoothly under finger 3 on F4 (RH going up) and finger 3 cross over thumb on E4 (coming down)!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[60,0,1,84,1],[62,1,1,84,2],[64,2,1,86,3],[65,3,1,88,1]], lh: [[48,0,1,68,5],[50,1,1,66,4],[52,2,1,66,3],[53,3,1,66,2]] },
+      { rh: [[67,0,1,86,2],[69,1,1,86,3],[71,2,1,88,4],[72,3,1,90,5]], lh: [[55,0,1,68,1],[57,1,1,68,3],[59,2,1,68,2],[60,3,1,70,1]] },
+      { rh: [[72,0,1,90,5],[71,1,1,88,4],[69,2,1,86,3],[67,3,1,86,2]], lh: [[60,0,1,70,1],[59,1,1,68,2],[57,2,1,68,3],[55,3,1,68,1]] },
+      { rh: [[65,0,1,86,1],[64,1,1,86,3],[62,2,1,84,2],[60,3,1,86,1]], lh: [[53,0,1,66,2],[52,1,1,66,3],[50,2,1,66,4],[48,3,1,70,5]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_eighth_rests',
+    isPracticeDrill: true,
+    title: 'Eighth Notes (Quavers) & Rests',
+    composer: 'Rhythm Reading Drill',
+    level: 1,
+    unitId: 'L1U4',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 84,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Count "1 & 2 & 3 & 4 &" steadily! Breathe cleanly on the rests and keep beamed eighth notes crisp and even.',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[60,0,0.5,84,1],[62,0.5,0.5,84,2],[64,1,1,86,3],[67,3,1,88,5]], lh: [[48,0,2,66,5]] },
+      { rh: [[65,0,0.5,86,4],[64,0.5,0.5,84,3],[62,1,0.5,84,2],[64,1.5,0.5,86,3],[60,2,2,84,1]], lh: [[53,0,2,66,2],[48,2,2,66,5]] },
+      { rh: [[64,0,0.5,86,3],[65,0.5,0.5,86,4],[67,1,1,88,5],[65,3,0.5,86,4],[64,3.5,0.5,84,3]], lh: [[48,0,2,66,5],[55,2,2,66,1]] },
+      { rh: [[62,0,1,84,2],[64,1,0.5,86,3],[62,1.5,0.5,84,2],[60,2,2,86,1]], lh: [[55,0,2,66,1],[48,2,2,68,5]] },
+    ], 4, 86, 66),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_g_major_scale',
+    isPracticeDrill: true,
+    title: 'G Major Scale (1♯: F♯) & Thumb Crossing',
+    composer: 'Scale Lab · Level 1',
+    level: 1,
+    unitId: 'L1U5',
+    key: { root: 7, mode: 'maj', label: 'G Major' },
+    bpm: 88,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Same 1-2-3 | 1-2-3-4-5 fingering as C Major — just raise every F up to the black key F♯ (your leading-tone magnet into G)!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[67,0,1,84,1],[69,1,1,84,2],[71,2,1,86,3],[72,3,1,88,1]], lh: [[43,0,1,68,5],[45,1,1,66,4],[47,2,1,66,3],[48,3,1,66,2]] },
+      { rh: [[74,0,1,86,2],[76,1,1,86,3],[78,2,1,88,4],[79,3,1,90,5]], lh: [[50,0,1,68,1],[52,1,1,68,3],[54,2,1,68,2],[55,3,1,70,1]] },
+      { rh: [[79,0,1,90,5],[78,1,1,88,4],[76,2,1,86,3],[74,3,1,86,2]], lh: [[55,0,1,70,1],[54,1,1,68,2],[52,2,1,68,3],[50,3,1,68,1]] },
+      { rh: [[72,0,1,86,1],[71,1,1,86,3],[69,2,1,84,2],[67,3,1,86,1]], lh: [[48,0,1,66,2],[47,1,1,66,3],[45,2,1,66,4],[43,3,1,70,5]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_keys_accidentals',
+    isPracticeDrill: true,
+    title: 'Accidentals Spotlight (♯, ♭ & ♮)',
+    composer: 'Sight-Reading Drill · Level 2',
+    level: 2,
+    unitId: 'L2U1',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 84,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Watch how a sharp (♯) or flat (♭) lasts until the barline — unless a natural (♮) cancels it right inside the bar!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[64,0,1,84,2],[66,1,1,86,3],[67,2,1,88,4],[65,3,1,84,3]], lh: [[48,0,2,66,5],[55,2,2,66,1]] },
+      { rh: [[64,0,1,84,2],[70,1,1,88,5],[69,2,1,86,4],[71,3,1,88,5]], lh: [[48,0,2,66,5],[53,2,2,66,2]] },
+      { rh: [[72,0,1,90,5],[68,1,1,86,3],[69,2,1,86,4],[67,3,1,84,2]], lh: [[57,0,2,66,1],[52,2,2,66,3]] },
+      { rh: [[65,0,1,84,2],[66,1,1,86,3],[67,2,1,88,4],[60,3,1,86,1]], lh: [[50,0,2,66,4],[55,2,1,66,1],[48,3,1,68,5]] },
+    ], 4, 86, 66),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_d_f_scales',
+    isPracticeDrill: true,
+    title: 'D Major (2♯) & F Major (1♭) Scale Workout',
+    composer: 'Scale Lab · Level 2',
+    level: 2,
+    unitId: 'L2U2',
+    key: { root: 5, mode: 'maj', label: 'F Major' },
+    bpm: 88,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'F Major secret: RH uses 1-2-3-4 on F–G–A–B♭, then tucks thumb (1) under to C! Never put your thumb on a black key.',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[65,0,1,84,1],[67,1,1,84,2],[69,2,1,86,3],[70,3,1,88,4]], lh: [[41,0,1,68,5],[43,1,1,66,4],[45,2,1,66,3],[46,3,1,66,2]] },
+      { rh: [[72,0,1,88,1],[74,1,1,86,2],[76,2,1,88,3],[77,3,1,90,4]], lh: [[48,0,1,68,1],[50,1,1,68,3],[52,2,1,68,2],[53,3,1,70,1]] },
+      { rh: [[77,0,1,90,4],[76,1,1,88,3],[74,2,1,86,2],[72,3,1,86,1]], lh: [[53,0,1,70,1],[52,1,1,68,2],[50,2,1,68,3],[48,3,1,68,1]] },
+      { rh: [[70,0,1,88,4],[69,1,1,86,3],[67,2,1,84,2],[65,3,1,86,1]], lh: [[46,0,1,66,2],[45,1,1,66,3],[43,2,1,66,4],[41,3,1,70,5]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_broken_chords',
+    isPracticeDrill: true,
+    title: 'Broken-Chord Arpeggios (I – vi – IV – V7)',
+    composer: 'Technique Lab · Level 2',
+    level: 2,
+    unitId: 'L2U3',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 90,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Roll your wrist smoothly through each broken chord (1-3-5-3) — the exact foundation for pop ballads and classical preludes!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[60,0,0.5,82,1],[64,0.5,0.5,84,2],[67,1,0.5,86,4],[72,1.5,0.5,88,5],[67,2,0.5,84,4],[64,2.5,0.5,82,2],[60,3,1,84,1]], lh: [[48,0,2,66,5],[55,2,2,64,1]] },
+      { rh: [[60,0,0.5,82,1],[64,0.5,0.5,84,2],[69,1,0.5,86,4],[72,1.5,0.5,88,5],[69,2,0.5,84,4],[64,2.5,0.5,82,2],[60,3,1,84,1]], lh: [[45,0,2,66,5],[52,2,2,64,1]] },
+      { rh: [[60,0,0.5,82,1],[65,0.5,0.5,84,3],[69,1,0.5,86,4],[72,1.5,0.5,88,5],[69,2,0.5,84,4],[65,2.5,0.5,82,3],[60,3,1,84,1]], lh: [[41,0,2,66,5],[48,2,2,64,1]] },
+      { rh: [[59,0,0.5,82,1],[62,0.5,0.5,84,2],[65,1,0.5,86,3],[67,1.5,0.5,88,5],[65,2,0.5,84,3],[62,2.5,0.5,82,2],[60,3,1,86,1]], lh: [[43,0,2,66,5],[48,2,2,68,1]] },
+    ], 4, 86, 66),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_compound_68',
+    isPracticeDrill: true,
+    title: '6/8 Compound Time Barcarolle',
+    composer: 'Rhythm Lab · Level 2',
+    level: 2,
+    unitId: 'L2U5',
+    key: { root: 7, mode: 'maj', label: 'G Major' },
+    bpm: 112,
+    beatsPerMeasure: 3,
+    timeSig: '6/8',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Feel 6/8 as TWO gentle rocking beats of three: "ONE-two-three, FOUR-five-six" — like a Venetian boat song!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[71,0,0.5,86,3],[72,0.5,0.5,84,4],[74,1,0.5,88,5],[71,1.5,0.5,84,3],[69,2,0.5,82,2],[67,2.5,0.5,82,1]], lh: [[43,0,1.5,66,5],[50,1.5,1.5,64,1]] },
+      { rh: [[69,0,0.5,84,2],[71,0.5,0.5,86,3],[72,1,0.5,88,4],[69,1.5,1.5,84,2]], lh: [[48,0,1.5,66,5],[55,1.5,1.5,64,1]] },
+      { rh: [[74,0,0.5,88,5],[72,0.5,0.5,86,4],[71,1,0.5,84,3],[69,1.5,0.5,84,2],[66,2,0.5,82,1],[69,2.5,0.5,84,2]], lh: [[50,0,1.5,66,2],[45,1.5,1.5,64,5]] },
+      { rh: [[67,0,3,86,1]], lh: [[43,0,1.5,68,5],[50,1.5,1.5,64,1]] },
+    ], 3, 86, 65),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_a_minor_scales',
+    isPracticeDrill: true,
+    title: 'A Harmonic Minor Scale (G♯ Leading Tone)',
+    composer: 'Scale Lab · Level 3',
+    level: 3,
+    unitId: 'L3U1',
+    key: { root: 9, mode: 'min', label: 'A Minor' },
+    bpm: 88,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Hear the exotic leap F → G♯ → A! Raising the 7th note to G♯ turns minor into Harmonic Minor (just like Für Elise & Arabesque).',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[69,0,1,84,1],[71,1,1,84,2],[72,2,1,86,3],[74,3,1,88,1]], lh: [[45,0,1,68,5],[47,1,1,66,4],[48,2,1,66,3],[50,3,1,66,2]] },
+      { rh: [[76,0,1,86,2],[77,1,1,88,3],[80,2,1,90,4],[81,3,1,92,5]], lh: [[52,0,1,68,1],[53,1,1,68,3],[56,2,1,70,2],[57,3,1,72,1]] },
+      { rh: [[81,0,1,92,5],[80,1,1,90,4],[77,2,1,88,3],[76,3,1,86,2]], lh: [[57,0,1,72,1],[56,1,1,70,2],[53,2,1,68,3],[52,3,1,68,1]] },
+      { rh: [[74,0,1,86,1],[72,1,1,86,3],[71,2,1,84,2],[69,3,1,88,1]], lh: [[50,0,1,66,2],[48,1,1,66,3],[47,2,1,66,4],[45,3,1,70,5]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_circle_scales',
+    isPracticeDrill: true,
+    title: 'Bb Major Scale (2♭: B♭, E♭) & Flat-Key Fingering',
+    composer: 'Scale Theory Lab · Level 4',
+    level: 4,
+    unitId: 'L4U2',
+    key: { root: 10, mode: 'maj', label: 'Bb Major' },
+    bpm: 88,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Flat-key rule: start on B♭ with finger 2 (RH) / 3 (LH), land thumb (1) on white keys C and F — effortless black-key ergonomics!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[70,0,1,86,2],[72,1,1,86,1],[74,2,1,86,2],[75,3,1,88,3]], lh: [[46,0,1,68,3],[48,1,1,66,2],[50,2,1,66,1],[51,3,1,68,4]] },
+      { rh: [[77,0,1,88,1],[79,1,1,88,2],[81,2,1,90,3],[82,3,1,92,4]], lh: [[53,0,1,68,3],[55,1,1,68,2],[57,2,1,68,1],[58,3,1,70,2]] },
+      { rh: [[82,0,1,92,4],[81,1,1,90,3],[79,2,1,88,2],[77,3,1,88,1]], lh: [[58,0,1,70,2],[57,1,1,68,1],[55,2,1,68,2],[53,3,1,68,3]] },
+      { rh: [[75,0,1,88,3],[74,1,1,86,2],[72,2,1,86,1],[70,3,1,88,2]], lh: [[51,0,1,68,4],[50,1,1,66,1],[48,2,1,66,2],[46,3,1,70,3]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
 ];
 
 function getRepertoirePiece(id) {
   if (!id) return null;
   return REPERTOIRE_PIECES.find(p => p.id === id) || null;
+}
+
+function getPracticeDrill(id) {
+  if (!id) return null;
+  return PRACTICE_DRILLS.find(d => d.id === id) || null;
 }
 
 // ============================================================================
@@ -11114,6 +11542,7 @@ function buildGrandStaffLayout(score, opts = {}) {
               displayAcc,
               dur: notationNum(rn.dur, 1),
               vel: notationNum(rn.vel, 80),
+              finger: (Number.isInteger(rn.finger) && rn.finger >= 1 && rn.finger <= 5) ? rn.finger : null,
               dx: 0,
             };
           });
@@ -11231,10 +11660,16 @@ function buildGrandStaffLayout(score, opts = {}) {
     });
   }
 
+  const tsMatch = typeof score?.timeSig === 'string' ? score.timeSig.trim().match(/^(\d+)\s*\/\s*(\d+)$/) : null;
+  const timeTop = tsMatch ? tsMatch[1] : String(beatsPerMeasure);
+  const timeBot = tsMatch ? tsMatch[2] : '4';
+
   return {
     title: score?.title || '',
     keySig,
     beatsPerMeasure,
+    timeTop,
+    timeBot,
     startBar,
     endBar,
     hand,
@@ -11373,10 +11808,12 @@ function renderGrandStaffSvg(score, opts = {}) {
     // Time Signature on First System
     if (sys.isFirstSystem) {
       const tx = sys.timeSigX;
-      svg += `<text x="${tx}" y="${geom.trebleTop + 13}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${beatsPerMeasure}</text>`;
-      svg += `<text x="${tx}" y="${geom.trebleTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">4</text>`;
-      svg += `<text x="${tx}" y="${geom.bassTop + 13}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${beatsPerMeasure}</text>`;
-      svg += `<text x="${tx}" y="${geom.bassTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">4</text>`;
+      const topNum = layout.timeTop || String(beatsPerMeasure);
+      const botNum = layout.timeBot || '4';
+      svg += `<text x="${tx}" y="${geom.trebleTop + 13}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${topNum}</text>`;
+      svg += `<text x="${tx}" y="${geom.trebleTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${botNum}</text>`;
+      svg += `<text x="${tx}" y="${geom.bassTop + 13}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${topNum}</text>`;
+      svg += `<text x="${tx}" y="${geom.bassTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${botNum}</text>`;
     }
 
     // Render Each Bar: Bar Number, Barline, Chord/Roman Theory Tags, Beams & Notes
@@ -11498,6 +11935,17 @@ function renderGrandStaffSvg(score, opts = {}) {
             const lblOpacity = cueMode === 'ghost' ? '0.45' : '0.82';
             const lblX = nx + (col.rhythm.dots > 0 ? 11.5 : 7);
             svg += `<text class="sheet-note-label" x="${lblX.toFixed(1)}" y="${(ny + 2.8).toFixed(1)}" font-size="7.6" font-weight="700" font-family="ui-monospace,monospace" fill="currentColor" opacity="${lblOpacity}">${n.label}</text>`;
+          }
+        }
+
+        // Crisp fingering number (1-5) for scales, reading drills & curated repertoire
+        if (cueMode !== 'memory' && !isMutedHand) {
+          const fingerNote = col.hand === 'lh' ? col.notes[0] : col.notes[col.notes.length - 1];
+          if (fingerNote && fingerNote.finger) {
+            const fy = col.hand === 'lh'
+              ? Math.max(col.maxY + 13, (col.rhythm.stem && !col.stemUp ? col.stemY2 + 10 : col.maxY + 13), geom.bassBottom + 12)
+              : Math.min(col.minY - 8, (col.rhythm.stem && col.stemUp ? col.stemY2 - 4 : col.minY - 8), geom.trebleTop - 3);
+            svg += `<text class="sheet-finger-num" x="${col.x.toFixed(1)}" y="${fy.toFixed(1)}" font-size="8.2" font-weight="700" text-anchor="middle" font-family="ui-monospace,monospace" fill="var(--muted-foreground)" opacity="0.9">${fingerNote.finger}</text>`;
           }
         }
 
@@ -11743,6 +12191,100 @@ const CURATED_PIECE_THEORY = {
       { symbol: 'Am', roman: 'i', role: 'Final Home', tip: 'Crisp staccato Authentic Cadence (V7 → i) in A Minor!' },
     ],
   },
+  midnight_blues_c: {
+    overview: 'Classic 12-Bar Blues in C (I7 – IV7 – I7 – V7 – IV7 – I7): every chord becomes a soulful Dominant 7th while the right hand slides the minor "blue 3rd" (E♭) into the major 3rd (E)!',
+    concepts: [
+      { unitId: 'L1U2', label: '3 Core Chord Jobs (I–IV–V)', why: 'The entire 12-Bar Blues is just C7 (I7), F7 (IV7), and G7 (V7)!' },
+      { unitId: 'L3U1', label: 'Dominant 7th Color', why: 'Adding the flat 7th (B♭ on C7, E♭ on F7) gives blues its unmistakable grit.' },
+      { unitId: 'L2U2', label: 'Walking Boogie Bass', why: 'LH walks C–E–G–A–B♭–A–G–E so the groove never stops moving.' },
+      { unitId: 'L3U3', label: 'Blue-Note Tension', why: 'Sliding E♭ → E (and A♭ → A on F7) creates expressive blues vocal bends on piano.' },
+    ],
+    sections: [
+      { title: 'Bars 1–4 · Home Groove (I7: C7)', summary: 'Four bars of C7 (I7) with a classic walking boogie LH bass (1–3–5–6–♭7–6–5–3) and E♭→E blue-note riffs on top.' },
+      { title: 'Bars 5–8 · Lift to IV7 & Return (F7 → C7)', summary: 'Bars 5–6 lift up to F7 (IV7) with the exact same boogie pattern transposed to F, then Bars 7–8 settle smoothly back to C7 (I7).' },
+      { title: 'Bars 9–12 · The Blues Turnaround (V7 → IV7 → I7 → V7)', summary: 'Classic blues climax: G7 (V7) steps down to F7 (IV7), resolves to C7 (I7), and hits G7 (V7) in Bar 12 to loop cleanly back to Bar 1!' },
+    ],
+    bars: [
+      { symbol: 'C7', roman: 'I7', role: 'Blues Home', tip: 'C7 (I7): slide E♭ → E on beat 2 while LH walks C–E–G–A!' },
+      { symbol: 'C7', roman: 'I7', role: 'Flat-7 Walk', tip: 'LH hits B♭ (the blues ♭7!) on beat 1 and walks right back down.' },
+      { symbol: 'C7', roman: 'I7', role: 'Blue Peak', tip: 'RH climbs to high C5 → B♭4 (♭7) → G4 over steady C–E–G–A bass.' },
+      { symbol: 'C7', roman: 'I7', role: 'Prep IV7', tip: 'Settles on C4 while the walking bass pulls you toward F7 next bar.' },
+      { symbol: 'F7', roman: 'IV7', role: 'Blues Lift', tip: 'F7 (IV7): same boogie shape moved up to F! Hear the A♭ → A blue slide.' },
+      { symbol: 'F7', roman: 'IV7', role: 'IV7 Flat-7', tip: 'LH touches E♭ (the ♭7 of F7) while RH leans on B♭4 → A4.' },
+      { symbol: 'C7', roman: 'I7', role: 'Return Home', tip: 'Back to C7 (I7): familiar opening riff returns like an old friend.' },
+      { symbol: 'C7', roman: 'I7', role: 'Climb to V7', tip: 'RH climbs G → B♭ → C5 building energy for the G7 climax!' },
+      { symbol: 'G7', roman: 'V7', role: 'Blues Climax', tip: 'G7 (V7): maximum blues tension! LH walks G–B–D–F (the dominant 7th).' },
+      { symbol: 'F7', roman: 'IV7', role: 'Step Down', tip: 'F7 (IV7): classic blues V7 → IV7 step-down before heading home.' },
+      { symbol: 'C7', roman: 'I7', role: 'Home Landing', tip: 'C7 (I7): crisp blue-note riff lands squarely back on C4.' },
+      { symbol: 'C7→G7', roman: 'I7→V7', role: 'Turnaround', tip: 'Blues Turnaround: C7 → G7 pulls you right back into Bar 1 for another chorus!' },
+    ],
+  },
+  beethoven_fur_elise: {
+    overview: 'Beethoven’s A Minor masterpiece blends Harmonic Minor (G♯ leading tone in E7 → Am), flowing broken-chord LH arpeggios, and a sudden warm burst into the Relative Major (C → G) in Bars 9–10.',
+    concepts: [
+      { unitId: 'L3U1', label: 'A Harmonic Minor (G♯)', why: 'Listen for the G♯ accidental in E7 pulling sharply back to A Minor.' },
+      { unitId: 'L2U3', label: 'Broken-Chord LH Arpeggios', why: 'LH rolls A–E–A and E–E–G♯ like a harp underneath the singing right hand.' },
+      { unitId: 'L3U3', label: 'E7 → Am Magnet', why: 'Every phrase hinges on the dominant E7 (V7) resolving cleanly into Am (i).' },
+      { unitId: 'L2U5', label: 'Graceful 3-Beat Pulse', why: 'Keep the 3-beat sway smooth and unhurried so both hands pass the arpeggio seamlessly.' },
+    ],
+    sections: [
+      { title: 'Iconic E–D♯–E Motif (i → V7 → i)', summary: 'The chromatic neighbor D♯5 ornaments E5 before dropping into rolling A Minor (i) → E7 (V7) → A Minor (i) arpeggios.' },
+      { title: 'Answering Phrase & Relative Major Lift (i → V7 → i → III)', summary: 'Same motif resolves warmly to A Minor in Bar 7, then Bar 8 pivots into sunny C Major (III — the Relative Major!).' },
+      { title: 'Relative Major Bridge (III → VII → i → V7)', summary: 'Bars 9–11 cascade down C → G → Am → E7 with singing octave-and-sixth leaps, pausing on E7 to bring the motif back!' },
+      { title: 'Tender Reprise & A Minor Close (i → V7 → i)', summary: 'The gentle arpeggio answers one last time and settles peacefully on a full A Minor (i) chord.' },
+    ],
+    bars: [
+      { symbol: 'E7', roman: 'V', role: 'Chromatic Motif', tip: 'D♯5 is a half-step lower neighbor teasing E5 — keep fingers 5 & 4 feather-light!' },
+      { symbol: 'Am', roman: 'i', role: 'Minor Home', tip: 'A Minor (i): LH rolls A2–E3–A3 and hands the arpeggio seamlessly up to RH C4–E4–A4.' },
+      { symbol: 'E7', roman: 'V7', role: 'Harmonic Magnet', tip: 'E7 (V7): spot G♯ in both hands! That harmonic-minor leading tone pulls toward A.' },
+      { symbol: 'Am', roman: 'i', role: 'Resolution', tip: 'A Minor (i): resolves cleanly to C5 before launching the E–D♯–E motif again.' },
+      { symbol: 'E7', roman: 'V', role: 'Motif Repeat', tip: 'Second E–D♯–E wave — shape it slightly softer like a gentle echo.' },
+      { symbol: 'Am', roman: 'i', role: 'Arpeggio Hand-Off', tip: 'Smooth LH A–E–A passing straight into RH C–E–A–B.' },
+      { symbol: 'E7→Am', roman: 'V7→i', role: 'Cadence Close', tip: 'Authentic Cadence (V7 → i): E7 resolves to settled A Minor on beat 2.5.' },
+      { symbol: 'C', roman: 'III', role: 'Relative Major', tip: 'Stepwise climb B–C–D–E opens into bright C Major (III — Relative Major of Am!).' },
+      { symbol: 'G', roman: 'VII', role: 'Sunny Bridge', tip: 'G Major (VII in Am, V of C): soaring G4 → F5 leap cascades gently down.' },
+      { symbol: 'Am', roman: 'i', role: 'Return to Minor', tip: 'A Minor (i): sequence steps one note lower (F4 → E5 → D5 → C5).' },
+      { symbol: 'E7', roman: 'V7', role: 'Dominant Pause', tip: 'E7 (V7): lands on B4 over E–E–G♯ bass, building quiet suspense.' },
+      { symbol: 'E7', roman: 'V', role: 'Motif Return', tip: 'Playful E–D♯–E returns directly out of the E7 dominant tension!' },
+      { symbol: 'Am', roman: 'i', role: 'Reprise Home', tip: 'Tender return to A Minor (i) arpeggio.' },
+      { symbol: 'E7', roman: 'V7', role: 'Final Lift', tip: 'Warm E7 (V7) preparing the closing cadence.' },
+      { symbol: 'E7→Am', roman: 'V7→i', role: 'Cadence Resolve', tip: 'C5 → B4 → A4 resolves gracefully over E7 → Am.' },
+      { symbol: 'Am', roman: 'i', role: 'Final Rest', tip: 'Complete A Minor (i) chord — let it bloom and fade cleanly.' },
+    ],
+  },
+  bach_prelude_c: {
+    overview: 'Every single bar of Bach’s Prelude in C Major (BWV 846) is ONE arpeggiated chord moving by ultra-smooth voice leading — the ultimate proof that classical reading and modern chord theory are the exact same language!',
+    concepts: [
+      { unitId: 'L2U3', label: 'Broken-Chord Pattern', why: 'Once your hands learn the 1-bar arpeggio shape, reading all 16 bars is pure chord shapes!' },
+      { unitId: 'L1U4', label: 'Smooth Voice Leading', why: 'Almost every bar changes just 1 or 2 notes while holding shared pedal tones.' },
+      { unitId: 'L3U1', label: '7th & Diminished Colors', why: 'Bach flows effortlessly through Dm7/C, G7/B, Cmaj7/B, Am7, D7, and B°7/F.' },
+      { unitId: 'L4U1', label: 'ii–V–I & Circle of 5ths', why: 'Bars 9–11 (Am7 → D7 → G) are a textbook ii–V–I modulation to G Major!' },
+    ],
+    sections: [
+      { title: 'Bars 1–4 · Pedal-Tone Opening (I → ii7/I → V7/7 → I)', summary: 'C stays anchored in the bass for Bars 1–2 (C → Dm7/C), dips half a step to B for G7/B, and glides right back to C!' },
+      { title: 'Bars 5–8 · Secondary Dominant Glow (vi/C → V7/V → V⁶ → Imaj7)', summary: 'C → Am/C → D7/C introduces F♯ (the V/V magnet pulling toward G Major!) resolving into G/B and shimmering Cmaj7/B.' },
+      { title: 'Bars 9–12 · Textbook ii–V–I in G + Diminished Twist', summary: 'Am7 → D7 → G is a pure jazz/classical ii–V–I! Then Bar 12 adds a mysterious C♯°7/G diminished chord.' },
+      { title: 'Bars 13–16 · Descending Bass Homeward (Dm/F → B°7/F → C/E → Fmaj7/E)', summary: 'Hear the slow stepwise bass descent G → F → E guiding the harmony gently back toward C Major.' },
+    ],
+    bars: [
+      { symbol: 'C', roman: 'I', role: 'Pure Home', tip: 'C Major (I): C–E–G–C–E arpeggio sets the tranquil, harp-like template.' },
+      { symbol: 'Dm7/C', roman: 'ii4/2', role: 'Pedal Tension', tip: 'Dm7 over C bass: holding C underneath Dm7 creates delicious, warm friction!' },
+      { symbol: 'G7/B', roman: 'V6/5', role: 'Half-Step Drop', tip: 'Bass drops a half step C → B (G7/B): F + B tritone pulls straight back to C!' },
+      { symbol: 'C', roman: 'I', role: 'Home Return', tip: 'Resolves seamlessly back to C Major (I) — notice how tiny each finger move was.' },
+      { symbol: 'Am/C', roman: 'vi⁶', role: 'Soaring Lift', tip: 'Am/C: bass stays on C while RH opens up to high A5 — pure shared-note magic!' },
+      { symbol: 'D7/C', roman: 'V4/2/V', role: 'Secondary Dom', tip: 'D7/C: F♯ enters! This secondary dominant (V/V) pulls your ear toward G Major.' },
+      { symbol: 'G/B', roman: 'V⁶', role: 'G Major Arrival', tip: 'C in the bass steps down to B, resolving D7/C cleanly into bright G/B!' },
+      { symbol: 'Cmaj7/B', roman: 'Imaj4/2', role: 'Lush Maj7', tip: 'Cmaj7/B: holding B under C–E–G creates a dreamy major-7th shimmer.' },
+      { symbol: 'Am7', roman: 'ii7 (of G)', role: 'ii–V–I Start', tip: 'Am7: starts a textbook ii7 → V7 → I cadence into G Major!' },
+      { symbol: 'D7', roman: 'V7/V', role: 'Dominant Pull', tip: 'D7: F♯ + C tritone pulls unmistakably into G Major next bar.' },
+      { symbol: 'G', roman: 'V', role: 'Cadence in G', tip: 'G Major: arrives warmly at the dominant key center (middle of the journey).' },
+      { symbol: 'C♯°7/G', roman: 'vii°7/ii', role: 'Diminished Color', tip: 'C♯°7 over G bass: eerie, symmetrical diminished 7th pulling smoothly into Dm!' },
+      { symbol: 'Dm/F', roman: 'ii⁶', role: 'Minor Warmth', tip: 'Dm/F: bass steps down G → F, resolving the diminished tension warmly.' },
+      { symbol: 'B°7/F', roman: 'vii°4/3', role: 'Magnet Tension', tip: 'B°7/F (A♭ + B): bittersweet diminished 7th pulling straight toward C/E!' },
+      { symbol: 'C/E', roman: 'I⁶', role: 'Stepwise Home', tip: 'C/E: bass steps down F → E into luminous 1st-inversion C Major.' },
+      { symbol: 'Fmaj7/E', roman: 'IVmaj4/2', role: 'Glowing Close', tip: 'Fmaj7/E: holding E under F–A–C creates one of the warmest chords in Bach!' },
+    ],
+  },
 };
 
 function resolveUnitDay(courseUnits, unitId) {
@@ -11803,6 +12345,32 @@ function analyzePieceTheory(piece, courseUnits = []) {
       sections: curated.sections,
       concepts,
       chordMarkers,
+    };
+  }
+
+  // Practice Drills (Scales, Sight-Reading, Rhythm): avoid spurious stacked-chord labels on stepwise scale lines
+  if (piece?.isPracticeDrill) {
+    const cue = piece.audiateCue || piece.goal || 'Follow the 1–5 finger numbers above Treble and below Bass in Wait-Mode first.';
+    const bars = Array.from({ length: totalBars }, (_, idx) => ({
+      symbol: '',
+      roman: '',
+      role: 'Technique',
+      tip: `Bar ${idx + 1}: ${cue}`,
+    }));
+    const parentUnit = Array.isArray(courseUnits) ? courseUnits.find(u => u.id === piece.unitId) : null;
+    const concepts = parentUnit ? [{
+      unitId: parentUnit.id,
+      day: parentUnit.day,
+      title: parentUnit.title,
+      why: cue,
+    }] : [];
+    return {
+      keyLabel: keyObj.label,
+      overview: `${piece.title} (${keyObj.label}) — ${cue}`,
+      bars,
+      sections: [{ startBar: 1, endBar: totalBars, title: piece.title, summary: cue }],
+      concepts,
+      chordMarkers: [],
     };
   }
 
@@ -12125,6 +12693,7 @@ function initApp() {
     songSheetScore: null,
     songSheetCacheKey: '',
     repImportedPiece: null,
+    repActiveDrill: false,
     repShowPrepSteps: false,
     repHand: 'both', // 'lh' | 'rh' | 'both'
     repMode: 'wait', // 'wait' | 'flow'
@@ -12976,6 +13545,7 @@ function initApp() {
         stopPiecePlayback(true);
         state.activeSessionBlockId = block.id;
         state.repImportedPiece = null;
+        state.repActiveDrill = false;
         state.repShowPrepSteps = false;
         state.repSectionIdx = -1;
         state.repLiveStatus = '';
@@ -13049,6 +13619,7 @@ function initApp() {
         stopArrangedSong();
         stopMidiPlayback();
         state.repImportedPiece = { ...drill, isAiDrill: true, profileId: drill.profileId || pid };
+        state.repActiveDrill = false;
         state.repShowPrepSteps = false;
         state.repSectionIdx = -1;
         state.repMode = 'wait';
@@ -13194,6 +13765,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       stopArrangedSong();
       stopMidiPlayback();
       state.repImportedPiece = etude;
+      state.repActiveDrill = false;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repMode = 'wait';
@@ -13403,6 +13975,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     clearLessonDemoTimer(true);
     stopPiecePlayback(true);
     state.repImportedPiece = null;
+    state.repActiveDrill = false;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.repLiveStatus = '';
@@ -13613,6 +14186,9 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     if (unit && unit.kind === 'repertoire' && unit.repertoireId) {
       return getRepertoirePiece(unit.repertoireId);
     }
+    if (state.repActiveDrill && unit && unit.drillId) {
+      return getPracticeDrill(unit.drillId);
+    }
     return null;
   }
 
@@ -13770,6 +14346,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       if (state.tab !== 'coach') switchTab('coach');
       jumpToCourseUnit(src.day || state.currentDay, 0);
       if (src.importedPiece) state.repImportedPiece = src.importedPiece;
+      state.repActiveDrill = !!src.activeDrill;
       state.repSectionIdx = Number.isFinite(src.sectionIdx) ? src.sectionIdx : -1;
       state.repShowPrepSteps = false;
       renderCoachTab();
@@ -13905,6 +14482,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       kind: 'piece',
       day: state.currentDay,
       importedPiece: state.repImportedPiece,
+      activeDrill: state.repActiveDrill,
       sectionIdx: state.repSectionIdx,
       label: piece.title,
       why: c.why,
@@ -13916,7 +14494,8 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'C Major');
     const metaEl = $('repSheetMeta');
     if (metaEl) {
-      metaEl.textContent = `${sec.label} · ${keyLabel} · ${piece.beatsPerMeasure || 4}/4 · ${cueLabels[state.cueFadingMode] || 'Full'}`;
+      const meterTxt = piece.timeSig || `${piece.beatsPerMeasure || 4}/4`;
+      metaEl.textContent = `${sec.label} · ${keyLabel} · ${meterTxt} · ${cueLabels[state.cueFadingMode] || 'Full'}`;
     }
     const hintEl = $('repSheetCueHint');
     if (hintEl) {
@@ -13943,19 +14522,39 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
   function renderRepertoirePanel() {
     const piece = getActiveRepertoirePiece();
+    const unit = COURSE_UNITS[state.currentDay - 1];
     const repPanel = $('repertoirePanel');
     const interCard = $('coachInteractiveCard');
     const openPieceBtn = $('coachOpenPieceBtn');
     const showRep = !!piece && !state.repShowPrepSteps;
+    const hasLaunchableScore = !!piece || !!(unit && (unit.repertoireId || unit.drillId));
 
     if (repPanel) repPanel.classList.toggle('hidden', !showRep);
     if (interCard) interCard.classList.toggle('hidden', showRep);
-    if (openPieceBtn) openPieceBtn.classList.toggle('hidden', !piece || showRep);
+    if (openPieceBtn) {
+      openPieceBtn.classList.toggle('hidden', !hasLaunchableScore || showRep);
+      if (hasLaunchableScore && !showRep) {
+        openPieceBtn.textContent = (unit && unit.kind === 'repertoire')
+          ? '🎼 Open Piece Player'
+          : (unit?.drillLabel || '🎼 Open Practice Drill');
+      }
+    }
 
     if (!piece || !showRep) return false;
 
+    const kindBadge = $('repPieceKindBadge');
+    if (kindBadge) {
+      kindBadge.textContent = piece.isPracticeDrill
+        ? '🎹 Scale / Reading Drill'
+        : (piece.isAiDrill ? '✨ AI 4-Bar Drill' : '🎼 Classical / Blues Piece');
+    }
+    const prepToggleBtn = $('repPrepToggleBtn');
+    if (prepToggleBtn) {
+      prepToggleBtn.textContent = piece.isPracticeDrill ? '← Back to Lesson' : 'Prep Steps ▾';
+    }
+
     const sec = getActiveRepSectionBounds(piece);
-    const meterLabel = `${piece.beatsPerMeasure || 4}/4`;
+    const meterLabel = piece.timeSig || `${piece.beatsPerMeasure || 4}/4`;
     const effectiveBpm = Math.round((piece.bpm || 100) * state.repSpeed);
     const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'Classical');
     $('repPieceTitle').textContent = piece.title;
@@ -14419,6 +15018,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       const parsed = parseStandardMidiFile(buf, file.name || 'Imported MIDI');
       stopPiecePlayback(true);
       state.repImportedPiece = parsed;
+      state.repActiveDrill = false;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repLiveStatus = `✓ Loaded "${parsed.title}" (${parsed.notes.length} notes, ${parsed.totalBars} bars, ${parsed.bpm} BPM). Tap ▶ Practice!`;
@@ -16825,6 +17425,7 @@ ${baseChart}`,
     state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
     if (state.repImportedPiece?.profileId && state.repImportedPiece.profileId !== state.activeProfile) {
       state.repImportedPiece = null;
+      state.repActiveDrill = false;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repLiveStatus = '';
@@ -17117,6 +17718,7 @@ ${baseChart}`,
       state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
       state.lessonStepIdx = 0;
       state.activeSessionBlockId = null;
+      state.repActiveDrill = false;
       state.repShowPrepSteps = false;
       state.repImportedPiece = null;
       state.repSectionIdx = -1;
@@ -17238,10 +17840,21 @@ ${baseChart}`,
   });
   $('repPrepToggleBtn').addEventListener('click', () => {
     stopPiecePlayback();
-    state.repShowPrepSteps = true;
+    if (state.repActiveDrill) {
+      state.repActiveDrill = false;
+      state.repShowPrepSteps = false;
+    } else {
+      state.repShowPrepSteps = true;
+    }
     renderCoachTab();
   });
   $('coachOpenPieceBtn').addEventListener('click', () => {
+    const unit = COURSE_UNITS[state.currentDay - 1];
+    if (unit && unit.drillId && unit.kind !== 'repertoire') {
+      state.repActiveDrill = true;
+      state.repSectionIdx = -1;
+      state.repLiveStatus = '';
+    }
     state.repShowPrepSteps = false;
     renderCoachTab();
   });
@@ -17283,6 +17896,7 @@ ${baseChart}`,
     if (!state.placementResult || typeof state.placementResult.unitIndex !== 'number') return;
     stopPiecePlayback(true);
     state.repImportedPiece = null;
+    state.repActiveDrill = false;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
@@ -17734,6 +18348,7 @@ ${baseChart}`,
     state.aiSessionPlanOpen = false;
     state.cueFadingMode = 'full';
     state.repImportedPiece = null;
+    state.repActiveDrill = false;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.repLiveStatus = '';

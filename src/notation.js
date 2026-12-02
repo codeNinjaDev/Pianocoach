@@ -423,6 +423,7 @@ export function buildGrandStaffLayout(score, opts = {}) {
               displayAcc,
               dur: notationNum(rn.dur, 1),
               vel: notationNum(rn.vel, 80),
+              finger: (Number.isInteger(rn.finger) && rn.finger >= 1 && rn.finger <= 5) ? rn.finger : null,
               dx: 0,
             };
           });
@@ -540,10 +541,16 @@ export function buildGrandStaffLayout(score, opts = {}) {
     });
   }
 
+  const tsMatch = typeof score?.timeSig === 'string' ? score.timeSig.trim().match(/^(\d+)\s*\/\s*(\d+)$/) : null;
+  const timeTop = tsMatch ? tsMatch[1] : String(beatsPerMeasure);
+  const timeBot = tsMatch ? tsMatch[2] : '4';
+
   return {
     title: score?.title || '',
     keySig,
     beatsPerMeasure,
+    timeTop,
+    timeBot,
     startBar,
     endBar,
     hand,
@@ -682,10 +689,12 @@ export function renderGrandStaffSvg(score, opts = {}) {
     // Time Signature on First System
     if (sys.isFirstSystem) {
       const tx = sys.timeSigX;
-      svg += `<text x="${tx}" y="${geom.trebleTop + 13}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${beatsPerMeasure}</text>`;
-      svg += `<text x="${tx}" y="${geom.trebleTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">4</text>`;
-      svg += `<text x="${tx}" y="${geom.bassTop + 13}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${beatsPerMeasure}</text>`;
-      svg += `<text x="${tx}" y="${geom.bassTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">4</text>`;
+      const topNum = layout.timeTop || String(beatsPerMeasure);
+      const botNum = layout.timeBot || '4';
+      svg += `<text x="${tx}" y="${geom.trebleTop + 13}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${topNum}</text>`;
+      svg += `<text x="${tx}" y="${geom.trebleTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${botNum}</text>`;
+      svg += `<text x="${tx}" y="${geom.bassTop + 13}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${topNum}</text>`;
+      svg += `<text x="${tx}" y="${geom.bassTop + 28}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.85">${botNum}</text>`;
     }
 
     // Render Each Bar: Bar Number, Barline, Chord/Roman Theory Tags, Beams & Notes
@@ -807,6 +816,17 @@ export function renderGrandStaffSvg(score, opts = {}) {
             const lblOpacity = cueMode === 'ghost' ? '0.45' : '0.82';
             const lblX = nx + (col.rhythm.dots > 0 ? 11.5 : 7);
             svg += `<text class="sheet-note-label" x="${lblX.toFixed(1)}" y="${(ny + 2.8).toFixed(1)}" font-size="7.6" font-weight="700" font-family="ui-monospace,monospace" fill="currentColor" opacity="${lblOpacity}">${n.label}</text>`;
+          }
+        }
+
+        // Crisp fingering number (1-5) for scales, reading drills & curated repertoire
+        if (cueMode !== 'memory' && !isMutedHand) {
+          const fingerNote = col.hand === 'lh' ? col.notes[0] : col.notes[col.notes.length - 1];
+          if (fingerNote && fingerNote.finger) {
+            const fy = col.hand === 'lh'
+              ? Math.max(col.maxY + 13, (col.rhythm.stem && !col.stemUp ? col.stemY2 + 10 : col.maxY + 13), geom.bassBottom + 12)
+              : Math.min(col.minY - 8, (col.rhythm.stem && col.stemUp ? col.stemY2 - 4 : col.minY - 8), geom.trebleTop - 3);
+            svg += `<text class="sheet-finger-num" x="${col.x.toFixed(1)}" y="${fy.toFixed(1)}" font-size="8.2" font-weight="700" text-anchor="middle" font-family="ui-monospace,monospace" fill="var(--muted-foreground)" opacity="0.9">${fingerNote.finger}</text>`;
           }
         }
 
@@ -1052,6 +1072,100 @@ const CURATED_PIECE_THEORY = {
       { symbol: 'Am', roman: 'i', role: 'Final Home', tip: 'Crisp staccato Authentic Cadence (V7 → i) in A Minor!' },
     ],
   },
+  midnight_blues_c: {
+    overview: 'Classic 12-Bar Blues in C (I7 – IV7 – I7 – V7 – IV7 – I7): every chord becomes a soulful Dominant 7th while the right hand slides the minor "blue 3rd" (E♭) into the major 3rd (E)!',
+    concepts: [
+      { unitId: 'L1U2', label: '3 Core Chord Jobs (I–IV–V)', why: 'The entire 12-Bar Blues is just C7 (I7), F7 (IV7), and G7 (V7)!' },
+      { unitId: 'L3U1', label: 'Dominant 7th Color', why: 'Adding the flat 7th (B♭ on C7, E♭ on F7) gives blues its unmistakable grit.' },
+      { unitId: 'L2U2', label: 'Walking Boogie Bass', why: 'LH walks C–E–G–A–B♭–A–G–E so the groove never stops moving.' },
+      { unitId: 'L3U3', label: 'Blue-Note Tension', why: 'Sliding E♭ → E (and A♭ → A on F7) creates expressive blues vocal bends on piano.' },
+    ],
+    sections: [
+      { title: 'Bars 1–4 · Home Groove (I7: C7)', summary: 'Four bars of C7 (I7) with a classic walking boogie LH bass (1–3–5–6–♭7–6–5–3) and E♭→E blue-note riffs on top.' },
+      { title: 'Bars 5–8 · Lift to IV7 & Return (F7 → C7)', summary: 'Bars 5–6 lift up to F7 (IV7) with the exact same boogie pattern transposed to F, then Bars 7–8 settle smoothly back to C7 (I7).' },
+      { title: 'Bars 9–12 · The Blues Turnaround (V7 → IV7 → I7 → V7)', summary: 'Classic blues climax: G7 (V7) steps down to F7 (IV7), resolves to C7 (I7), and hits G7 (V7) in Bar 12 to loop cleanly back to Bar 1!' },
+    ],
+    bars: [
+      { symbol: 'C7', roman: 'I7', role: 'Blues Home', tip: 'C7 (I7): slide E♭ → E on beat 2 while LH walks C–E–G–A!' },
+      { symbol: 'C7', roman: 'I7', role: 'Flat-7 Walk', tip: 'LH hits B♭ (the blues ♭7!) on beat 1 and walks right back down.' },
+      { symbol: 'C7', roman: 'I7', role: 'Blue Peak', tip: 'RH climbs to high C5 → B♭4 (♭7) → G4 over steady C–E–G–A bass.' },
+      { symbol: 'C7', roman: 'I7', role: 'Prep IV7', tip: 'Settles on C4 while the walking bass pulls you toward F7 next bar.' },
+      { symbol: 'F7', roman: 'IV7', role: 'Blues Lift', tip: 'F7 (IV7): same boogie shape moved up to F! Hear the A♭ → A blue slide.' },
+      { symbol: 'F7', roman: 'IV7', role: 'IV7 Flat-7', tip: 'LH touches E♭ (the ♭7 of F7) while RH leans on B♭4 → A4.' },
+      { symbol: 'C7', roman: 'I7', role: 'Return Home', tip: 'Back to C7 (I7): familiar opening riff returns like an old friend.' },
+      { symbol: 'C7', roman: 'I7', role: 'Climb to V7', tip: 'RH climbs G → B♭ → C5 building energy for the G7 climax!' },
+      { symbol: 'G7', roman: 'V7', role: 'Blues Climax', tip: 'G7 (V7): maximum blues tension! LH walks G–B–D–F (the dominant 7th).' },
+      { symbol: 'F7', roman: 'IV7', role: 'Step Down', tip: 'F7 (IV7): classic blues V7 → IV7 step-down before heading home.' },
+      { symbol: 'C7', roman: 'I7', role: 'Home Landing', tip: 'C7 (I7): crisp blue-note riff lands squarely back on C4.' },
+      { symbol: 'C7→G7', roman: 'I7→V7', role: 'Turnaround', tip: 'Blues Turnaround: C7 → G7 pulls you right back into Bar 1 for another chorus!' },
+    ],
+  },
+  beethoven_fur_elise: {
+    overview: 'Beethoven’s A Minor masterpiece blends Harmonic Minor (G♯ leading tone in E7 → Am), flowing broken-chord LH arpeggios, and a sudden warm burst into the Relative Major (C → G) in Bars 9–10.',
+    concepts: [
+      { unitId: 'L3U1', label: 'A Harmonic Minor (G♯)', why: 'Listen for the G♯ accidental in E7 pulling sharply back to A Minor.' },
+      { unitId: 'L2U3', label: 'Broken-Chord LH Arpeggios', why: 'LH rolls A–E–A and E–E–G♯ like a harp underneath the singing right hand.' },
+      { unitId: 'L3U3', label: 'E7 → Am Magnet', why: 'Every phrase hinges on the dominant E7 (V7) resolving cleanly into Am (i).' },
+      { unitId: 'L2U5', label: 'Graceful 3-Beat Pulse', why: 'Keep the 3-beat sway smooth and unhurried so both hands pass the arpeggio seamlessly.' },
+    ],
+    sections: [
+      { title: 'Iconic E–D♯–E Motif (i → V7 → i)', summary: 'The chromatic neighbor D♯5 ornaments E5 before dropping into rolling A Minor (i) → E7 (V7) → A Minor (i) arpeggios.' },
+      { title: 'Answering Phrase & Relative Major Lift (i → V7 → i → III)', summary: 'Same motif resolves warmly to A Minor in Bar 7, then Bar 8 pivots into sunny C Major (III — the Relative Major!).' },
+      { title: 'Relative Major Bridge (III → VII → i → V7)', summary: 'Bars 9–11 cascade down C → G → Am → E7 with singing octave-and-sixth leaps, pausing on E7 to bring the motif back!' },
+      { title: 'Tender Reprise & A Minor Close (i → V7 → i)', summary: 'The gentle arpeggio answers one last time and settles peacefully on a full A Minor (i) chord.' },
+    ],
+    bars: [
+      { symbol: 'E7', roman: 'V', role: 'Chromatic Motif', tip: 'D♯5 is a half-step lower neighbor teasing E5 — keep fingers 5 & 4 feather-light!' },
+      { symbol: 'Am', roman: 'i', role: 'Minor Home', tip: 'A Minor (i): LH rolls A2–E3–A3 and hands the arpeggio seamlessly up to RH C4–E4–A4.' },
+      { symbol: 'E7', roman: 'V7', role: 'Harmonic Magnet', tip: 'E7 (V7): spot G♯ in both hands! That harmonic-minor leading tone pulls toward A.' },
+      { symbol: 'Am', roman: 'i', role: 'Resolution', tip: 'A Minor (i): resolves cleanly to C5 before launching the E–D♯–E motif again.' },
+      { symbol: 'E7', roman: 'V', role: 'Motif Repeat', tip: 'Second E–D♯–E wave — shape it slightly softer like a gentle echo.' },
+      { symbol: 'Am', roman: 'i', role: 'Arpeggio Hand-Off', tip: 'Smooth LH A–E–A passing straight into RH C–E–A–B.' },
+      { symbol: 'E7→Am', roman: 'V7→i', role: 'Cadence Close', tip: 'Authentic Cadence (V7 → i): E7 resolves to settled A Minor on beat 2.5.' },
+      { symbol: 'C', roman: 'III', role: 'Relative Major', tip: 'Stepwise climb B–C–D–E opens into bright C Major (III — Relative Major of Am!).' },
+      { symbol: 'G', roman: 'VII', role: 'Sunny Bridge', tip: 'G Major (VII in Am, V of C): soaring G4 → F5 leap cascades gently down.' },
+      { symbol: 'Am', roman: 'i', role: 'Return to Minor', tip: 'A Minor (i): sequence steps one note lower (F4 → E5 → D5 → C5).' },
+      { symbol: 'E7', roman: 'V7', role: 'Dominant Pause', tip: 'E7 (V7): lands on B4 over E–E–G♯ bass, building quiet suspense.' },
+      { symbol: 'E7', roman: 'V', role: 'Motif Return', tip: 'Playful E–D♯–E returns directly out of the E7 dominant tension!' },
+      { symbol: 'Am', roman: 'i', role: 'Reprise Home', tip: 'Tender return to A Minor (i) arpeggio.' },
+      { symbol: 'E7', roman: 'V7', role: 'Final Lift', tip: 'Warm E7 (V7) preparing the closing cadence.' },
+      { symbol: 'E7→Am', roman: 'V7→i', role: 'Cadence Resolve', tip: 'C5 → B4 → A4 resolves gracefully over E7 → Am.' },
+      { symbol: 'Am', roman: 'i', role: 'Final Rest', tip: 'Complete A Minor (i) chord — let it bloom and fade cleanly.' },
+    ],
+  },
+  bach_prelude_c: {
+    overview: 'Every single bar of Bach’s Prelude in C Major (BWV 846) is ONE arpeggiated chord moving by ultra-smooth voice leading — the ultimate proof that classical reading and modern chord theory are the exact same language!',
+    concepts: [
+      { unitId: 'L2U3', label: 'Broken-Chord Pattern', why: 'Once your hands learn the 1-bar arpeggio shape, reading all 16 bars is pure chord shapes!' },
+      { unitId: 'L1U4', label: 'Smooth Voice Leading', why: 'Almost every bar changes just 1 or 2 notes while holding shared pedal tones.' },
+      { unitId: 'L3U1', label: '7th & Diminished Colors', why: 'Bach flows effortlessly through Dm7/C, G7/B, Cmaj7/B, Am7, D7, and B°7/F.' },
+      { unitId: 'L4U1', label: 'ii–V–I & Circle of 5ths', why: 'Bars 9–11 (Am7 → D7 → G) are a textbook ii–V–I modulation to G Major!' },
+    ],
+    sections: [
+      { title: 'Bars 1–4 · Pedal-Tone Opening (I → ii7/I → V7/7 → I)', summary: 'C stays anchored in the bass for Bars 1–2 (C → Dm7/C), dips half a step to B for G7/B, and glides right back to C!' },
+      { title: 'Bars 5–8 · Secondary Dominant Glow (vi/C → V7/V → V⁶ → Imaj7)', summary: 'C → Am/C → D7/C introduces F♯ (the V/V magnet pulling toward G Major!) resolving into G/B and shimmering Cmaj7/B.' },
+      { title: 'Bars 9–12 · Textbook ii–V–I in G + Diminished Twist', summary: 'Am7 → D7 → G is a pure jazz/classical ii–V–I! Then Bar 12 adds a mysterious C♯°7/G diminished chord.' },
+      { title: 'Bars 13–16 · Descending Bass Homeward (Dm/F → B°7/F → C/E → Fmaj7/E)', summary: 'Hear the slow stepwise bass descent G → F → E guiding the harmony gently back toward C Major.' },
+    ],
+    bars: [
+      { symbol: 'C', roman: 'I', role: 'Pure Home', tip: 'C Major (I): C–E–G–C–E arpeggio sets the tranquil, harp-like template.' },
+      { symbol: 'Dm7/C', roman: 'ii4/2', role: 'Pedal Tension', tip: 'Dm7 over C bass: holding C underneath Dm7 creates delicious, warm friction!' },
+      { symbol: 'G7/B', roman: 'V6/5', role: 'Half-Step Drop', tip: 'Bass drops a half step C → B (G7/B): F + B tritone pulls straight back to C!' },
+      { symbol: 'C', roman: 'I', role: 'Home Return', tip: 'Resolves seamlessly back to C Major (I) — notice how tiny each finger move was.' },
+      { symbol: 'Am/C', roman: 'vi⁶', role: 'Soaring Lift', tip: 'Am/C: bass stays on C while RH opens up to high A5 — pure shared-note magic!' },
+      { symbol: 'D7/C', roman: 'V4/2/V', role: 'Secondary Dom', tip: 'D7/C: F♯ enters! This secondary dominant (V/V) pulls your ear toward G Major.' },
+      { symbol: 'G/B', roman: 'V⁶', role: 'G Major Arrival', tip: 'C in the bass steps down to B, resolving D7/C cleanly into bright G/B!' },
+      { symbol: 'Cmaj7/B', roman: 'Imaj4/2', role: 'Lush Maj7', tip: 'Cmaj7/B: holding B under C–E–G creates a dreamy major-7th shimmer.' },
+      { symbol: 'Am7', roman: 'ii7 (of G)', role: 'ii–V–I Start', tip: 'Am7: starts a textbook ii7 → V7 → I cadence into G Major!' },
+      { symbol: 'D7', roman: 'V7/V', role: 'Dominant Pull', tip: 'D7: F♯ + C tritone pulls unmistakably into G Major next bar.' },
+      { symbol: 'G', roman: 'V', role: 'Cadence in G', tip: 'G Major: arrives warmly at the dominant key center (middle of the journey).' },
+      { symbol: 'C♯°7/G', roman: 'vii°7/ii', role: 'Diminished Color', tip: 'C♯°7 over G bass: eerie, symmetrical diminished 7th pulling smoothly into Dm!' },
+      { symbol: 'Dm/F', roman: 'ii⁶', role: 'Minor Warmth', tip: 'Dm/F: bass steps down G → F, resolving the diminished tension warmly.' },
+      { symbol: 'B°7/F', roman: 'vii°4/3', role: 'Magnet Tension', tip: 'B°7/F (A♭ + B): bittersweet diminished 7th pulling straight toward C/E!' },
+      { symbol: 'C/E', roman: 'I⁶', role: 'Stepwise Home', tip: 'C/E: bass steps down F → E into luminous 1st-inversion C Major.' },
+      { symbol: 'Fmaj7/E', roman: 'IVmaj4/2', role: 'Glowing Close', tip: 'Fmaj7/E: holding E under F–A–C creates one of the warmest chords in Bach!' },
+    ],
+  },
 };
 
 function resolveUnitDay(courseUnits, unitId) {
@@ -1112,6 +1226,32 @@ export function analyzePieceTheory(piece, courseUnits = []) {
       sections: curated.sections,
       concepts,
       chordMarkers,
+    };
+  }
+
+  // Practice Drills (Scales, Sight-Reading, Rhythm): avoid spurious stacked-chord labels on stepwise scale lines
+  if (piece?.isPracticeDrill) {
+    const cue = piece.audiateCue || piece.goal || 'Follow the 1–5 finger numbers above Treble and below Bass in Wait-Mode first.';
+    const bars = Array.from({ length: totalBars }, (_, idx) => ({
+      symbol: '',
+      roman: '',
+      role: 'Technique',
+      tip: `Bar ${idx + 1}: ${cue}`,
+    }));
+    const parentUnit = Array.isArray(courseUnits) ? courseUnits.find(u => u.id === piece.unitId) : null;
+    const concepts = parentUnit ? [{
+      unitId: parentUnit.id,
+      day: parentUnit.day,
+      title: parentUnit.title,
+      why: cue,
+    }] : [];
+    return {
+      keyLabel: keyObj.label,
+      overview: `${piece.title} (${keyObj.label}) — ${cue}`,
+      bars,
+      sections: [{ startBar: 1, endBar: totalBars, title: piece.title, summary: cue }],
+      concepts,
+      chordMarkers: [],
     };
   }
 

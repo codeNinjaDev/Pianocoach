@@ -81,6 +81,7 @@ import {
 import {
   REPERTOIRE_PIECES,
   getRepertoirePiece,
+  getPracticeDrill,
   parseStandardMidiFile,
   createPieceSession,
   resolveNextCueMode,
@@ -225,6 +226,7 @@ export function initApp() {
     songSheetScore: null,
     songSheetCacheKey: '',
     repImportedPiece: null,
+    repActiveDrill: false,
     repShowPrepSteps: false,
     repHand: 'both', // 'lh' | 'rh' | 'both'
     repMode: 'wait', // 'wait' | 'flow'
@@ -1076,6 +1078,7 @@ export function initApp() {
         stopPiecePlayback(true);
         state.activeSessionBlockId = block.id;
         state.repImportedPiece = null;
+        state.repActiveDrill = false;
         state.repShowPrepSteps = false;
         state.repSectionIdx = -1;
         state.repLiveStatus = '';
@@ -1149,6 +1152,7 @@ export function initApp() {
         stopArrangedSong();
         stopMidiPlayback();
         state.repImportedPiece = { ...drill, isAiDrill: true, profileId: drill.profileId || pid };
+        state.repActiveDrill = false;
         state.repShowPrepSteps = false;
         state.repSectionIdx = -1;
         state.repMode = 'wait';
@@ -1294,6 +1298,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       stopArrangedSong();
       stopMidiPlayback();
       state.repImportedPiece = etude;
+      state.repActiveDrill = false;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repMode = 'wait';
@@ -1503,6 +1508,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     clearLessonDemoTimer(true);
     stopPiecePlayback(true);
     state.repImportedPiece = null;
+    state.repActiveDrill = false;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.repLiveStatus = '';
@@ -1713,6 +1719,9 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     if (unit && unit.kind === 'repertoire' && unit.repertoireId) {
       return getRepertoirePiece(unit.repertoireId);
     }
+    if (state.repActiveDrill && unit && unit.drillId) {
+      return getPracticeDrill(unit.drillId);
+    }
     return null;
   }
 
@@ -1870,6 +1879,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       if (state.tab !== 'coach') switchTab('coach');
       jumpToCourseUnit(src.day || state.currentDay, 0);
       if (src.importedPiece) state.repImportedPiece = src.importedPiece;
+      state.repActiveDrill = !!src.activeDrill;
       state.repSectionIdx = Number.isFinite(src.sectionIdx) ? src.sectionIdx : -1;
       state.repShowPrepSteps = false;
       renderCoachTab();
@@ -2005,6 +2015,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       kind: 'piece',
       day: state.currentDay,
       importedPiece: state.repImportedPiece,
+      activeDrill: state.repActiveDrill,
       sectionIdx: state.repSectionIdx,
       label: piece.title,
       why: c.why,
@@ -2016,7 +2027,8 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'C Major');
     const metaEl = $('repSheetMeta');
     if (metaEl) {
-      metaEl.textContent = `${sec.label} · ${keyLabel} · ${piece.beatsPerMeasure || 4}/4 · ${cueLabels[state.cueFadingMode] || 'Full'}`;
+      const meterTxt = piece.timeSig || `${piece.beatsPerMeasure || 4}/4`;
+      metaEl.textContent = `${sec.label} · ${keyLabel} · ${meterTxt} · ${cueLabels[state.cueFadingMode] || 'Full'}`;
     }
     const hintEl = $('repSheetCueHint');
     if (hintEl) {
@@ -2043,19 +2055,39 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
 
   function renderRepertoirePanel() {
     const piece = getActiveRepertoirePiece();
+    const unit = COURSE_UNITS[state.currentDay - 1];
     const repPanel = $('repertoirePanel');
     const interCard = $('coachInteractiveCard');
     const openPieceBtn = $('coachOpenPieceBtn');
     const showRep = !!piece && !state.repShowPrepSteps;
+    const hasLaunchableScore = !!piece || !!(unit && (unit.repertoireId || unit.drillId));
 
     if (repPanel) repPanel.classList.toggle('hidden', !showRep);
     if (interCard) interCard.classList.toggle('hidden', showRep);
-    if (openPieceBtn) openPieceBtn.classList.toggle('hidden', !piece || showRep);
+    if (openPieceBtn) {
+      openPieceBtn.classList.toggle('hidden', !hasLaunchableScore || showRep);
+      if (hasLaunchableScore && !showRep) {
+        openPieceBtn.textContent = (unit && unit.kind === 'repertoire')
+          ? '🎼 Open Piece Player'
+          : (unit?.drillLabel || '🎼 Open Practice Drill');
+      }
+    }
 
     if (!piece || !showRep) return false;
 
+    const kindBadge = $('repPieceKindBadge');
+    if (kindBadge) {
+      kindBadge.textContent = piece.isPracticeDrill
+        ? '🎹 Scale / Reading Drill'
+        : (piece.isAiDrill ? '✨ AI 4-Bar Drill' : '🎼 Classical / Blues Piece');
+    }
+    const prepToggleBtn = $('repPrepToggleBtn');
+    if (prepToggleBtn) {
+      prepToggleBtn.textContent = piece.isPracticeDrill ? '← Back to Lesson' : 'Prep Steps ▾';
+    }
+
     const sec = getActiveRepSectionBounds(piece);
-    const meterLabel = `${piece.beatsPerMeasure || 4}/4`;
+    const meterLabel = piece.timeSig || `${piece.beatsPerMeasure || 4}/4`;
     const effectiveBpm = Math.round((piece.bpm || 100) * state.repSpeed);
     const keyLabel = typeof piece.key === 'string' ? piece.key : (piece.key?.label || 'Classical');
     $('repPieceTitle').textContent = piece.title;
@@ -2519,6 +2551,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       const parsed = parseStandardMidiFile(buf, file.name || 'Imported MIDI');
       stopPiecePlayback(true);
       state.repImportedPiece = parsed;
+      state.repActiveDrill = false;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repLiveStatus = `✓ Loaded "${parsed.title}" (${parsed.notes.length} notes, ${parsed.totalBars} bars, ${parsed.bpm} BPM). Tap ▶ Practice!`;
@@ -4925,6 +4958,7 @@ ${baseChart}`,
     state.activeProfile = state.activeProfile === 'adult' ? 'kid' : 'adult';
     if (state.repImportedPiece?.profileId && state.repImportedPiece.profileId !== state.activeProfile) {
       state.repImportedPiece = null;
+      state.repActiveDrill = false;
       state.repShowPrepSteps = false;
       state.repSectionIdx = -1;
       state.repLiveStatus = '';
@@ -5217,6 +5251,7 @@ ${baseChart}`,
       state.currentDay = Math.min(COURSE_UNITS.length, l.day + 1);
       state.lessonStepIdx = 0;
       state.activeSessionBlockId = null;
+      state.repActiveDrill = false;
       state.repShowPrepSteps = false;
       state.repImportedPiece = null;
       state.repSectionIdx = -1;
@@ -5338,10 +5373,21 @@ ${baseChart}`,
   });
   $('repPrepToggleBtn').addEventListener('click', () => {
     stopPiecePlayback();
-    state.repShowPrepSteps = true;
+    if (state.repActiveDrill) {
+      state.repActiveDrill = false;
+      state.repShowPrepSteps = false;
+    } else {
+      state.repShowPrepSteps = true;
+    }
     renderCoachTab();
   });
   $('coachOpenPieceBtn').addEventListener('click', () => {
+    const unit = COURSE_UNITS[state.currentDay - 1];
+    if (unit && unit.drillId && unit.kind !== 'repertoire') {
+      state.repActiveDrill = true;
+      state.repSectionIdx = -1;
+      state.repLiveStatus = '';
+    }
     state.repShowPrepSteps = false;
     renderCoachTab();
   });
@@ -5383,6 +5429,7 @@ ${baseChart}`,
     if (!state.placementResult || typeof state.placementResult.unitIndex !== 'number') return;
     stopPiecePlayback(true);
     state.repImportedPiece = null;
+    state.repActiveDrill = false;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.currentDay = Math.max(1, Math.min(COURSE_UNITS.length, state.placementResult.unitIndex + 1));
@@ -5834,6 +5881,7 @@ ${baseChart}`,
     state.aiSessionPlanOpen = false;
     state.cueFadingMode = 'full';
     state.repImportedPiece = null;
+    state.repActiveDrill = false;
     state.repShowPrepSteps = false;
     state.repSectionIdx = -1;
     state.repLiveStatus = '';

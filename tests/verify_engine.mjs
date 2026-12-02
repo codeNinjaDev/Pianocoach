@@ -1041,6 +1041,8 @@ test('Promotes unitMastery in_progress -> done monotonically, honors skipUnitMas
 import {
   REPERTOIRE_PIECES,
   getRepertoirePiece,
+  PRACTICE_DRILLS,
+  getPracticeDrill,
   parseStandardMidiFile,
   createPieceSession,
   resolveNextCueMode,
@@ -1049,17 +1051,28 @@ import { PianoWaterfall } from '../src/waterfall.js';
 
 console.log('\n12. Phase 2: Classical Repertoire, .mid Parser, Wait/Flow Engine & Cue Fading');
 
-test('Curated 4 public-domain classical pieces match curriculum repertoireIds with valid 16-bar two-hand scores', () => {
-  const expectedIds = ['reinagle_op1_no1', 'bach_minuet_g', 'burgmuller_la_candeur', 'burgmuller_arabesque'];
-  assert.equal(REPERTOIRE_PIECES.length, 4, 'Expected exactly 4 curated pieces');
+test('Curated 7 public-domain classical & blues pieces match curriculum repertoireIds with valid two-hand scores', () => {
+  const expectedIds = [
+    'reinagle_op1_no1',
+    'bach_minuet_g',
+    'midnight_blues_c',
+    'beethoven_fur_elise',
+    'burgmuller_la_candeur',
+    'burgmuller_arabesque',
+    'bach_prelude_c',
+  ];
+  assert.equal(REPERTOIRE_PIECES.length, 7, 'Expected exactly 7 curated pieces');
 
   const curriculumRepIds = COURSE_UNITS.filter(u => u.kind === 'repertoire').map(u => u.repertoireId);
+  assert.equal(curriculumRepIds.length, 7, 'Expected exactly 7 repertoire units in curriculum');
   for (const id of expectedIds) {
     assert.ok(curriculumRepIds.includes(id), `Curriculum should link repertoireId "${id}"`);
     const piece = getRepertoirePiece(id);
     assert.ok(piece, `getRepertoirePiece("${id}") must resolve`);
-    assert.equal(piece.totalBars, 16, `${id} must be 16 bars`);
-    assert.equal(piece.sections.length, 4, `${id} must have 4 four-bar sections`);
+    const expectedBars = id === 'midnight_blues_c' ? 12 : 16;
+    const expectedSections = id === 'midnight_blues_c' ? 3 : 4;
+    assert.equal(piece.totalBars, expectedBars, `${id} must be ${expectedBars} bars`);
+    assert.equal(piece.sections.length, expectedSections, `${id} must have ${expectedSections} four-bar sections`);
     assert.ok(piece.notes.length >= 40, `${id} should have rich two-hand note data`);
 
     const hands = new Set(piece.notes.map(n => n.hand));
@@ -1071,8 +1084,11 @@ test('Curated 4 public-domain classical pieces match curriculum repertoireIds wi
       assert.ok(Number.isInteger(n.midi) && n.midi >= 21 && n.midi <= 108, `${id} MIDI out of bounds: ${n.midi}`);
       assert.ok(n.vel >= 25 && n.vel <= 118, `${id} vel out of bounds: ${n.vel}`);
       assert.ok(n.dur > 0, `${id} dur must be > 0`);
-      assert.ok(n.bar >= 1 && n.bar <= 16, `${id} bar out of bounds: ${n.bar}`);
+      assert.ok(n.bar >= 1 && n.bar <= expectedBars, `${id} bar out of bounds: ${n.bar}`);
       assert.ok(n.beat > prevBeat || (n.beat === prevBeat && n.midi >= prevMidi), `${id} notes must be sorted by (beat, midi)`);
+      if (n.finger !== undefined) {
+        assert.ok(Number.isInteger(n.finger) && n.finger >= 1 && n.finger <= 5, `${id} invalid finger ${n.finger}`);
+      }
       prevBeat = n.beat;
       prevMidi = n.midi;
     }
@@ -1082,6 +1098,42 @@ test('Curated 4 public-domain classical pieces match curriculum repertoireIds wi
   assert.equal(bach.beatsPerMeasure, 3, 'Bach Minuet in G must be 3/4');
   const firstRh = bach.notes.filter(n => n.hand === 'rh' && n.bar === 1).map(n => n.midi);
   assert.deepEqual(firstRh, [74, 67, 69, 71, 72], 'Bach Minuet in G Bar 1 RH must match D5-G4-A4-B4-C5');
+
+  const furElise = getRepertoirePiece('beethoven_fur_elise');
+  assert.equal(furElise.beatsPerMeasure, 3, 'Für Elise must be 3/4');
+  assert.ok(furElise.notes.some(n => n.midi === 76) && furElise.notes.some(n => n.midi === 75), 'Für Elise must contain iconic E5-D#5 motif');
+
+  const prelude = getRepertoirePiece('bach_prelude_c');
+  assert.equal(prelude.beatsPerMeasure, 4, 'Bach Prelude in C must be 4/4');
+  assert.ok(prelude.notes.filter(n => n.bar === 1).length >= 8, 'Bach Prelude in C Bar 1 should have broken-chord texture');
+});
+
+test('11 Interactive Scale & Sight-Reading Practice Drills match curriculum drillIds, fingerings & 6/8 meter', () => {
+  assert.equal(PRACTICE_DRILLS.length, 11, 'Expected 11 interactive reading & scale practice drills');
+  const drillUnits = COURSE_UNITS.filter(u => u.drillId);
+  assert.equal(drillUnits.length, 11, 'Expected 11 curriculum units with interactive drillIds');
+
+  for (const unit of drillUnits) {
+    const drill = getPracticeDrill(unit.drillId);
+    assert.ok(drill, `getPracticeDrill("${unit.drillId}") must resolve for ${unit.id}`);
+    assert.equal(drill.isPracticeDrill, true, `${drill.id} must be tagged isPracticeDrill: true`);
+    assert.equal(drill.unitId, unit.id, `${drill.id} unitId must match ${unit.id}`);
+    assert.ok(drill.notes.length >= 8, `${drill.id} must contain playable notes`);
+    assert.ok(drill.notes.some(n => Number.isInteger(n.finger) && n.finger >= 1 && n.finger <= 5), `${drill.id} must include 1-5 fingering numbers`);
+    for (const n of drill.notes) {
+      assert.ok(Number.isInteger(n.midi) && n.midi >= 21 && n.midi <= 108, `${drill.id} MIDI out of bounds`);
+      if (n.finger !== undefined) {
+        assert.ok(Number.isInteger(n.finger) && n.finger >= 1 && n.finger <= 5, `${drill.id} invalid finger ${n.finger}`);
+      }
+    }
+  }
+
+  const cScale = getPracticeDrill('drill_c_major_scale');
+  const scaleFingers = cScale.notes.filter(n => n.hand === 'rh' && n.bar <= 2).map(n => n.finger);
+  assert.deepEqual(scaleFingers, [1, 2, 3, 1, 2, 3, 4, 5], 'C Major Scale ascending RH must have classic 1-2-3-1-2-3-4-5 thumb-under fingering');
+
+  const drill68 = getPracticeDrill('drill_compound_68');
+  assert.equal(drill68.timeSig, '6/8', 'Compound meter drill must declare 6/8 timeSig');
 });
 
 test('Round-trips encodeStandardMidiFile -> parseStandardMidiFile losslessly (pitches, timing <=5ms, vel, CC 64) + parses Format 1 & rejects corrupt buffers', () => {
@@ -1882,11 +1934,11 @@ test('buildSheetScoreFromSong converts Song Builder two-hand arrangement (Let It
 });
 
 test('analyzePieceTheory & analyzeSongTheoryLinks connect classical pieces, custom MIDI & Song Builder songs to Course Units', () => {
-  // 1. All 4 curated repertoire pieces have 16 bar annotations, 4 section insights, and valid Course Unit links
+  // 1. All 7 curated repertoire pieces have full bar annotations, phrase section insights, and valid Course Unit links
   for (const p of REPERTOIRE_PIECES) {
     const theory = analyzePieceTheory(p, COURSE_UNITS);
-    assert.equal(theory.bars.length, 16, `${p.id} must have 16 bar theory annotations`);
-    assert.equal(theory.sections.length, 4, `${p.id} must have 4 phrase section summaries`);
+    assert.equal(theory.bars.length, p.totalBars, `${p.id} must have ${p.totalBars} bar theory annotations`);
+    assert.equal(theory.sections.length, p.sections.length, `${p.id} must have ${p.sections.length} phrase section summaries`);
     assert.ok(theory.concepts.length >= 3, `${p.id} must link to >=3 Course Theory Units`);
     for (const c of theory.concepts) {
       assert.ok(c.day >= 1 && c.day <= COURSE_UNITS.length, `Invalid unit day for ${c.unitId}`);
@@ -1896,6 +1948,17 @@ test('analyzePieceTheory & analyzeSongTheoryLinks connect classical pieces, cust
     const svgOff = renderGrandStaffSvg(p, { startBar: 1, endBar: 4, chordMarkers: theory.chordMarkers, showTheory: false });
     assert.ok(!svgOff.includes('sheet-theory-tag'), `${p.id} must hide Roman numeral tags when showTheory=false`);
   }
+
+  // 1b. Grand Staff SVG renders 1-5 fingering numbers in Full/Ghost cue modes, hides them in Memory mode, and renders 6/8 timeSig
+  const cScaleDrill = getPracticeDrill('drill_c_major_scale');
+  const svgScaleFull = renderGrandStaffSvg(cScaleDrill, { startBar: 1, endBar: 4, cueMode: 'full' });
+  assert.ok(svgScaleFull.includes('sheet-finger-num'), 'Scale drill SVG in Full mode must render 1-5 fingering numbers');
+  const svgScaleMem = renderGrandStaffSvg(cScaleDrill, { startBar: 1, endBar: 4, cueMode: 'memory' });
+  assert.ok(!svgScaleMem.includes('sheet-finger-num'), 'Scale drill SVG in Memory mode must hide fingering numbers');
+
+  const drill68 = getPracticeDrill('drill_compound_68');
+  const svg68 = renderGrandStaffSvg(drill68, { startBar: 1, endBar: 4, cueMode: 'full' });
+  assert.ok(svg68.includes('>6<') && svg68.includes('>8<'), '6/8 drill SVG must engrave compound 6/8 time signature');
 
   // 2. Dynamic analysis on a custom 2-bar C -> G7 MIDI piece
   const customPiece = {

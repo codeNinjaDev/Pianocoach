@@ -32,7 +32,7 @@ def run_tests():
     errors = []
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True)
+        browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=["--disable-dev-shm-usage"])
         context = browser.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
         page.on("pageerror", lambda err: errors.append(f"PAGEERROR: {err}"))
@@ -660,6 +660,7 @@ def run_tests():
         page.locator("#openAiSongBtn").click()
         assert "Scanned Ballad" in page.locator("#songHeaderTitle").inner_text()
         print("  PASS  Gemini 4 Hydrogen grounded Song Lookup & Photo/PDF Vision Scanner")
+        page.close()
 
         # 4c. Phase 3 E2E: AI Today's Custom Session, 4-Bar Micro-Etude JSON Generator & Saved Drills, Level-Matched Song Simplifier
         p3_page = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -881,6 +882,60 @@ def run_tests():
         assert overflow_sheet <= 2, f"Mobile horizontal overflow on Songs (with Simplifier active): {overflow_sheet}px"
 
         print(f"  PASS  iPhone 16e mobile viewport (390x844) zero overflow (handel={overflow_handel}px, course={overflow_coach}px, repertoire={overflow_rep}px, songs={overflow_sheet}px)")
+        mobile_page.close()
+
+        # =====================================================================
+        # 12. Blended Course: Interactive Scale Labs (1-5 Fingerings), 6/8 Drill
+        #     & 3 New Playable Pieces (12-Bar Blues, Für Elise, Bach Prelude in C)
+        # =====================================================================
+        bc_page = browser.new_page(viewport={"width": 1180, "height": 820})
+        bc_page.on("pageerror", lambda err: errors.append(f"BLENDED PAGEERROR: {err}"))
+        bc_page.goto(url, wait_until="domcontentloaded")
+        bc_page.wait_for_selector("#pianoKeys button")
+        bc_page.locator('.main-tab-btn[data-tab="coach"]').click()
+        def open_roadmap_unit(grid_id, unit_id):
+            if bc_page.locator("#roadmapGridsWrap").is_hidden():
+                bc_page.locator("#toggleRoadmapBtn").click()
+            bc_page.locator(f'#{grid_id} button[data-unit-id="{unit_id}"]').click()
+
+        # L1U3: Open C Major Scale Lab with 1-2-3-1-2-3-4-5 fingerings
+        open_roadmap_unit("level1Grid", "L1U3")
+        assert bc_page.locator("#coachInteractiveCard").is_visible(), "L1U3 should open in interactive card first"
+        open_btn = bc_page.locator("#coachOpenPieceBtn")
+        assert open_btn.is_visible() and "C Major Scale Lab" in open_btn.inner_text(), f"Expected Scale Lab button on L1U3, got {open_btn.inner_text()}"
+        open_btn.click()
+        assert bc_page.locator("#repertoirePanel").is_visible(), "Clicking C Major Scale Lab should open Grand Staff player"
+        assert "Scale / Reading Drill" in bc_page.locator("#repPieceKindBadge").inner_text()
+        finger_count = bc_page.locator("#repSheetMusicBody .sheet-finger-num").count()
+        assert finger_count >= 12, f"Expected >=12 fingering numbers on C Major Scale Lab SVG, got {finger_count}"
+        bc_page.screenshot(path=f"{SCREENSHOT_DIR}/06_scale_lab_c_major.png", full_page=False)
+        # Return cleanly to interactive lesson
+        bc_page.locator("#repPrepToggleBtn").click()
+        assert bc_page.locator("#coachInteractiveCard").is_visible() and bc_page.locator("#repertoirePanel").is_hidden(), "Back to Lesson must return to interactive card"
+
+        # L2U5: Open 6/8 Compound Time Barcarolle drill
+        open_roadmap_unit("level2Grid", "L2U5")
+        bc_page.locator("#coachOpenPieceBtn").click()
+        assert "6/8" in bc_page.locator("#repPieceMeta").inner_text(), "L2U5 drill meta must display 6/8 time signature"
+
+        # L3U2: Midnight 12-Bar Blues
+        open_roadmap_unit("level3Grid", "L3U2")
+        assert bc_page.locator("#repertoirePanel").is_visible() and "12-Bar Blues" in bc_page.locator("#repPieceTitle").inner_text()
+        assert "12 bars" in bc_page.locator("#repPieceMeta").inner_text()
+        assert bc_page.locator("#repTheorySpotlight").is_visible()
+
+        # L3U5: Beethoven Für Elise (Theme A) + tablet screenshot
+        open_roadmap_unit("level3Grid", "L3U5")
+        assert bc_page.locator("#repertoirePanel").is_visible() and "Für Elise" in bc_page.locator("#repPieceTitle").inner_text()
+        assert bc_page.locator("#repSheetMusicBody .sheet-theory-tag").count() >= 4
+        bc_page.screenshot(path=f"{SCREENSHOT_DIR}/07_fur_elise_tablet.png", full_page=False)
+
+        # L4U5: Bach Prelude in C Major (BWV 846)
+        open_roadmap_unit("level4Grid", "L4U5")
+        assert bc_page.locator("#repertoirePanel").is_visible() and "Prelude in C Major" in bc_page.locator("#repPieceTitle").inner_text()
+        assert bc_page.locator("#repSheetMusicBody .sheet-theory-tag").count() >= 4
+        bc_page.close()
+        print("  PASS  Blended Course Scale Lab (fingerings), 6/8 drill, 12-Bar Blues, Für Elise & Bach Prelude in C verified")
 
         browser.close()
 

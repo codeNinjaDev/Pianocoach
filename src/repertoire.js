@@ -37,7 +37,7 @@ function repMakeFourBarSections(totalBars) {
   return sections;
 }
 
-// Compact score builder: each bar spec is { rh: [[midi, offsetInBar, dur, vel?], ...], lh: [...] }
+// Compact score builder: each bar spec is { rh: [[midi, offsetInBar, dur, vel?, finger?], ...], lh: [...] }
 function repBuildScoreFromBars(bars, beatsPerMeasure, defaultRhVel = 86, defaultLhVel = 66) {
   const notes = [];
   bars.forEach((barObj, idx) => {
@@ -50,14 +50,18 @@ function repBuildScoreFromBars(bars, beatsPerMeasure, defaultRhVel = 86, default
         const off = Math.max(0, Number(item[1]) || 0);
         const dur = repClamp(item[2], 0.125, 16, 0.5);
         const vel = Math.round(repClamp(item[3] !== undefined ? item[3] : defVel, 25, 118, defVel));
-        notes.push({
+        const noteObj = {
           midi,
           beat: repRound(barStartBeat + off, 4),
           dur: repRound(dur, 4),
           vel,
           hand,
           bar: barNum,
-        });
+        };
+        if (item[4] !== undefined && Number.isInteger(item[4]) && item[4] >= 1 && item[4] <= 5) {
+          noteObj.finger = item[4];
+        }
+        notes.push(noteObj);
       }
     };
     pushHand(barObj.rh, 'rh', defaultRhVel);
@@ -240,6 +244,7 @@ export const REPERTOIRE_PIECES = [
     key: { root: 9, mode: 'min', label: 'A Minor' },
     bpm: 112,
     beatsPerMeasure: 2,
+    timeSig: '2/4',
     totalBars: 16,
     source: 'curated',
     audiateCue: 'Feel the crisp, springy pizzicato pulse in the left hand launching sparkling 16th-note motifs above.',
@@ -247,11 +252,409 @@ export const REPERTOIRE_PIECES = [
     notes: repBuildScoreFromBars(REP_ARABESQUE_BARS, 2, 90, 66),
     pedalEvents: [],
   },
+  // --------------------------------------------------------------------------
+  // 5. Midnight 12-Bar Blues in C (4/4, 12 bars, Walking Boogie LH + Blue-Note RH)
+  // --------------------------------------------------------------------------
+  {
+    id: 'midnight_blues_c',
+    title: 'Midnight 12-Bar Blues in C',
+    composer: 'KeySense Blues Studio',
+    level: 3,
+    unitId: 'L3U2',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 96,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 12,
+    source: 'curated',
+    audiateCue: 'Feel the relaxed walking boogie bass in the left hand while the right hand sings blue-note Eb → E slides.',
+    sections: repMakeFourBarSections(12),
+    notes: repBuildScoreFromBars([
+      // Bars 1-4: I7 (C7) Groove
+      { rh: [[67,0,1,86,3],[63,1,0.5,84,2],[64,1.5,1.5,88,3],[60,3,1,84,1]], lh: [[48,0,1,68,5],[52,1,1,64,3],[55,2,1,66,2],[57,3,1,64,1]] },
+      { rh: [[63,0,0.5,84,2],[64,0.5,1.5,88,3],[67,2,1,88,4],[70,3,1,90,5]], lh: [[58,0,1,68,1],[57,1,1,64,2],[55,2,1,66,3],[52,3,1,64,4]] },
+      { rh: [[72,0,1.5,92,5],[70,1.5,0.5,86,4],[67,2,1,86,3],[64,3,1,84,2]], lh: [[48,0,1,68,5],[52,1,1,64,3],[55,2,1,66,2],[57,3,1,64,1]] },
+      { rh: [[63,0,0.5,84,2],[64,0.5,1.5,86,3],[60,2,2,84,1]], lh: [[58,0,1,68,1],[57,1,1,64,2],[55,2,1,66,3],[52,3,1,64,4]] },
+      // Bars 5-8: IV7 (F7) -> I7 (C7)
+      { rh: [[65,0,1,88,1],[68,1,0.5,86,2],[69,1.5,1.5,90,3],[72,3,1,92,5]], lh: [[41,0,1,68,5],[45,1,1,64,3],[48,2,1,66,2],[50,3,1,64,1]] },
+      { rh: [[70,0,1.5,90,4],[69,1.5,0.5,86,3],[65,2,2,86,1]], lh: [[51,0,1,68,1],[50,1,1,64,2],[48,2,1,66,3],[45,3,1,64,4]] },
+      { rh: [[67,0,1,88,3],[63,1,0.5,84,2],[64,1.5,1.5,88,3],[60,3,1,84,1]], lh: [[48,0,1,68,5],[52,1,1,64,3],[55,2,1,66,2],[57,3,1,64,1]] },
+      { rh: [[67,0,1,88,3],[70,1,1,90,4],[72,2,2,92,5]], lh: [[58,0,1,68,1],[57,1,1,64,2],[55,2,1,66,3],[52,3,1,64,4]] },
+      // Bars 9-12: V7 (G7) -> IV7 (F7) -> I7 (C7) -> V7 Turnaround
+      { rh: [[71,0,1,92,4],[74,1,1,94,5],[71,2,1,88,4],[67,3,1,86,2]], lh: [[43,0,1,70,5],[47,1,1,66,3],[50,2,1,66,2],[53,3,1,68,1]] },
+      { rh: [[69,0,1,90,3],[72,1,1,92,5],[69,2,1,86,3],[65,3,1,84,1]], lh: [[41,0,1,70,5],[45,1,1,66,3],[48,2,1,66,2],[51,3,1,68,1]] },
+      { rh: [[63,0,0.5,86,2],[64,0.5,1,88,3],[67,1.5,0.5,88,4],[60,2,2,86,1]], lh: [[48,0,1,70,5],[52,1,1,66,3],[55,2,1,66,2],[58,3,1,66,1]] },
+      { rh: [[64,0,1,86,2],[67,0,1,86,4],[70,0,1,88,5],[65,2,2,88,2],[71,2,2,90,5]], lh: [[48,0,2,70,5],[43,2,2,72,5]] },
+    ], 4, 88, 66),
+    pedalEvents: [],
+  },
+  // --------------------------------------------------------------------------
+  // 6. Ludwig van Beethoven — Für Elise (WoO 59, Theme A, A Minor, 3/4, 16 bars)
+  // Public-domain iconic motif + flowing broken-chord LH arpeggios with fingerings
+  // --------------------------------------------------------------------------
+  {
+    id: 'beethoven_fur_elise',
+    title: 'Für Elise (Theme A, WoO 59)',
+    composer: 'Ludwig van Beethoven',
+    level: 3,
+    unitId: 'L3U5',
+    key: { root: 9, mode: 'min', label: 'A Minor' },
+    bpm: 108,
+    beatsPerMeasure: 3,
+    timeSig: '3/4',
+    totalBars: 16,
+    source: 'curated',
+    audiateCue: 'Let the silky E–D♯–E motif float lightly above the rolling left-hand A–E–A and E–E–G♯ arpeggios.',
+    sections: repMakeFourBarSections(16),
+    notes: repBuildScoreFromBars([
+      // Bars 1-4: Iconic opening phrase (Am -> E7 -> Am)
+      { rh: [[76,0,0.5,84,5],[75,0.5,0.5,82,4],[76,1,0.5,84,5],[75,1.5,0.5,82,4],[76,2,0.5,84,5],[71,2.5,0.5,82,2]], lh: [] },
+      { rh: [[74,0,0.5,84,4],[72,0.5,0.5,82,3],[69,1,1,86,1],[60,2,0.5,78,1],[64,2.5,0.5,80,2]], lh: [[45,1,0.5,64,5],[52,1.5,0.5,62,2],[57,2,1,62,1]] },
+      { rh: [[69,0,0.5,82,4],[71,0.5,1,84,5],[64,1.5,0.5,78,1],[68,2,0.5,80,2],[71,2.5,0.5,84,4]], lh: [[40,0.5,0.5,64,5],[52,1,0.5,62,2],[56,1.5,1,62,1]] },
+      { rh: [[72,0,1.5,88,5],[64,1.5,0.5,78,1],[76,2,0.5,84,5],[75,2.5,0.5,82,4]], lh: [[45,0,0.5,64,5],[52,0.5,0.5,62,2],[57,1,1,62,1]] },
+      // Bars 5-8: Answering phrase resolving cleanly to A Minor (Am -> E7 -> Am)
+      { rh: [[76,0,0.5,84,5],[75,0.5,0.5,82,4],[76,1,0.5,84,5],[71,1.5,0.5,82,2],[74,2,0.5,84,4],[72,2.5,0.5,82,3]], lh: [] },
+      { rh: [[69,0,1,86,1],[60,1,0.5,78,1],[64,1.5,0.5,80,2],[69,2,0.5,82,4],[71,2.5,0.5,84,5]], lh: [[45,0,0.5,64,5],[52,0.5,0.5,62,2],[57,1,1,62,1]] },
+      { rh: [[64,0,0.5,78,1],[72,0.5,0.5,84,4],[71,1,0.5,82,3],[69,1.5,1.5,84,1]], lh: [[40,0,0.5,64,5],[52,0.5,0.5,62,2],[56,1,0.5,62,1],[45,1.5,1.5,66,5]] },
+      { rh: [[71,0,0.5,82,2],[72,0.5,0.5,84,3],[74,1,0.5,86,4],[76,1.5,1.5,90,5]], lh: [[48,1.5,0.5,64,5],[55,2,0.5,62,2],[60,2.5,0.5,62,1]] },
+      // Bars 9-12: Bright Relative Major C -> G -> Am -> E7 bridge!
+      { rh: [[67,0,0.5,80,1],[77,0.5,0.5,90,5],[76,1,0.5,88,4],[74,1.5,1.5,86,3]], lh: [[43,1.5,0.5,64,5],[55,2,0.5,62,2],[59,2.5,0.5,62,1]] },
+      { rh: [[65,0,0.5,80,1],[76,0.5,0.5,88,5],[74,1,0.5,86,4],[72,1.5,1.5,84,3]], lh: [[45,1.5,0.5,64,5],[52,2,0.5,62,2],[57,2.5,0.5,62,1]] },
+      { rh: [[64,0,0.5,78,1],[74,0.5,0.5,86,5],[72,1,0.5,84,4],[71,1.5,1.5,84,3]], lh: [[40,1.5,0.5,66,5],[52,2,0.5,62,2],[56,2.5,0.5,62,1]] },
+      { rh: [[64,0,0.5,78,1],[76,0.5,0.5,84,5],[75,1,0.5,82,4],[76,1.5,0.5,84,5],[75,2,0.5,82,4],[76,2.5,0.5,84,5]], lh: [[40,0,1.5,64,5]] },
+      // Bars 13-16: Tender return of the main motif & peaceful A Minor cadence
+      { rh: [[71,0,0.5,82,2],[74,0.5,0.5,84,4],[72,1,0.5,82,3],[69,1.5,1.5,86,1]], lh: [[45,1.5,0.5,64,5],[52,2,0.5,62,2],[57,2.5,0.5,62,1]] },
+      { rh: [[60,0,0.5,78,1],[64,0.5,0.5,80,2],[69,1,0.5,82,4],[71,1.5,1.5,84,5]], lh: [[40,1.5,0.5,64,5],[52,2,0.5,62,2],[56,2.5,0.5,62,1]] },
+      { rh: [[64,0,0.5,78,1],[72,0.5,0.5,84,4],[71,1,0.5,82,3],[69,1.5,1.5,84,1]], lh: [[40,0,0.5,64,5],[52,0.5,0.5,62,2],[56,1,0.5,62,1],[45,1.5,1.5,66,5]] },
+      { rh: [[69,0,3,80,1],[72,0,3,78,3],[76,0,3,82,5]], lh: [[45,0,3,66,5],[52,0,3,60,2],[57,0,3,60,1]] },
+    ], 3, 84, 62),
+    pedalEvents: [],
+  },
+  // --------------------------------------------------------------------------
+  // 7. J.S. Bach — Prelude in C Major (BWV 846, Opening 16 Bars, 4/4)
+  // Authentic broken-chord harmonic journey: pure chord theory turned into poetry!
+  // --------------------------------------------------------------------------
+  {
+    id: 'bach_prelude_c',
+    title: 'Prelude in C Major (BWV 846)',
+    composer: 'Johann Sebastian Bach',
+    level: 4,
+    unitId: 'L4U5',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 84,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 16,
+    source: 'curated',
+    audiateCue: 'Let each bar ripple like water: hold the gentle left-hand foundation while your right hand paints one shifting chord per measure.',
+    sections: repMakeFourBarSections(16),
+    notes: repBuildScoreFromBars([
+      // Helper pattern: 2 identical 4-eighth arches per bar (authentic BWV 846 harmonic sequence!)
+      // 1: C
+      { lh: [[60,0,2,66,2],[64,0.5,1.5,64,1],[60,2,2,64,2],[64,2.5,1.5,62,1]], rh: [[67,1,0.5,78,1],[72,1.5,0.5,82,3],[76,2,0.5,86,5],[67,3,0.5,78,1],[72,3.5,0.5,82,3]] },
+      // 2: Dm7/C
+      { lh: [[60,0,2,66,3],[62,0.5,1.5,64,2],[60,2,2,64,3],[62,2.5,1.5,62,2]], rh: [[69,1,0.5,78,1],[74,1.5,0.5,82,3],[77,2,0.5,86,5],[69,3,0.5,78,1],[74,3.5,0.5,82,3]] },
+      // 3: G7/B
+      { lh: [[59,0,2,66,3],[62,0.5,1.5,64,1],[59,2,2,64,3],[62,2.5,1.5,62,1]], rh: [[67,1,0.5,78,1],[74,1.5,0.5,82,4],[77,2,0.5,86,5],[67,3,0.5,78,1],[74,3.5,0.5,82,4]] },
+      // 4: C
+      { lh: [[60,0,2,66,2],[64,0.5,1.5,64,1],[60,2,2,64,2],[64,2.5,1.5,62,1]], rh: [[67,1,0.5,78,1],[72,1.5,0.5,82,3],[76,2,0.5,86,5],[67,3,0.5,78,1],[72,3.5,0.5,82,3]] },
+      // 5: Am/C
+      { lh: [[60,0,2,66,2],[64,0.5,1.5,64,1],[60,2,2,64,2],[64,2.5,1.5,62,1]], rh: [[69,1,0.5,80,1],[76,1.5,0.5,84,3],[81,2,0.5,88,5],[69,3,0.5,80,1],[76,3.5,0.5,84,3]] },
+      // 6: D7/C
+      { lh: [[60,0,2,66,2],[62,0.5,1.5,64,1],[60,2,2,64,2],[62,2.5,1.5,62,1]], rh: [[66,1,0.5,80,1],[69,1.5,0.5,82,2],[74,2,0.5,86,5],[66,3,0.5,80,1],[69,3.5,0.5,82,2]] },
+      // 7: G/B
+      { lh: [[59,0,2,66,3],[62,0.5,1.5,64,1],[59,2,2,64,3],[62,2.5,1.5,62,1]], rh: [[67,1,0.5,80,1],[74,1.5,0.5,84,3],[79,2,0.5,88,5],[67,3,0.5,80,1],[74,3.5,0.5,84,3]] },
+      // 8: Cmaj7/B
+      { lh: [[59,0,2,66,3],[60,0.5,1.5,64,2],[59,2,2,64,3],[60,2.5,1.5,62,2]], rh: [[64,1,0.5,78,1],[67,1.5,0.5,82,2],[72,2,0.5,86,5],[64,3,0.5,78,1],[67,3.5,0.5,82,2]] },
+      // 9: Am7
+      { lh: [[57,0,2,66,3],[60,0.5,1.5,64,1],[57,2,2,64,3],[60,2.5,1.5,62,1]], rh: [[64,1,0.5,78,1],[67,1.5,0.5,82,2],[72,2,0.5,86,5],[64,3,0.5,78,1],[67,3.5,0.5,82,2]] },
+      // 10: D7
+      { lh: [[50,0,2,68,5],[57,0.5,1.5,64,1],[50,2,2,66,5],[57,2.5,1.5,62,1]], rh: [[62,1,0.5,78,1],[66,1.5,0.5,82,2],[72,2,0.5,86,5],[62,3,0.5,78,1],[66,3.5,0.5,82,2]] },
+      // 11: G
+      { lh: [[55,0,2,68,3],[59,0.5,1.5,64,1],[55,2,2,66,3],[59,2.5,1.5,62,1]], rh: [[62,1,0.5,78,1],[67,1.5,0.5,82,3],[71,2,0.5,86,5],[62,3,0.5,78,1],[67,3.5,0.5,82,3]] },
+      // 12: C#dim7/G
+      { lh: [[55,0,2,68,3],[58,0.5,1.5,64,2],[55,2,2,66,3],[58,2.5,1.5,62,2]], rh: [[64,1,0.5,80,1],[67,1.5,0.5,82,2],[73,2,0.5,88,5],[64,3,0.5,80,1],[67,3.5,0.5,82,2]] },
+      // 13: Dm/F
+      { lh: [[53,0,2,68,3],[57,0.5,1.5,64,1],[53,2,2,66,3],[57,2.5,1.5,62,1]], rh: [[62,1,0.5,78,1],[69,1.5,0.5,82,3],[74,2,0.5,86,5],[62,3,0.5,78,1],[69,3.5,0.5,82,3]] },
+      // 14: Bdim7/F
+      { lh: [[53,0,2,68,3],[56,0.5,1.5,64,2],[53,2,2,66,3],[56,2.5,1.5,62,2]], rh: [[62,1,0.5,80,1],[65,1.5,0.5,82,2],[71,2,0.5,88,5],[62,3,0.5,80,1],[65,3.5,0.5,82,2]] },
+      // 15: C/E
+      { lh: [[52,0,2,68,3],[55,0.5,1.5,64,1],[52,2,2,66,3],[55,2.5,1.5,62,1]], rh: [[60,1,0.5,78,1],[67,1.5,0.5,82,3],[72,2,0.5,86,5],[60,3,0.5,78,1],[67,3.5,0.5,82,3]] },
+      // 16: Fmaj7/E -> C resolve feel
+      { lh: [[52,0,2,66,3],[53,0.5,1.5,64,2],[52,2,2,64,3],[53,2.5,1.5,62,2]], rh: [[57,1,0.5,76,1],[60,1.5,0.5,80,2],[65,2,0.5,84,5],[60,3,1,82,2],[64,3,1,84,4]] },
+    ], 4, 82, 64),
+    pedalEvents: [],
+  },
+];
+
+// ============================================================================
+// INTERACTIVE SCALE, SIGHT-READING & BROKEN-CHORD PRACTICE DRILLS
+// (Bill Hilton-inspired progressive reading & technique drills with fingerings)
+// ============================================================================
+export const PRACTICE_DRILLS = [
+  {
+    id: 'drill_treble_reading',
+    isPracticeDrill: true,
+    title: 'Treble Clef Sight-Reading (C4–G4)',
+    composer: 'Reading & Landmarks Drill',
+    level: 1,
+    unitId: 'L1U1',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 84,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Place RH thumb (1) on Middle C4. Read steps (line→space) and skips (line→line) cleanly without guessing!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[60,0,1,84,1],[62,1,1,84,2],[64,2,1,86,3],[65,3,1,86,4]], lh: [] },
+      { rh: [[67,0,2,88,5],[64,2,2,84,3]], lh: [] },
+      { rh: [[65,0,1,86,4],[64,1,1,84,3],[62,2,1,84,2],[64,3,1,86,3]], lh: [] },
+      { rh: [[60,0,4,86,1]], lh: [] },
+    ], 4, 84, 64),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_bass_reading',
+    isPracticeDrill: true,
+    title: 'Bass Clef & Hands-Together Reading',
+    composer: 'Reading & Landmarks Drill',
+    level: 1,
+    unitId: 'L1U2',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 82,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Remember: LH finger numbers mirror RH (pinky 5 on C3, thumb 1 on G3). Let both staves converse cleanly!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[64,2,2,84,3]], lh: [[48,0,2,72,5],[55,2,2,70,1]] },
+      { rh: [[65,0,2,86,4],[64,2,2,84,3]], lh: [[53,0,2,72,2],[48,2,2,70,5]] },
+      { rh: [[62,0,2,84,2],[67,2,2,86,5]], lh: [[55,0,2,72,1],[50,2,2,70,4]] },
+      { rh: [[60,0,4,86,1]], lh: [[48,0,4,72,5]] },
+    ], 4, 84, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_c_major_scale',
+    isPracticeDrill: true,
+    title: 'C Major Scale (Thumb-Under 1-2-3 | 1-2-3-4-5)',
+    composer: 'Scale Lab · Level 1',
+    level: 1,
+    unitId: 'L1U3',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 86,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Watch finger 1 tuck smoothly under finger 3 on F4 (RH going up) and finger 3 cross over thumb on E4 (coming down)!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[60,0,1,84,1],[62,1,1,84,2],[64,2,1,86,3],[65,3,1,88,1]], lh: [[48,0,1,68,5],[50,1,1,66,4],[52,2,1,66,3],[53,3,1,66,2]] },
+      { rh: [[67,0,1,86,2],[69,1,1,86,3],[71,2,1,88,4],[72,3,1,90,5]], lh: [[55,0,1,68,1],[57,1,1,68,3],[59,2,1,68,2],[60,3,1,70,1]] },
+      { rh: [[72,0,1,90,5],[71,1,1,88,4],[69,2,1,86,3],[67,3,1,86,2]], lh: [[60,0,1,70,1],[59,1,1,68,2],[57,2,1,68,3],[55,3,1,68,1]] },
+      { rh: [[65,0,1,86,1],[64,1,1,86,3],[62,2,1,84,2],[60,3,1,86,1]], lh: [[53,0,1,66,2],[52,1,1,66,3],[50,2,1,66,4],[48,3,1,70,5]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_eighth_rests',
+    isPracticeDrill: true,
+    title: 'Eighth Notes (Quavers) & Rests',
+    composer: 'Rhythm Reading Drill',
+    level: 1,
+    unitId: 'L1U4',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 84,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Count "1 & 2 & 3 & 4 &" steadily! Breathe cleanly on the rests and keep beamed eighth notes crisp and even.',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[60,0,0.5,84,1],[62,0.5,0.5,84,2],[64,1,1,86,3],[67,3,1,88,5]], lh: [[48,0,2,66,5]] },
+      { rh: [[65,0,0.5,86,4],[64,0.5,0.5,84,3],[62,1,0.5,84,2],[64,1.5,0.5,86,3],[60,2,2,84,1]], lh: [[53,0,2,66,2],[48,2,2,66,5]] },
+      { rh: [[64,0,0.5,86,3],[65,0.5,0.5,86,4],[67,1,1,88,5],[65,3,0.5,86,4],[64,3.5,0.5,84,3]], lh: [[48,0,2,66,5],[55,2,2,66,1]] },
+      { rh: [[62,0,1,84,2],[64,1,0.5,86,3],[62,1.5,0.5,84,2],[60,2,2,86,1]], lh: [[55,0,2,66,1],[48,2,2,68,5]] },
+    ], 4, 86, 66),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_g_major_scale',
+    isPracticeDrill: true,
+    title: 'G Major Scale (1♯: F♯) & Thumb Crossing',
+    composer: 'Scale Lab · Level 1',
+    level: 1,
+    unitId: 'L1U5',
+    key: { root: 7, mode: 'maj', label: 'G Major' },
+    bpm: 88,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Same 1-2-3 | 1-2-3-4-5 fingering as C Major — just raise every F up to the black key F♯ (your leading-tone magnet into G)!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[67,0,1,84,1],[69,1,1,84,2],[71,2,1,86,3],[72,3,1,88,1]], lh: [[43,0,1,68,5],[45,1,1,66,4],[47,2,1,66,3],[48,3,1,66,2]] },
+      { rh: [[74,0,1,86,2],[76,1,1,86,3],[78,2,1,88,4],[79,3,1,90,5]], lh: [[50,0,1,68,1],[52,1,1,68,3],[54,2,1,68,2],[55,3,1,70,1]] },
+      { rh: [[79,0,1,90,5],[78,1,1,88,4],[76,2,1,86,3],[74,3,1,86,2]], lh: [[55,0,1,70,1],[54,1,1,68,2],[52,2,1,68,3],[50,3,1,68,1]] },
+      { rh: [[72,0,1,86,1],[71,1,1,86,3],[69,2,1,84,2],[67,3,1,86,1]], lh: [[48,0,1,66,2],[47,1,1,66,3],[45,2,1,66,4],[43,3,1,70,5]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_keys_accidentals',
+    isPracticeDrill: true,
+    title: 'Accidentals Spotlight (♯, ♭ & ♮)',
+    composer: 'Sight-Reading Drill · Level 2',
+    level: 2,
+    unitId: 'L2U1',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 84,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Watch how a sharp (♯) or flat (♭) lasts until the barline — unless a natural (♮) cancels it right inside the bar!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[64,0,1,84,2],[66,1,1,86,3],[67,2,1,88,4],[65,3,1,84,3]], lh: [[48,0,2,66,5],[55,2,2,66,1]] },
+      { rh: [[64,0,1,84,2],[70,1,1,88,5],[69,2,1,86,4],[71,3,1,88,5]], lh: [[48,0,2,66,5],[53,2,2,66,2]] },
+      { rh: [[72,0,1,90,5],[68,1,1,86,3],[69,2,1,86,4],[67,3,1,84,2]], lh: [[57,0,2,66,1],[52,2,2,66,3]] },
+      { rh: [[65,0,1,84,2],[66,1,1,86,3],[67,2,1,88,4],[60,3,1,86,1]], lh: [[50,0,2,66,4],[55,2,1,66,1],[48,3,1,68,5]] },
+    ], 4, 86, 66),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_d_f_scales',
+    isPracticeDrill: true,
+    title: 'D Major (2♯) & F Major (1♭) Scale Workout',
+    composer: 'Scale Lab · Level 2',
+    level: 2,
+    unitId: 'L2U2',
+    key: { root: 5, mode: 'maj', label: 'F Major' },
+    bpm: 88,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'F Major secret: RH uses 1-2-3-4 on F–G–A–B♭, then tucks thumb (1) under to C! Never put your thumb on a black key.',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[65,0,1,84,1],[67,1,1,84,2],[69,2,1,86,3],[70,3,1,88,4]], lh: [[41,0,1,68,5],[43,1,1,66,4],[45,2,1,66,3],[46,3,1,66,2]] },
+      { rh: [[72,0,1,88,1],[74,1,1,86,2],[76,2,1,88,3],[77,3,1,90,4]], lh: [[48,0,1,68,1],[50,1,1,68,3],[52,2,1,68,2],[53,3,1,70,1]] },
+      { rh: [[77,0,1,90,4],[76,1,1,88,3],[74,2,1,86,2],[72,3,1,86,1]], lh: [[53,0,1,70,1],[52,1,1,68,2],[50,2,1,68,3],[48,3,1,68,1]] },
+      { rh: [[70,0,1,88,4],[69,1,1,86,3],[67,2,1,84,2],[65,3,1,86,1]], lh: [[46,0,1,66,2],[45,1,1,66,3],[43,2,1,66,4],[41,3,1,70,5]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_broken_chords',
+    isPracticeDrill: true,
+    title: 'Broken-Chord Arpeggios (I – vi – IV – V7)',
+    composer: 'Technique Lab · Level 2',
+    level: 2,
+    unitId: 'L2U3',
+    key: { root: 0, mode: 'maj', label: 'C Major' },
+    bpm: 90,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Roll your wrist smoothly through each broken chord (1-3-5-3) — the exact foundation for pop ballads and classical preludes!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[60,0,0.5,82,1],[64,0.5,0.5,84,2],[67,1,0.5,86,4],[72,1.5,0.5,88,5],[67,2,0.5,84,4],[64,2.5,0.5,82,2],[60,3,1,84,1]], lh: [[48,0,2,66,5],[55,2,2,64,1]] },
+      { rh: [[60,0,0.5,82,1],[64,0.5,0.5,84,2],[69,1,0.5,86,4],[72,1.5,0.5,88,5],[69,2,0.5,84,4],[64,2.5,0.5,82,2],[60,3,1,84,1]], lh: [[45,0,2,66,5],[52,2,2,64,1]] },
+      { rh: [[60,0,0.5,82,1],[65,0.5,0.5,84,3],[69,1,0.5,86,4],[72,1.5,0.5,88,5],[69,2,0.5,84,4],[65,2.5,0.5,82,3],[60,3,1,84,1]], lh: [[41,0,2,66,5],[48,2,2,64,1]] },
+      { rh: [[59,0,0.5,82,1],[62,0.5,0.5,84,2],[65,1,0.5,86,3],[67,1.5,0.5,88,5],[65,2,0.5,84,3],[62,2.5,0.5,82,2],[60,3,1,86,1]], lh: [[43,0,2,66,5],[48,2,2,68,1]] },
+    ], 4, 86, 66),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_compound_68',
+    isPracticeDrill: true,
+    title: '6/8 Compound Time Barcarolle',
+    composer: 'Rhythm Lab · Level 2',
+    level: 2,
+    unitId: 'L2U5',
+    key: { root: 7, mode: 'maj', label: 'G Major' },
+    bpm: 112,
+    beatsPerMeasure: 3,
+    timeSig: '6/8',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Feel 6/8 as TWO gentle rocking beats of three: "ONE-two-three, FOUR-five-six" — like a Venetian boat song!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[71,0,0.5,86,3],[72,0.5,0.5,84,4],[74,1,0.5,88,5],[71,1.5,0.5,84,3],[69,2,0.5,82,2],[67,2.5,0.5,82,1]], lh: [[43,0,1.5,66,5],[50,1.5,1.5,64,1]] },
+      { rh: [[69,0,0.5,84,2],[71,0.5,0.5,86,3],[72,1,0.5,88,4],[69,1.5,1.5,84,2]], lh: [[48,0,1.5,66,5],[55,1.5,1.5,64,1]] },
+      { rh: [[74,0,0.5,88,5],[72,0.5,0.5,86,4],[71,1,0.5,84,3],[69,1.5,0.5,84,2],[66,2,0.5,82,1],[69,2.5,0.5,84,2]], lh: [[50,0,1.5,66,2],[45,1.5,1.5,64,5]] },
+      { rh: [[67,0,3,86,1]], lh: [[43,0,1.5,68,5],[50,1.5,1.5,64,1]] },
+    ], 3, 86, 65),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_a_minor_scales',
+    isPracticeDrill: true,
+    title: 'A Harmonic Minor Scale (G♯ Leading Tone)',
+    composer: 'Scale Lab · Level 3',
+    level: 3,
+    unitId: 'L3U1',
+    key: { root: 9, mode: 'min', label: 'A Minor' },
+    bpm: 88,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Hear the exotic leap F → G♯ → A! Raising the 7th note to G♯ turns minor into Harmonic Minor (just like Für Elise & Arabesque).',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[69,0,1,84,1],[71,1,1,84,2],[72,2,1,86,3],[74,3,1,88,1]], lh: [[45,0,1,68,5],[47,1,1,66,4],[48,2,1,66,3],[50,3,1,66,2]] },
+      { rh: [[76,0,1,86,2],[77,1,1,88,3],[80,2,1,90,4],[81,3,1,92,5]], lh: [[52,0,1,68,1],[53,1,1,68,3],[56,2,1,70,2],[57,3,1,72,1]] },
+      { rh: [[81,0,1,92,5],[80,1,1,90,4],[77,2,1,88,3],[76,3,1,86,2]], lh: [[57,0,1,72,1],[56,1,1,70,2],[53,2,1,68,3],[52,3,1,68,1]] },
+      { rh: [[74,0,1,86,1],[72,1,1,86,3],[71,2,1,84,2],[69,3,1,88,1]], lh: [[50,0,1,66,2],[48,1,1,66,3],[47,2,1,66,4],[45,3,1,70,5]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
+  {
+    id: 'drill_circle_scales',
+    isPracticeDrill: true,
+    title: 'Bb Major Scale (2♭: B♭, E♭) & Flat-Key Fingering',
+    composer: 'Scale Theory Lab · Level 4',
+    level: 4,
+    unitId: 'L4U2',
+    key: { root: 10, mode: 'maj', label: 'Bb Major' },
+    bpm: 88,
+    beatsPerMeasure: 4,
+    timeSig: '4/4',
+    totalBars: 4,
+    source: 'drill',
+    audiateCue: 'Flat-key rule: start on B♭ with finger 2 (RH) / 3 (LH), land thumb (1) on white keys C and F — effortless black-key ergonomics!',
+    sections: repMakeFourBarSections(4),
+    notes: repBuildScoreFromBars([
+      { rh: [[70,0,1,86,2],[72,1,1,86,1],[74,2,1,86,2],[75,3,1,88,3]], lh: [[46,0,1,68,3],[48,1,1,66,2],[50,2,1,66,1],[51,3,1,68,4]] },
+      { rh: [[77,0,1,88,1],[79,1,1,88,2],[81,2,1,90,3],[82,3,1,92,4]], lh: [[53,0,1,68,3],[55,1,1,68,2],[57,2,1,68,1],[58,3,1,70,2]] },
+      { rh: [[82,0,1,92,4],[81,1,1,90,3],[79,2,1,88,2],[77,3,1,88,1]], lh: [[58,0,1,70,2],[57,1,1,68,1],[55,2,1,68,2],[53,3,1,68,3]] },
+      { rh: [[75,0,1,88,3],[74,1,1,86,2],[72,2,1,86,1],[70,3,1,88,2]], lh: [[51,0,1,68,4],[50,1,1,66,1],[48,2,1,66,2],[46,3,1,70,3]] },
+    ], 4, 86, 68),
+    pedalEvents: [],
+  },
 ];
 
 export function getRepertoirePiece(id) {
   if (!id) return null;
   return REPERTOIRE_PIECES.find(p => p.id === id) || null;
+}
+
+export function getPracticeDrill(id) {
+  if (!id) return null;
+  return PRACTICE_DRILLS.find(d => d.id === id) || null;
 }
 
 // ============================================================================
