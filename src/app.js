@@ -269,6 +269,7 @@ export function initApp() {
     jamShowSheet: true,
     jamEditingBarIdx: -1,
     jamMelody: null,
+    jamMelodyPrompt: '',
     jamMelodyVariation: 0,
     jamMelodyLoading: false,
     jamLoopPlaying: false,
@@ -4739,12 +4740,15 @@ ${baseChart}`,
     if (jamBtn) jamBtn.textContent = '✨ Composing…';
     if (recBtn) recBtn.textContent = '✨ Composing…';
 
+    const melodyPrompt = (state.jamMelodyPrompt || '').trim();
+    const promptNote = melodyPrompt ? ` (${melodyPrompt.slice(0, 42)}${melodyPrompt.length > 42 ? '…' : ''})` : '';
     try {
       if (state.aiKey) {
         const payload = buildGeminiRecordingMelodyPromptPayload(timeline, {
           key,
           groove: state.jamGroove,
           variation: nextVar,
+          melodyPrompt,
         });
         const rawReply = await callOptionalAiTutor({
           provider: state.aiProvider,
@@ -4756,13 +4760,23 @@ ${baseChart}`,
           useSearch: false,
         });
         state.recMelody = parseAndValidateRecordingMelody(rawReply, timeline.durationMs);
-        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.recMelody.title}" (${state.recMelody.notes.length} notes) synced to your exact recording!`;
+        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.recMelody.title}"${promptNote} (${state.recMelody.notes.length} notes) synced to your exact recording!`;
       } else {
-        state.recMelody = generateOfflineRecordingMelody(timeline, { key, groove: state.jamGroove, variation: nextVar });
+        state.recMelody = generateOfflineRecordingMelody(timeline, {
+          key,
+          groove: state.jamGroove,
+          variation: nextVar,
+          melodyPrompt,
+        });
         state.jamStatusNote = `✨ Composed "${state.recMelody.title}" (${state.recMelody.notes.length} notes) synced to your exact recording!`;
       }
     } catch (err) {
-      state.recMelody = generateOfflineRecordingMelody(timeline, { key, groove: state.jamGroove, variation: nextVar });
+      state.recMelody = generateOfflineRecordingMelody(timeline, {
+        key,
+        groove: state.jamGroove,
+        variation: nextVar,
+        melodyPrompt,
+      });
       state.jamStatusNote = `Composed offline melody for your recording (AI note: ${err.message}).`;
     } finally {
       state.recMelodyLoading = false;
@@ -4786,6 +4800,8 @@ ${baseChart}`,
     const key = getJamStudioKey();
     const nextVar = state.jamMelodyVariation + 1;
     state.jamMelodyVariation = nextVar;
+    const melodyPrompt = (state.jamMelodyPrompt || '').trim();
+    const promptNote = melodyPrompt ? ` (${melodyPrompt.slice(0, 42)}${melodyPrompt.length > 42 ? '…' : ''})` : '';
 
     const btn = $('jamGenMelodyBtn');
     const hasAiKey = !!state.aiKey;
@@ -4799,6 +4815,7 @@ ${baseChart}`,
           groove: state.jamGroove,
           bpm: state.jamBpm,
           variation: nextVar,
+          melodyPrompt,
         });
         const rawReply = await callOptionalAiTutor({
           provider: state.aiProvider,
@@ -4810,16 +4827,26 @@ ${baseChart}`,
           useSearch: false,
         });
         state.jamMelody = parseAndValidateAiMelody(rawReply, bars, state.jamGroove);
-        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.jamMelody.title}" — tap ▶ Start Loop to hear it with your chords!`;
+        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.jamMelody.title}"${promptNote} — tap ▶ Start Loop to hear it with your chords!`;
       } catch (err) {
-        state.jamMelody = generateOfflineMelodyForLoop(bars, { key, groove: state.jamGroove, variation: nextVar });
+        state.jamMelody = generateOfflineMelodyForLoop(bars, {
+          key,
+          groove: state.jamGroove,
+          variation: nextVar,
+          melodyPrompt,
+        });
         state.jamStatusNote = `Composed offline melody (AI unavailable: ${err.message}) — tap ▶ Start Loop!`;
       } finally {
         state.jamMelodyLoading = false;
         if (btn) btn.textContent = '✨ Generate Melody';
       }
     } else {
-      state.jamMelody = generateOfflineMelodyForLoop(bars, { key, groove: state.jamGroove, variation: nextVar });
+      state.jamMelody = generateOfflineMelodyForLoop(bars, {
+        key,
+        groove: state.jamGroove,
+        variation: nextVar,
+        melodyPrompt,
+      });
       state.jamStatusNote = `✨ Composed "${state.jamMelody.title}" over ${bars.map(b => b.symbol).join(' → ')} — tap ▶ Start Loop or flip Role to 🎹 I Play Chords!`;
     }
 
@@ -5085,6 +5112,7 @@ ${baseChart}`,
     document.querySelectorAll('.jam-role-btn').forEach(b => {
       b.dataset.active = b.dataset.role === state.jamRole ? 'true' : 'false';
     });
+    syncJamMelodyPromptUI();
 
     const safeBtn = $('jamSafeNotesBtn');
     if (safeBtn) {
@@ -6935,6 +6963,47 @@ ${baseChart}`,
     }
     if (state.jamLoopPlaying) stopJamLoop();
     else startJamLoop();
+  });
+  function syncJamMelodyPromptUI() {
+    const inp = $('jamMelodyPromptInput');
+    const clearBtn = $('jamMelodyPromptClearBtn');
+    const val = state.jamMelodyPrompt || '';
+    if (inp && inp.value !== val) inp.value = val;
+    if (clearBtn) clearBtn.classList.toggle('hidden', !val.trim());
+    const trimmedLower = val.trim().toLowerCase();
+    document.querySelectorAll('.jam-vibe-chip').forEach(btn => {
+      const vibe = (btn.dataset.vibe || '').trim().toLowerCase();
+      btn.dataset.active = (trimmedLower && trimmedLower === vibe) ? 'true' : 'false';
+    });
+  }
+  const jamMelodyPromptInputEl = $('jamMelodyPromptInput');
+  if (jamMelodyPromptInputEl) {
+    jamMelodyPromptInputEl.addEventListener('input', (e) => {
+      state.jamMelodyPrompt = e.target.value;
+      syncJamMelodyPromptUI();
+    });
+    jamMelodyPromptInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        generateJamMelody();
+      }
+    });
+  }
+  const jamMelodyPromptClearBtnEl = $('jamMelodyPromptClearBtn');
+  if (jamMelodyPromptClearBtnEl) {
+    jamMelodyPromptClearBtnEl.addEventListener('click', () => {
+      state.jamMelodyPrompt = '';
+      syncJamMelodyPromptUI();
+      jamMelodyPromptInputEl?.focus();
+    });
+  }
+  document.querySelectorAll('.jam-vibe-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const vibe = btn.dataset.vibe || '';
+      const isAlready = (state.jamMelodyPrompt || '').trim().toLowerCase() === vibe.trim().toLowerCase();
+      state.jamMelodyPrompt = isAlready ? '' : vibe;
+      syncJamMelodyPromptUI();
+    });
   });
   $('jamGenMelodyBtn').addEventListener('click', generateJamMelody);
   $('jamClearMelodyBtn').addEventListener('click', () => {

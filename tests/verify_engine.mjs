@@ -2047,6 +2047,7 @@ import {
   applyVoicingFlavor,
   extractChordLoopFromMidiTake,
   getSafeNotesForChordBar,
+  parseMelodyPromptStyle,
   generateOfflineMelodyForLoop,
   buildGeminiMelodyPromptPayload,
   parseAndValidateAiMelody,
@@ -2209,6 +2210,83 @@ test('Recording-Aligned Melody Partner extracts exact chord timeline, parses fle
   const recScore = buildRecordingMelodySheetScore(timeline, parsedRec, key);
   const recSvg = renderGrandStaffSvg(recScore, { startBar: 1, endBar: 4, chordMarkers: recScore.chordMarkers, showTheory: true });
   assert.ok(recSvg.includes('sheet-note-col') && recSvg.includes('>C<') && recSvg.includes('>Am<'));
+});
+
+test('Custom Melody Vibe Prompt shapes both Gemini payloads and offline Loop & Recording melodies', () => {
+  const key = { root: 0, mode: 'maj', label: 'C Major' };
+  const bars = applyVoicingFlavor(buildPresetBars('pop_1564', key), 'smooth', key);
+
+  const parsedStyle = parseMelodyPromptStyle('  <High> sparkling playful fast run\nwith energy  ');
+  assert.equal(parsedStyle.clean, 'High sparkling playful fast run with energy');
+  assert.equal(parsedStyle.density, 'dense');
+  assert.equal(parsedStyle.registerShift, 4);
+  assert.equal(parsedStyle.staccato, true);
+
+  // 1) Gemini payloads embed custom vibe cleanly for both Loop and My Recording
+  const loopGemini = buildGeminiMelodyPromptPayload(bars, {
+    key,
+    groove: 'ballad',
+    bpm: 84,
+    variation: 1,
+    melodyPrompt: 'Dreamy Studio Ghibli lullaby',
+  });
+  const loopPromptText = loopGemini.contents[0].parts[0].text;
+  assert.ok(loopPromptText.includes('Dreamy Studio Ghibli lullaby'), 'Loop Gemini payload must include user melody vibe prompt');
+
+  const take = {
+    durationMs: 6400,
+    events: [
+      { t: 0, type: 'noteOn', midi: 48 }, { t: 10, type: 'noteOn', midi: 60 }, { t: 15, type: 'noteOn', midi: 64 }, { t: 20, type: 'noteOn', midi: 67 },
+      { t: 1600, type: 'noteOn', midi: 45 }, { t: 1610, type: 'noteOn', midi: 57 }, { t: 1615, type: 'noteOn', midi: 60 }, { t: 1620, type: 'noteOn', midi: 64 },
+      { t: 3200, type: 'noteOn', midi: 41 }, { t: 3210, type: 'noteOn', midi: 53 }, { t: 3215, type: 'noteOn', midi: 57 }, { t: 3220, type: 'noteOn', midi: 60 },
+      { t: 4800, type: 'noteOn', midi: 43 }, { t: 4810, type: 'noteOn', midi: 55 }, { t: 4815, type: 'noteOn', midi: 59 }, { t: 4820, type: 'noteOn', midi: 62 },
+    ],
+  };
+  const timeline = extractChordTimelineFromRecording(take, key);
+  const recGemini = buildGeminiRecordingMelodyPromptPayload(timeline, {
+    key,
+    groove: 'ballad',
+    variation: 1,
+    melodyPrompt: 'Slow soulful blues hook',
+  });
+  const recPromptText = recGemini.contents[0].parts[0].text;
+  assert.ok(recPromptText.includes('Slow soulful blues hook'), 'Recording Gemini payload must include user melody vibe prompt');
+
+  // 2) Offline Loop melody genuinely responds to prompt density, register & staccato
+  const highFastLoop = generateOfflineMelodyForLoop(bars, {
+    key,
+    groove: 'ballad',
+    variation: 2,
+    melodyPrompt: 'High sparkling playful fast run',
+  });
+  const lowSlowLoop = generateOfflineMelodyForLoop(bars, {
+    key,
+    groove: 'ballad',
+    variation: 2,
+    melodyPrompt: 'Low warm slow dreamy minimal lullaby',
+  });
+  const avgMidi = ns => ns.reduce((s, n) => s + n.midi, 0) / Math.max(1, ns.length);
+  assert.ok(highFastLoop.notes.length > lowSlowLoop.notes.length + 6, `Expected fast run (${highFastLoop.notes.length}) to have clearly more notes than slow minimal (${lowSlowLoop.notes.length})`);
+  assert.ok(avgMidi(highFastLoop.notes) > avgMidi(lowSlowLoop.notes) + 4, 'Expected high sparkling prompt to sit clearly higher in register than low warm prompt');
+  assert.ok(highFastLoop.notes.some(n => n.staccato), 'Playful prompt should tag staccato articulation');
+  assert.ok(highFastLoop.tip.includes('High sparkling playful fast run'));
+
+  // 3) Offline Recording melody also genuinely responds to prompt density & register
+  const highFastRec = generateOfflineRecordingMelody(timeline, {
+    key,
+    groove: 'ballad',
+    variation: 2,
+    melodyPrompt: 'High sparkling playful fast run',
+  });
+  const lowSlowRec = generateOfflineRecordingMelody(timeline, {
+    key,
+    groove: 'ballad',
+    variation: 2,
+    melodyPrompt: 'Low warm slow dreamy minimal lullaby',
+  });
+  assert.ok(highFastRec.notes.length > lowSlowRec.notes.length + 4, `Expected fast recording melody (${highFastRec.notes.length}) to have more notes than sparse (${lowSlowRec.notes.length})`);
+  assert.ok(avgMidi(highFastRec.notes) > avgMidi(lowSlowRec.notes) + 3, 'Expected high recording melody to sit clearly higher than low warm melody');
+  assert.ok(highFastRec.tip.includes('High sparkling playful fast run'));
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);

@@ -401,14 +401,48 @@ export function getSafeNotesForChordBar(bar, keyObj = { root: 0, mode: 'maj' }, 
 }
 
 /**
+ * Sanitize and parse a user's optional free-text melody style/vibe prompt
+ * (e.g. "dreamy Studio Ghibli lullaby", "high sparkling fast run", "slow soulful blues")
+ * so BOTH Gemini 4 Hydrogen and the offline melody engine honor the requested vibe.
+ */
+export function parseMelodyPromptStyle(melodyPrompt) {
+  const clean = String(melodyPrompt || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+  const lower = clean.toLowerCase();
+  const density = /\b(fast|upbeat|runs?|catchy|energetic|bouncy|hook|arpegg\w*|lively|rapid|busy|virtuos\w*|syncopat\w*|playful)\b/.test(lower)
+    ? 'dense'
+    : /\b(slow|dreamy|minimal\w*|sparse|calm|sad|gentle|ghibli|lullaby|ambient|simple|spacious|emotional|tender|floating)\b/.test(lower)
+    ? 'sparse'
+    : 'normal';
+  const registerShift = /\b(high|sparkl\w*|bright|airy|bell\w*|twinkl\w*|music box|angelic|celestial|flute)\b/.test(lower)
+    ? 4
+    : /\b(low|warm|deep|mellow|dark|moody|cello|velvet|brooding)\b/.test(lower)
+    ? -4
+    : 0;
+  const scaleHint = /\b(blues\w*|soul\w*|jazz\w*|groov\w*|funk\w*|gospel)\b/.test(lower)
+    ? 'blues'
+    : null;
+  const staccato = /\b(staccato|playful|bouncy|choppy|plucky|crisp|marimba)\b/.test(lower);
+  const classical = /\b(classical|mozart|bach|baroque|chopin|beethoven|etude|arpegg\w*)\b/.test(lower);
+  return { clean, density, registerShift, scaleHint, staccato, classical };
+}
+
+/**
  * Offline Chord-Tone + Arch-Contour Melody Generator ($0, instant, musical).
  * Uses `variation` seed so tapping "Generate Melody" repeatedly gives fresh musical hooks!
+ * Honors optional `opts.melodyPrompt` for vibe, density, register, blues scale, and articulation.
  */
 export function generateOfflineMelodyForLoop(flavoredBars, opts = {}) {
   const k = jamNormKey(opts.key || { root: 0, mode: 'maj' });
   const grooveCfg = JAM_GROOVES[opts.groove] || JAM_GROOVES.ballad;
   const beatsPerMeasure = grooveCfg.beatsPerMeasure;
   const variation = Math.abs(Math.round(Number(opts.variation) || 0));
+  const style = parseMelodyPromptStyle(opts.melodyPrompt);
+  const effectiveGroove = style.scaleHint === 'blues' ? 'blues' : grooveCfg.id;
   const bars = Array.isArray(flavoredBars) && flavoredBars.length
     ? flavoredBars
     : applyVoicingFlavor(buildPresetBars('pop_1564', k), 'smooth', k);
@@ -437,27 +471,65 @@ export function generateOfflineMelodyForLoop(flavoredBars, opts = {}) {
     ],
   };
 
-  const bank = rhythmBanks[grooveCfg.id] || rhythmBanks.ballad;
+  const denseBank = beatsPerMeasure === 3
+    ? [
+        [[0, 0.5, true], [0.5, 0.5, false], [1, 0.5, false], [1.5, 0.5, false], [2, 0.5, true], [2.5, 0.5, false]],
+        [[0, 0.5, true], [0.5, 0.5, false], [1, 1, true], [2, 0.5, false], [2.5, 0.5, false]],
+      ]
+    : [
+        [[0, 0.5, true], [0.5, 0.5, false], [1, 0.5, false], [1.5, 0.5, false], [2, 0.5, true], [2.5, 0.5, false], [3, 0.5, false], [3.5, 0.5, false]],
+        [[0, 0.5, true], [0.5, 0.5, false], [1, 1, true], [2, 0.5, true], [2.5, 0.5, false], [3, 0.5, false], [3.5, 0.5, false]],
+      ];
+
+  const sparseBank = beatsPerMeasure === 3
+    ? [
+        [[0, 2, true], [2, 1, false]],
+        [[0, 3, true]],
+      ]
+    : [
+        [[0, 2, true], [2, 2, true]],
+        [[0, 1.5, true], [1.5, 0.5, false], [2, 2, true]],
+      ];
+
+  const bank = style.density === 'dense'
+    ? denseBank
+    : (style.density === 'sparse' ? sparseBank : (rhythmBanks[grooveCfg.id] || rhythmBanks.ballad));
+
+  const minMidi = Math.round(jamClamp(64 + style.registerShift, 58, 74, 64));
+  const maxMidi = Math.round(jamClamp(81 + style.registerShift, 74, 88, 81));
   const notes = [];
   // Arch target center across bars: gentle rise to Bar 3 peak, calm landing in final bar
-  let prevMidi = 72 + (variation % 3) * 2; // Start near C5..E5 singing range
+  let prevMidi = Math.round(jamClamp(72 + style.registerShift + (variation % 3) * 2, minMidi + 2, maxMidi - 2, 72));
 
   bars.forEach((bar, barIdx) => {
     const isLastBar = barIdx === bars.length - 1;
-    const safe = getSafeNotesForChordBar(bar, k, grooveCfg.id, 64, 81);
-    const chordTones = safe.chordToneMidis.length ? safe.chordToneMidis : [64, 67, 72];
+    const safe = getSafeNotesForChordBar(bar, k, effectiveGroove, minMidi, maxMidi);
+    const chordTones = safe.chordToneMidis.length ? safe.chordToneMidis : [minMidi, minMidi + 3, minMidi + 7];
     const allSafe = [...new Set([...chordTones, ...safe.scaleMidis])].sort((a, b) => a - b);
 
-    const archCenter = barIdx === 0 ? 71
+    const baseArch = barIdx === 0 ? 71
       : (barIdx === bars.length - 2 ? 76
       : (isLastBar ? 71 : 73));
+    const archCenter = Math.round(jamClamp(baseArch + style.registerShift, minMidi + 1, maxMidi - 1, baseArch));
 
-    const pattern = isLastBar
-      ? (beatsPerMeasure === 3 ? [[0, 1, true], [1, 2, true]] : [[0, 1, true], [1, 1, false], [2, 2, true]])
-      : bank[(barIdx + variation) % bank.length];
+    let pattern;
+    if (isLastBar) {
+      if (style.density === 'sparse') {
+        pattern = beatsPerMeasure === 3 ? [[0, 3, true]] : [[0, 2, true], [2, 2, true]];
+      } else if (style.density === 'dense') {
+        pattern = beatsPerMeasure === 3
+          ? [[0, 0.5, true], [0.5, 0.5, false], [1, 2, true]]
+          : [[0, 0.5, true], [0.5, 0.5, false], [1, 1, false], [2, 2, true]];
+      } else {
+        pattern = beatsPerMeasure === 3 ? [[0, 1, true], [1, 2, true]] : [[0, 1, true], [1, 1, false], [2, 2, true]];
+      }
+    } else {
+      pattern = bank[(barIdx + variation) % bank.length];
+    }
 
     pattern.forEach(([off, dur, isStrong], noteIdx) => {
-      const pool = isStrong ? chordTones : allSafe;
+      const useChordPool = isStrong || (style.classical && noteIdx % 2 === 0);
+      const pool = useChordPool ? chordTones : allSafe;
       const isFinalNote = isLastBar && noteIdx === pattern.length - 1;
 
       let chosen;
@@ -483,7 +555,7 @@ export function generateOfflineMelodyForLoop(flavoredBars, opts = {}) {
       }
 
       prevMidi = chosen;
-      notes.push({
+      const noteObj = {
         midi: chosen,
         beat: Number((barIdx * beatsPerMeasure + off).toFixed(4)),
         dur: Number(dur.toFixed(4)),
@@ -491,7 +563,9 @@ export function generateOfflineMelodyForLoop(flavoredBars, opts = {}) {
         hand: 'rh',
         bar: barIdx + 1,
         isChordTone: chordTones.includes(chosen),
-      });
+      };
+      if (style.staccato && !isFinalNote && dur <= 1) noteObj.staccato = true;
+      notes.push(noteObj);
     });
   });
 
@@ -501,14 +575,18 @@ export function generateOfflineMelodyForLoop(flavoredBars, opts = {}) {
     waltz: `Arcs gracefully in 3/4 time — cresting in Bar ${Math.max(1, bars.length - 1)} before resolving home.`,
     bossa: `Syncopated Latin melody floating across ${bars.map(b => b.symbol).join(' → ')} chord tones.`,
   };
+  const baseTip = tipByGroove[effectiveGroove] || tipByGroove.ballad;
 
   return {
-    title: `${grooveCfg.label} Melody #${(variation % 9) + 1}`,
+    title: style.clean
+      ? `${grooveCfg.label} · ${style.clean.slice(0, 26)}${style.clean.length > 26 ? '…' : ''}`
+      : `${grooveCfg.label} Melody #${(variation % 9) + 1}`,
     source: 'local',
     groove: grooveCfg.id,
     beatsPerMeasure,
     notes,
-    tip: tipByGroove[grooveCfg.id] || tipByGroove.ballad,
+    ...(style.clean ? { prompt: style.clean } : {}),
+    tip: style.clean ? `Shaped for "${style.clean}" — ${baseTip}` : baseTip,
   };
 }
 
@@ -558,17 +636,25 @@ export function buildGeminiMelodyPromptPayload(flavoredBars, opts = {}) {
   const bpm = Math.round(jamClamp(opts.bpm, 50, 160, grooveCfg.defaultBpm));
   const barCount = Math.max(1, Array.isArray(flavoredBars) ? flavoredBars.length : 4);
   const barsDesc = (flavoredBars || []).map((b, i) => `Bar ${i + 1}: ${b.symbol} (${b.roman || 'chord'})`).join(', ');
+  const style = parseMelodyPromptStyle(opts.melodyPrompt);
+  const minMidi = Math.round(jamClamp(62 + style.registerShift, 60, 72, 62));
+  const maxMidi = Math.round(jamClamp(82 + style.registerShift, 74, 84, 82));
 
   const schemaExample = '{"title":"Midnight Glow","tip":"Targets chord 3rds on downbeats with smooth passing steps.","notes":[{"bar":1,"offset":0,"dur":1,"midi":76},{"bar":1,"offset":1,"dur":0.5,"midi":74},{"bar":1,"offset":1.5,"dur":0.5,"midi":72},{"bar":1,"offset":2,"dur":2,"midi":76}]}';
   const systemInstruction =
     'You are an inspiring piano composer. Compose a singable right-hand melody over the given chord bars. ' +
     `Return ONLY a single valid JSON object matching this exact schema: ${schemaExample}. ` +
-    `Required: include 12 to 24 notes total (3 to 6 notes in every bar 1..${barCount}), MIDI integers 62..82, offset in [0..${grooveCfg.beatsPerMeasure - 0.5}], dur in [0.5, 1, 1.5, 2, 3]. No markdown fences or extra text.`;
+    `Required: include 10 to 26 notes total (2 to 7 notes in every bar 1..${barCount}), MIDI integers ${minMidi}..${maxMidi}, offset in [0..${grooveCfg.beatsPerMeasure - 0.5}], dur in [0.5, 1, 1.5, 2, 3]. No markdown fences or extra text.`;
+
+  const vibeDirective = style.clean
+    ? `User's requested melody style/vibe: "${style.clean}". Match this mood, rhythm density, register, and phrasing closely! `
+    : '';
 
   const prompt =
     `Compose a ${grooveCfg.label} right-hand melody in ${k.label} (${grooveCfg.timeSig}, ${bpm} BPM) over these ${barCount} bars: ${barsDesc}. ` +
+    vibeDirective +
     `Variation #${(Number(opts.variation) || 0) + 1}: craft a memorable motif in Bars 1-2 and resolve smoothly in Bars 3-${barCount}. ` +
-    `Respond ONLY with JSON containing "title", "tip", and a "notes" array of 12-20 objects {"bar", "offset", "dur", "midi"}.`;
+    `Respond ONLY with JSON containing "title", "tip", and a "notes" array of 10-24 objects {"bar", "offset", "dur", "midi"}.`;
 
   return buildGeminiRequestPayload({
     prompt,
@@ -754,11 +840,14 @@ export function extractChordTimelineFromRecording(take, keyObj = { root: 0, mode
 
 /**
  * Offline millisecond-aligned melody composer that sings directly over the user's exact recording!
+ * Honors optional `opts.melodyPrompt` for vibe, density, register, blues scale, and articulation.
  */
 export function generateOfflineRecordingMelody(timeline, opts = {}) {
   const k = jamNormKey(opts.key || timeline?.key || { root: 0, mode: 'maj' });
   const grooveId = JAM_GROOVES[opts.groove] ? opts.groove : 'ballad';
   const variation = Math.abs(Math.round(Number(opts.variation) || 0));
+  const style = parseMelodyPromptStyle(opts.melodyPrompt);
+  const effectiveGroove = style.scaleHint === 'blues' ? 'blues' : grooveId;
   const spans = Array.isArray(timeline?.spans) ? timeline.spans : [];
   const durationMs = Math.max(1200, Math.round(Number(timeline?.durationMs) || 4000));
   if (!spans.length) {
@@ -767,23 +856,28 @@ export function generateOfflineRecordingMelody(timeline, opts = {}) {
 
   const notes = [];
   const avgTop = spans.reduce((s, sp) => s + (sp.topMidi || 64), 0) / spans.length;
-  const floorMidi = Math.max(66, Math.min(74, Math.round(avgTop + 3)));
-  const ceilMidi = Math.min(86, floorMidi + 14);
+  const floorMidi = Math.round(jamClamp(Math.round(avgTop + 3) + style.registerShift, 60, 78, 68));
+  const ceilMidi = Math.min(90, floorMidi + 14);
   let prevMidi = Math.min(ceilMidi - 2, floorMidi + 5 + (variation % 3) * 2);
+
+  const msPerNote = style.density === 'dense' ? 320 : (style.density === 'sparse' ? 950 : 560);
+  const minNotesPerSpan = style.density === 'sparse' ? 1 : (style.density === 'dense' ? 3 : 2);
+  const maxNotesPerSpan = style.density === 'sparse' ? 3 : (style.density === 'dense' ? 8 : 6);
 
   spans.forEach((sp, spIdx) => {
     const spanMs = Math.max(350, sp.endMs - sp.startMs);
     const isLast = spIdx === spans.length - 1;
-    const safe = getSafeNotesForChordBar(sp, k, grooveId, floorMidi, ceilMidi);
+    const safe = getSafeNotesForChordBar(sp, k, effectiveGroove, floorMidi, ceilMidi);
     const chordTones = safe.chordToneMidis.length ? safe.chordToneMidis : [floorMidi, floorMidi + 4, floorMidi + 7];
     const allSafe = [...new Set([...chordTones, ...safe.scaleMidis])].sort((a, b) => a - b);
 
-    // Choose natural number of singing notes proportional to how long you held this chord!
+    // Choose natural number of singing notes proportional to how long you held this chord & prompt density!
     const noteCount = isLast
-      ? (spanMs >= 1600 ? 3 : 2)
-      : Math.max(2, Math.min(6, Math.round(spanMs / 560)));
+      ? (style.density === 'sparse' ? 1 : (spanMs >= 1600 ? 3 : 2))
+      : Math.max(minNotesPerSpan, Math.min(maxNotesPerSpan, Math.round(spanMs / msPerNote)));
 
-    const ratios = noteCount === 2 ? [0, 0.55]
+    const ratios = noteCount === 1 ? [0]
+      : noteCount === 2 ? [0, 0.55]
       : noteCount === 3 ? (variation % 2 === 0 ? [0, 0.45, 0.72] : [0, 0.35, 0.68])
       : noteCount === 4 ? [0, 0.3, 0.52, 0.76]
       : Array.from({ length: noteCount }, (_, i) => i / noteCount);
@@ -795,12 +889,14 @@ export function generateOfflineRecordingMelody(timeline, opts = {}) {
     ratios.forEach((r, idx) => {
       const tMs = Math.round(sp.startMs + r * spanMs);
       const nextRatio = idx + 1 < ratios.length ? ratios[idx + 1] : 0.96;
-      const durMs = Math.max(220, Math.round((nextRatio - r) * spanMs * 0.92));
-      const isStrong = idx === 0 || (idx === ratios.length - 1 && isLast);
+      const isFinalNote = isLast && idx === ratios.length - 1;
+      const durScale = (style.staccato && !isFinalNote) ? 0.55 : 0.92;
+      const durMs = Math.max(180, Math.round((nextRatio - r) * spanMs * durScale));
+      const isStrong = idx === 0 || isFinalNote || (style.classical && idx % 2 === 0);
       const pool = isStrong ? chordTones : allSafe;
 
       let chosen;
-      if (isLast && idx === ratios.length - 1) {
+      if (isFinalNote) {
         const homePcs = new Set([sp.root, (sp.root + (sp.q === 'm' ? 3 : 4)) % 12]);
         const cands = chordTones.filter(m => homePcs.has(m % 12));
         const resolvePool = cands.length ? cands : chordTones;
@@ -820,22 +916,29 @@ export function generateOfflineRecordingMelody(timeline, opts = {}) {
       }
 
       prevMidi = chosen;
-      notes.push({
+      const noteObj = {
         midi: chosen,
         tMs,
         durMs,
         vel: isStrong ? 92 : 82,
         spanIdx: spIdx,
-      });
+      };
+      if (style.staccato && !isFinalNote) noteObj.staccato = true;
+      notes.push(noteObj);
     });
   });
 
   return {
-    title: `Melody for Your Take #${(variation % 9) + 1}`,
+    title: style.clean
+      ? `Take Melody · ${style.clean.slice(0, 24)}${style.clean.length > 24 ? '…' : ''}`
+      : `Melody for Your Take #${(variation % 9) + 1}`,
     source: 'local',
     durationMs,
     notes,
-    tip: `Synced directly to your ${(durationMs / 1000).toFixed(1)}s recording (${spans.map(s => s.symbol).join(' → ')}) and voiced above your highest chords.`,
+    ...(style.clean ? { prompt: style.clean } : {}),
+    tip: style.clean
+      ? `Shaped for "${style.clean}" & synced directly to your ${(durationMs / 1000).toFixed(1)}s recording (${spans.map(s => s.symbol).join(' → ')}).`
+      : `Synced directly to your ${(durationMs / 1000).toFixed(1)}s recording (${spans.map(s => s.symbol).join(' → ')}) and voiced above your highest chords.`,
   };
 }
 
@@ -845,11 +948,12 @@ export function generateOfflineRecordingMelody(timeline, opts = {}) {
 export function buildGeminiRecordingMelodyPromptPayload(timeline, opts = {}) {
   const k = jamNormKey(opts.key || timeline?.key || { root: 0, mode: 'maj' });
   const grooveCfg = JAM_GROOVES[opts.groove] || JAM_GROOVES.ballad;
+  const style = parseMelodyPromptStyle(opts.melodyPrompt);
   const spans = Array.isArray(timeline?.spans) ? timeline.spans : [];
   const durationMs = Math.max(1200, Math.round(Number(timeline?.durationMs) || 4000));
   const avgTop = spans.length ? spans.reduce((s, sp) => s + (sp.topMidi || 64), 0) / spans.length : 64;
-  const minMelodyMidi = Math.max(66, Math.min(74, Math.round(avgTop + 2)));
-  const maxMelodyMidi = Math.min(86, minMelodyMidi + 14);
+  const minMelodyMidi = Math.round(jamClamp(Math.round(avgTop + 2) + style.registerShift, 60, 78, 68));
+  const maxMelodyMidi = Math.min(88, minMelodyMidi + 14);
 
   const timelineDesc = spans
     .map(sp => `${(sp.startMs / 1000).toFixed(2)}s–${(sp.endMs / 1000).toFixed(2)}s: ${sp.symbol}${sp.roman ? ` (${sp.roman})` : ''}`)
@@ -859,11 +963,16 @@ export function buildGeminiRecordingMelodyPromptPayload(timeline, opts = {}) {
   const systemInstruction =
     'You are an inspiring piano accompanist and composer. The user recorded a real piano chord take and wants a lyrical right-hand melody that plays right alongside their exact recording timestamps. ' +
     `Return ONLY a single valid JSON object matching this exact schema: ${schemaExample}. ` +
-    `Required: 10 to 32 notes spread across 0..${durationMs} ms, MIDI integers ${minMelodyMidi}..${maxMelodyMidi}, tMs >= 0 and < ${durationMs}, durMs between 220 and 2400. No markdown fences or extra text.`;
+    `Required: 8 to 34 notes spread across 0..${durationMs} ms, MIDI integers ${minMelodyMidi}..${maxMelodyMidi}, tMs >= 0 and < ${durationMs}, durMs between 180 and 2400. No markdown fences or extra text.`;
+
+  const vibeDirective = style.clean
+    ? `User's requested melody style/vibe: "${style.clean}". Match this mood, rhythm density, register, and phrasing closely! `
+    : '';
 
   const prompt =
     `Compose a ${grooveCfg.label}-style singing melody in ${k.label} to play directly alongside the user's ${(durationMs / 1000).toFixed(1)}s piano recording. ` +
     `Exact recorded chord timeline: ${timelineDesc}. ` +
+    vibeDirective +
     `Variation #${(Number(opts.variation) || 0) + 1}: stay in MIDI range ${minMelodyMidi}..${maxMelodyMidi} so the melody floats cleanly above their recorded chords, hit chord tones when chords change, and resolve warmly at the end. ` +
     'Return ONLY JSON with "title", "tip", and "notes" array of {"tMs", "durMs", "midi"}.';
 
@@ -994,6 +1103,7 @@ export function buildRecordingMelodySheetScore(timeline, recMelody, keyObj = { r
           vel: n.vel || 88,
           hand: 'rh',
           bar: barNum,
+          ...(n.staccato ? { staccato: true } : {}),
         });
       });
     } else {
@@ -1083,6 +1193,7 @@ export function buildJamSheetScore(flavoredBars, melodyObj = null, opts = {}) {
         vel: n.vel || 86,
         hand: 'rh',
         bar: n.bar,
+        ...(n.staccato ? { staccato: true } : {}),
       });
     });
   }

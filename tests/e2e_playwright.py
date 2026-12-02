@@ -991,11 +991,21 @@ def run_tests():
         assert bc_page.locator("#jamBarEditorRow").is_hidden()
         assert "Dm7" in bc_page.locator('#jamLoopBarsGrid button[data-jam-bar="1"]').inner_text()
 
-        # Test Generate Melody Partner + Live Grand Staff + Start/Stop Loop
-        bc_page.locator("#jamGenMelodyBtn").click()
-        assert bc_page.locator("#jamClearMelodyBtn").is_visible(), "Clear Melody should appear once melody is generated"
-        assert "Theory Melody" in bc_page.locator("#jamMelodyBadge").inner_text()
+        # Test Custom Melody Vibe Prompt + Quick-Vibe Chips + Generate Melody Partner + Live Grand Staff + Start/Stop Loop
+        assert bc_page.locator("#jamMelodyPromptInput").is_visible(), "Melody Vibe Prompt input must be visible in Jam Studio"
+        assert bc_page.locator(".jam-vibe-chip").count() == 5, "Expected 5 compact quick-vibe chips"
+        bc_page.locator(".jam-vibe-chip").first.click()
+        assert bc_page.locator(".jam-vibe-chip").first.get_attribute("data-active") == "true"
+        assert "Dreamy" in bc_page.locator("#jamMelodyPromptInput").input_value()
+        assert bc_page.locator("#jamMelodyPromptClearBtn").is_visible()
+        bc_page.locator("#jamMelodyPromptClearBtn").click()
+        assert bc_page.locator("#jamMelodyPromptInput").input_value() == ""
+        bc_page.locator("#jamMelodyPromptInput").fill("High sparkling playful fast run")
+        bc_page.locator("#jamMelodyPromptInput").press("Enter")
+        assert bc_page.locator("#jamClearMelodyBtn").is_visible(), "Clear Melody should appear once melody is generated via Enter"
+        assert "High sparkling" in bc_page.locator("#jamMelodyBadge").inner_text()
         assert bc_page.locator("#jamSheetBody .sheet-note-col").count() >= 10
+        assert bc_page.locator("#jamSheetBody .sheet-staccato-dot").count() >= 4, "Playful prompt should engrave staccato dots on Grand Staff"
         bc_page.locator("#jamPlayLoopBtn").click()
         assert "Stop Loop" in bc_page.locator("#jamPlayLoopBtn").inner_text()
         bc_page.wait_for_timeout(250)
@@ -1022,7 +1032,7 @@ def run_tests():
         assert bc_page.locator("#jamStudioPane").is_visible() and bc_page.locator("#jamWheelPane").is_hidden()
         assert "Sent from Chord Wheel" in bc_page.locator("#jamStudioTip").inner_text()
 
-        # Verify zero horizontal overflow on mobile 390x844 in Jam Studio & Chord Wheel
+        # Verify zero horizontal overflow on mobile 390x844 in Jam Studio (with vibe prompt!) & Chord Wheel
         bc_page.set_viewport_size({"width": 390, "height": 844})
         bc_page.wait_for_timeout(100)
         jam_overflow = bc_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
@@ -1031,7 +1041,7 @@ def run_tests():
         bc_page.wait_for_timeout(100)
         wheel_overflow = bc_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         assert wheel_overflow <= 2, f"Mobile horizontal overflow on Chord Wheel: {wheel_overflow}px"
-        # Test Recording-Aligned Melody Partner (My Recording mode + Dock ✨ + Melody button!)
+        # Test Recording-Aligned Melody Partner with Custom Melody Vibe Prompt!
         bc_page.set_viewport_size({"width": 1180, "height": 820})
         bc_page.locator('.jam-sub-btn[data-jam-sub="studio"]').click()
         bc_page.locator("#recBtn").click()
@@ -1046,16 +1056,20 @@ def run_tests():
         bc_page.locator('.jam-source-btn[data-jam-source="recording"]').click()
         assert bc_page.locator("#jamRecTimelineWrap").is_visible() and bc_page.locator("#jamLoopBarsGrid").is_hidden()
         assert bc_page.locator("#jamRecSpansChips span").count() >= 3, "Recording timeline should show detected chord spans"
+        bc_page.locator('.jam-vibe-chip').nth(2).click()  # Soulful Blues chip
+        assert "blues" in bc_page.locator("#jamMelodyPromptInput").input_value().lower()
         bc_page.locator("#jamGenMelodyBtn").click()
         assert bc_page.locator("#recPlayWithMelodyBtn").is_visible(), "▶ Take + Melody button must appear once recording melody is generated"
         assert "Recording Melody" in bc_page.locator("#jamMelodyBadge").inner_text()
+        assert "blues" in bc_page.locator("#jamMelodyBadge").inner_text().lower()
         assert bc_page.locator("#jamSheetBody .sheet-note-col").count() >= 4
+        bc_page.screenshot(path=f"{SCREENSHOT_DIR}/12_jam_melody_prompt.png", full_page=False)
         bc_page.locator("#jamPlayLoopBtn").click()
         assert "Stop" in bc_page.locator("#jamPlayLoopBtn").inner_text()
         bc_page.wait_for_timeout(150)
         bc_page.locator("#jamPlayLoopBtn").click()
         bc_page.close()
-        print(f"  PASS  Blended Course + Jam Studio + Recording Melody Partner + Chord Wheel (studio={jam_overflow}px, wheel={wheel_overflow}px) verified")
+        print(f"  PASS  Blended Course + Jam Studio + Melody Vibe Prompt + Recording Melody Partner + Chord Wheel (studio={jam_overflow}px, wheel={wheel_overflow}px) verified")
 
         browser.close()
 

@@ -93,6 +93,17 @@
       color: var(--muted-foreground);
       border-color: transparent;
     }
+    .jam-vibe-chip[data-active="true"] {
+      background: var(--card);
+      color: var(--primary);
+      border-color: var(--primary);
+      font-weight: 700;
+    }
+    .jam-vibe-chip[data-active="false"] {
+      background: var(--background);
+      color: var(--muted-foreground);
+      border-color: var(--card-border);
+    }
     .no-select {
       user-select: none;
       -webkit-user-select: none;
@@ -1092,6 +1103,25 @@
               <button type="button" class="jam-role-btn px-2 py-1 rounded-md border cursor-pointer" data-role="play_melody" data-active="true">🎵 I Play Melody</button>
               <button type="button" class="jam-role-btn px-2 py-1 rounded-md border cursor-pointer" data-role="listen_both" data-active="false">▶ Both</button>
             </div>
+          </div>
+        </div>
+
+        <!-- Melody Vibe Prompt (Optional — shapes AI & Offline Melody for Loop or My Recording) -->
+        <div class="space-y-1.5 pt-2 border-t border-[var(--card-border)] text-xs">
+          <div class="flex items-center gap-1.5">
+            <label for="jamMelodyPromptInput" class="sr-only">Describe what kind of melody to generate</label>
+            <div class="relative flex-1 min-w-0">
+              <input id="jamMelodyPromptInput" type="text" maxlength="160" placeholder="Melody vibe (optional): e.g. dreamy Studio Ghibli, catchy upbeat hook, slow soulful blues…" class="w-full pl-3 pr-8 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-[var(--foreground)] text-xs focus:outline-none focus:border-[var(--primary)]" />
+              <button id="jamMelodyPromptClearBtn" type="button" aria-label="Clear melody prompt" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md text-[11px] font-bold text-[var(--muted-foreground)] cursor-pointer">✕</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Quick melody vibes">
+            <span class="text-[11px] font-semibold text-[var(--muted-foreground)] mr-0.5">Quick vibe:</span>
+            <button type="button" class="jam-vibe-chip px-2 py-0.5 rounded-full border text-[11px] cursor-pointer" data-vibe="Dreamy Studio Ghibli lullaby, gentle and spacious" data-active="false">✨ Dreamy</button>
+            <button type="button" class="jam-vibe-chip px-2 py-0.5 rounded-full border text-[11px] cursor-pointer" data-vibe="Catchy upbeat pop hook with memorable rhythm" data-active="false">🔥 Catchy Hook</button>
+            <button type="button" class="jam-vibe-chip px-2 py-0.5 rounded-full border text-[11px] cursor-pointer" data-vibe="Slow soulful blues melody with expressive phrasing" data-active="false">🎷 Soulful Blues</button>
+            <button type="button" class="jam-vibe-chip px-2 py-0.5 rounded-full border text-[11px] cursor-pointer" data-vibe="Classical Mozart-style graceful flowing arpeggios" data-active="false">🎻 Classical</button>
+            <button type="button" class="jam-vibe-chip px-2 py-0.5 rounded-full border text-[11px] cursor-pointer" data-vibe="High sparkling playful fast run, bright and lively" data-active="false">⚡ Fast Run</button>
           </div>
         </div>
 
