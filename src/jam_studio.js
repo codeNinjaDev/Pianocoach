@@ -685,3 +685,259 @@ export function buildJamSheetScore(flavoredBars, melodyObj = null, opts = {}) {
     chordMarkers,
   };
 }
+
+// ============================================================================
+// INTERACTIVE CHORD WHEEL (CIRCLE OF FIFTHS)
+// Pure geometry & music-theory helpers + responsive touch-first SVG renderer
+// ============================================================================
+export const CIRCLE_OF_FIFTHS = [
+  { idx: 0,  majRoot: 0,  majLabel: 'C',  minRoot: 9,  minLabel: 'Am',  sigShort: '0♯/♭', sigDetail: 'All white keys' },
+  { idx: 1,  majRoot: 7,  majLabel: 'G',  minRoot: 4,  minLabel: 'Em',  sigShort: '1♯',   sigDetail: 'F♯' },
+  { idx: 2,  majRoot: 2,  majLabel: 'D',  minRoot: 11, minLabel: 'Bm',  sigShort: '2♯',   sigDetail: 'F♯, C♯' },
+  { idx: 3,  majRoot: 9,  majLabel: 'A',  minRoot: 6,  minLabel: 'F♯m', sigShort: '3♯',   sigDetail: 'F♯, C♯, G♯' },
+  { idx: 4,  majRoot: 4,  majLabel: 'E',  minRoot: 1,  minLabel: 'C♯m', sigShort: '4♯',   sigDetail: 'F♯, C♯, G♯, D♯' },
+  { idx: 5,  majRoot: 11, majLabel: 'B',  minRoot: 8,  minLabel: 'G♯m', sigShort: '5♯',   sigDetail: 'F♯, C♯, G♯, D♯, A♯' },
+  { idx: 6,  majRoot: 6,  majLabel: 'G♭', minRoot: 3,  minLabel: 'E♭m', sigShort: '6♭',   sigDetail: 'B♭, E♭, A♭, D♭, G♭, C♭' },
+  { idx: 7,  majRoot: 1,  majLabel: 'D♭', minRoot: 10, minLabel: 'B♭m', sigShort: '5♭',   sigDetail: 'B♭, E♭, A♭, D♭, G♭' },
+  { idx: 8,  majRoot: 8,  majLabel: 'A♭', minRoot: 5,  minLabel: 'Fm',  sigShort: '4♭',   sigDetail: 'B♭, E♭, A♭, D♭' },
+  { idx: 9,  majRoot: 3,  majLabel: 'E♭', minRoot: 0,  minLabel: 'Cm',  sigShort: '3♭',   sigDetail: 'B♭, E♭, A♭' },
+  { idx: 10, majRoot: 10, majLabel: 'B♭', minRoot: 7,  minLabel: 'Gm',  sigShort: '2♭',   sigDetail: 'B♭, E♭' },
+  { idx: 11, majRoot: 5,  majLabel: 'F',  minRoot: 2,  minLabel: 'Dm',  sigShort: '1♭',   sigDetail: 'B♭' },
+];
+
+/**
+ * Compute the 6-chord diatonic "Neighborhood Wedge" on the Circle of Fifths
+ * for any Major or Minor key.
+ */
+export function getWheelKeyNeighborhood(keyObj = { root: 0, mode: 'maj' }) {
+  const k = jamNormKey(keyObj);
+  const entry = k.mode === 'min'
+    ? (CIRCLE_OF_FIFTHS.find(c => c.minRoot === k.root) || CIRCLE_OF_FIFTHS[0])
+    : (CIRCLE_OF_FIFTHS.find(c => c.majRoot === k.root) || CIRCLE_OF_FIFTHS[0]);
+  const centerIdx = entry.idx;
+  const leftIdx = (centerIdx + 11) % 12;
+  const rightIdx = (centerIdx + 1) % 12;
+
+  const inKeyMap = {};
+  if (k.mode === 'min') {
+    inKeyMap[`inner:${centerIdx}`] = { roman: 'i',   role: 'Home',      inKey: true };
+    inKeyMap[`inner:${leftIdx}`]   = { roman: 'iv',  role: 'Journey',   inKey: true };
+    inKeyMap[`inner:${rightIdx}`]  = { roman: 'v',   role: 'Tension',   inKey: true };
+    inKeyMap[`outer:${centerIdx}`] = { roman: 'III', role: 'Rel. Major', inKey: true };
+    inKeyMap[`outer:${leftIdx}`]   = { roman: 'VI',  role: 'Warm Lift', inKey: true };
+    inKeyMap[`outer:${rightIdx}`]  = { roman: 'VII', role: 'Anthem',    inKey: true };
+  } else {
+    inKeyMap[`outer:${centerIdx}`] = { roman: 'I',   role: 'Home',       inKey: true };
+    inKeyMap[`outer:${leftIdx}`]   = { roman: 'IV',  role: 'Journey',    inKey: true };
+    inKeyMap[`outer:${rightIdx}`]  = { roman: 'V',   role: 'Tension',    inKey: true };
+    inKeyMap[`inner:${centerIdx}`] = { roman: 'vi',  role: 'Rel. Minor', inKey: true };
+    inKeyMap[`inner:${leftIdx}`]   = { roman: 'ii',  role: 'Pre-Dom',    inKey: true };
+    inKeyMap[`inner:${rightIdx}`]  = { roman: 'iii', role: 'Color',      inKey: true };
+  }
+
+  return {
+    centerIdx,
+    leftIdx,
+    rightIdx,
+    keyRoot: k.root,
+    mode: k.mode,
+    keyLabel: k.mode === 'min' ? `${entry.minLabel.replace(/m$/, '')} Minor` : `${entry.majLabel} Major`,
+    sigShort: entry.sigShort,
+    sigDetail: entry.sigDetail,
+    inKeyMap,
+  };
+}
+
+/**
+ * Find the matching Chord Wheel slice ({ ring, idx, root, q, symbol }) for any played chord.
+ */
+export function findChordOnWheel(chord) {
+  if (!chord || !Number.isFinite(chord.root)) return null;
+  const root = ((Math.round(chord.root) % 12) + 12) % 12;
+  const q = jamNormQ(chord.q);
+  const isMinor = q === 'm' || q === 'm7' || q === 'm6' || q === 'm9' || q === 'madd9' || q === 'mMaj7';
+  const entry = isMinor
+    ? CIRCLE_OF_FIFTHS.find(c => c.minRoot === root)
+    : CIRCLE_OF_FIFTHS.find(c => c.majRoot === root);
+  if (!entry) return null;
+  return {
+    ring: isMinor ? 'inner' : 'outer',
+    idx: entry.idx,
+    root,
+    q: isMinor ? 'm' : '',
+    symbol: isMinor ? entry.minLabel : entry.majLabel,
+  };
+}
+
+/**
+ * Plain-English explanation of how any tapped/played wheel chord relates to the current key.
+ */
+export function explainWheelChordInKey(slice, keyObj = { root: 0, mode: 'maj' }) {
+  const hood = getWheelKeyNeighborhood(keyObj);
+  if (!slice) return { badge: hood.keyLabel, text: `The 6 glowing slices are your ${hood.keyLabel} neighborhood (${hood.sigShort}: ${hood.sigDetail}). Tap any slice or play your piano!` };
+  const mapKey = `${slice.ring}:${slice.idx}`;
+  const info = hood.inKeyMap[mapKey];
+  if (info) {
+    const tips = {
+      I:   `${slice.symbol} is Home (I) in ${hood.keyLabel} — your musical resting place at the center of the wedge.`,
+      IV:  `${slice.symbol} sits 1 step counter-clockwise from Home (IV · Journey) — it opens up space and lifts the emotion.`,
+      V:   `${slice.symbol} sits 1 step clockwise from Home (V · Tension) — its leading tone pulls strongly right back to Home!`,
+      vi:  `${slice.symbol} is the Relative Minor (vi) directly underneath Home — shares 2 notes with ${CIRCLE_OF_FIFTHS[hood.centerIdx].majLabel} for instant bittersweet warmth.`,
+      ii:  `${slice.symbol} (ii · Pre-Dominant) launches the famous ii → V → I walk counter-clockwise straight back Home!`,
+      iii: `${slice.symbol} (iii · Mediant) bridges Home and Tension softly — great for dreamy ballad turns.`,
+      i:   `${slice.symbol} is Home (i) in ${hood.keyLabel} — centered on the inner minor ring.`,
+      iv:  `${slice.symbol} (iv · Journey) sits 1 step counter-clockwise on the minor ring — deepens the minor story.`,
+      v:   `${slice.symbol} (v · Tension) sits 1 step clockwise — try raising its 3rd to major (V7) for a classic harmonic-minor pull!`,
+      III: `${slice.symbol} is the Relative Major (III) directly above Home — brings sudden sunlight into a minor key!`,
+      VI:  `${slice.symbol} (VI) adds soaring cinematic lift in ${hood.keyLabel}.`,
+      VII: `${slice.symbol} (VII) gives a bold rock/folk push heading back toward Home.`,
+    };
+    return {
+      badge: `${info.roman} · ${info.role}`,
+      inKey: true,
+      text: tips[info.roman] || `${slice.symbol} (${info.roman}) belongs right inside your ${hood.keyLabel} neighborhood!`,
+    };
+  }
+  // Outside the 6-chord neighborhood: explain the borrowed / secondary spice!
+  const rel = ((slice.root - hood.keyRoot) % 12 + 12) % 12;
+  if (hood.mode === 'maj' && slice.q === 'm' && rel === 5) {
+    return {
+      badge: 'iv · Borrowed Minor',
+      inKey: false,
+      text: `${slice.symbol} is the famous Borrowed Minor iv chord — reaching outside the wedge steals a flat note for instant movie-score nostalgia!`,
+    };
+  }
+  if (slice.q === '' && (rel === 2 || rel === 4 || rel === 9)) {
+    return {
+      badge: 'Secondary Dominant Spice',
+      inKey: false,
+      text: `${slice.symbol} reaches clockwise outside your ${hood.keyLabel} wedge to act as a bright Secondary Dominant pull into its neighbor!`,
+    };
+  }
+  return {
+    badge: 'Outside Color',
+    inKey: false,
+    text: `${slice.symbol} sits outside ${hood.keyLabel}’s 6-chord wedge — great for a surprise key change, or tap "Set as Key Center" to rotate the wheel here!`,
+  };
+}
+
+function wheelPolar(cx, cy, r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function wheelArcPath(cx, cy, rInner, rOuter, startDeg, endDeg) {
+  const p1 = wheelPolar(cx, cy, rOuter, startDeg);
+  const p2 = wheelPolar(cx, cy, rOuter, endDeg);
+  const p3 = wheelPolar(cx, cy, rInner, endDeg);
+  const p4 = wheelPolar(cx, cy, rInner, startDeg);
+  return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${rOuter} ${rOuter} 0 0 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} L ${p3.x.toFixed(1)} ${p3.y.toFixed(1)} A ${rInner} ${rInner} 0 0 0 ${p4.x.toFixed(1)} ${p4.y.toFixed(1)} Z`;
+}
+
+/**
+ * Render an interactive, responsive, touch-first Circle of Fifths Chord Wheel SVG.
+ */
+export function renderChordWheelSvg(opts = {}) {
+  const hood = getWheelKeyNeighborhood(opts.key || { root: 0, mode: 'maj' });
+  const activeSlice = opts.activeSlice || null;
+  const pathSlices = Array.isArray(opts.pathSlices) ? opts.pathSlices : [];
+
+  const cx = 180;
+  const cy = 180;
+  const rOutMax = 168;
+  const rOutMin = 113;
+  const rInMax = 110;
+  const rInMin = 62;
+
+  let svg = `<svg viewBox="0 0 360 360" class="w-full h-auto max-w-[350px] mx-auto block select-none" role="img" aria-label="Interactive Circle of Fifths Chord Wheel in ${hood.keyLabel}">`;
+
+  const sliceCenter = (ring, idx) => {
+    const midDeg = -90 + idx * 30;
+    const midR = ring === 'outer' ? (rOutMax - 9) : (rInMin + 8);
+    return wheelPolar(cx, cy, midR, midDeg);
+  };
+
+  // Draw all 12 outer (Major) and 12 inner (Minor) slices
+  for (const item of CIRCLE_OF_FIFTHS) {
+    const startDeg = -105 + item.idx * 30;
+    const endDeg = startDeg + 30;
+    const midDeg = startDeg + 15;
+
+    for (const ring of ['outer', 'inner']) {
+      const isOuter = ring === 'outer';
+      const rIn = isOuter ? rOutMin : rInMin;
+      const rOut = isOuter ? rOutMax : rInMax;
+      const root = isOuter ? item.majRoot : item.minRoot;
+      const q = isOuter ? '' : 'm';
+      const label = isOuter ? item.majLabel : item.minLabel;
+      const mapKey = `${ring}:${item.idx}`;
+      const keyInfo = hood.inKeyMap[mapKey] || null;
+      const isHome = keyInfo && (keyInfo.roman === 'I' || keyInfo.roman === 'i');
+      const isActive = !!(activeSlice && activeSlice.ring === ring && activeSlice.idx === item.idx);
+
+      let fill = 'var(--background)';
+      let stroke = 'var(--card-border)';
+      let textFill = 'var(--muted-foreground)';
+      let romanFill = 'var(--primary)';
+      let strokeW = '1.2';
+
+      if (isActive) {
+        fill = 'var(--primary)';
+        stroke = 'var(--primary)';
+        textFill = 'var(--primary-foreground)';
+        romanFill = 'var(--primary-foreground)';
+        strokeW = '2';
+      } else if (isHome) {
+        fill = 'color-mix(in srgb, var(--primary) 24%, var(--card))';
+        stroke = 'var(--primary)';
+        textFill = 'var(--foreground)';
+        strokeW = '2';
+      } else if (keyInfo) {
+        fill = 'color-mix(in srgb, var(--primary) 11%, var(--card))';
+        stroke = 'color-mix(in srgb, var(--primary) 55%, var(--card-border))';
+        textFill = 'var(--foreground)';
+        strokeW = '1.5';
+      }
+
+      const d = wheelArcPath(cx, cy, rIn, rOut, startDeg + 0.6, endDeg - 0.6);
+      const pos = wheelPolar(cx, cy, (rIn + rOut) / 2, midDeg);
+      const fontSize = isOuter ? '13.5' : '11';
+
+      svg += `<g class="wheel-slice cursor-pointer" data-wheel-slice="1" data-wheel-ring="${ring}" data-wheel-idx="${item.idx}" data-wheel-root="${root}" data-wheel-q="${q}" data-wheel-symbol="${label}" data-wheel-inkey="${keyInfo ? 'true' : 'false'}" data-wheel-active="${isActive ? 'true' : 'false'}">`;
+      svg += `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" />`;
+      if (keyInfo) {
+        svg += `<text x="${pos.x.toFixed(1)}" y="${(pos.y - 2).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${fontSize}" font-weight="800" fill="${textFill}">${label}</text>`;
+        svg += `<text x="${pos.x.toFixed(1)}" y="${(pos.y + (isOuter ? 12 : 10)).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="8.5" font-weight="700" font-family="ui-monospace,monospace" fill="${romanFill}" opacity="0.95">${keyInfo.roman}</text>`;
+      } else {
+        svg += `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${fontSize}" font-weight="600" fill="${textFill}" opacity="0.72">${label}</text>`;
+      }
+      svg += `</g>`;
+    }
+  }
+
+  // Progression geometric path overlay (connects last 2..4 tapped/played chords!)
+  if (pathSlices.length >= 2) {
+    const pts = pathSlices.map(s => sliceCenter(s.ring, s.idx));
+    let poly = '';
+    for (let i = 0; i < pts.length; i++) {
+      poly += (i === 0 ? 'M ' : ' L ') + `${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
+    }
+    svg += `<path class="wheel-prog-path" d="${poly}" fill="none" stroke="var(--warning)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3" opacity="0.92" pointer-events="none" />`;
+    pts.forEach((pt, idx) => {
+      svg += `<g pointer-events="none">`;
+      svg += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="6.4" fill="var(--warning)" stroke="var(--card)" stroke-width="1.4" />`;
+      svg += `<text x="${pt.x.toFixed(1)}" y="${pt.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="7.8" font-weight="800" fill="#18181b">${idx + 1}</text>`;
+      svg += `</g>`;
+    });
+  }
+
+  // Center Key Hub
+  svg += `<circle cx="${cx}" cy="${cy}" r="57" fill="var(--card)" stroke="var(--primary)" stroke-width="2" />`;
+  svg += `<text x="${cx}" y="${cy - 15}" text-anchor="middle" font-size="9" font-weight="700" font-family="ui-monospace,monospace" fill="var(--muted-foreground)">KEY CENTER</text>`;
+  svg += `<text x="${cx}" y="${cy + 3}" text-anchor="middle" font-size="14.5" font-weight="800" fill="var(--foreground)">${hood.keyLabel}</text>`;
+  svg += `<text x="${cx}" y="${cy + 20}" text-anchor="middle" font-size="10" font-weight="700" font-family="ui-monospace,monospace" fill="var(--primary)">${hood.sigShort}</text>`;
+  svg += `</svg>`;
+
+  return svg;
+}
+

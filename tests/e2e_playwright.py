@@ -1003,13 +1003,36 @@ def run_tests():
         bc_page.locator("#jamPlayLoopBtn").click()
         assert "Start Loop" in bc_page.locator("#jamPlayLoopBtn").inner_text()
 
-        # Verify zero horizontal overflow on mobile 390x844 in Jam Studio
+        # Test Interactive Chord Wheel (Circle of Fifths) sub-tab
+        bc_page.locator('.jam-sub-btn[data-jam-sub="wheel"]').click()
+        assert bc_page.locator("#jamWheelPane").is_visible() and bc_page.locator("#jamStudioPane").is_hidden()
+        assert bc_page.locator("#jamWheelSvgWrap [data-wheel-slice]").count() == 24, "Chord Wheel must render 24 clickable slices (12 major + 12 minor)"
+        assert bc_page.locator('#jamWheelSvgWrap [data-wheel-inkey="true"]').count() == 6, "Exactly 6 diatonic slices should highlight in-key"
+
+        # Rotate clockwise -> G Major (1#) & trace 1-5-6-4 geometric shape
+        bc_page.locator("#wheelRotCwBtn").click()
+        assert "G Major" in bc_page.locator("#wheelKeySummaryTitle").inner_text()
+        assert "1♯" in bc_page.locator("#wheelKeySigBadge").inner_text()
+        bc_page.locator("#wheelDemo1564Btn").click()
+        assert bc_page.locator("#jamWheelSvgWrap .wheel-prog-path").count() == 1, "1-5-6-4 demo must draw geometric progression path on wheel"
+        bc_page.screenshot(path=f"{SCREENSHOT_DIR}/11_chord_wheel_tablet.png", full_page=False)
+
+        # Send Chord Wheel shape straight to Jam Studio!
+        bc_page.locator("#wheelSendToStudioBtn").click()
+        assert bc_page.locator("#jamStudioPane").is_visible() and bc_page.locator("#jamWheelPane").is_hidden()
+        assert "Sent from Chord Wheel" in bc_page.locator("#jamStudioTip").inner_text()
+
+        # Verify zero horizontal overflow on mobile 390x844 in Jam Studio & Chord Wheel
         bc_page.set_viewport_size({"width": 390, "height": 844})
         bc_page.wait_for_timeout(100)
         jam_overflow = bc_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         assert jam_overflow <= 2, f"Mobile horizontal overflow on Jam Studio: {jam_overflow}px"
+        bc_page.locator('.jam-sub-btn[data-jam-sub="wheel"]').click()
+        bc_page.wait_for_timeout(100)
+        wheel_overflow = bc_page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert wheel_overflow <= 2, f"Mobile horizontal overflow on Chord Wheel: {wheel_overflow}px"
         bc_page.close()
-        print(f"  PASS  Blended Course + Jam Studio (Flavors, Bar Editor, Safe Notes, AI/Local Melody Partner, Looper, mobile={jam_overflow}px) verified")
+        print(f"  PASS  Blended Course + Jam Studio + Chord Wheel (studio={jam_overflow}px, wheel={wheel_overflow}px) verified")
 
         browser.close()
 

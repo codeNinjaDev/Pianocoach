@@ -658,6 +658,7 @@
               <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
               <button id="cueFadeBadge" type="button" title="Adaptive Cue Fading: tap to cycle Full -> Ghost -> Memory guides" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">Guides: Full</button>
               <button id="coachOpenPieceBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">🎼 Open Piece Player</button>
+              <button id="coachOpenWheelBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">🎡 Chord Wheel</button>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <button id="coachStepSheetToggleBtn" type="button" title="Show or hide live Grand Staff sheet music for these chord steps" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">🎼 Staff: On</button>
@@ -947,11 +948,12 @@
     <!-- VIEW 4: FREE JAM & LIVE CHORD COMPASS                            -->
     <!-- ================================================================ -->
     <section id="view-jam" class="hidden space-y-3">
-      <!-- Clean Top Switcher: Chord Compass vs Jam Studio + Shared Key Control -->
+      <!-- Clean Top Switcher: Chord Compass vs Jam Studio vs Chord Wheel + Shared Key Control -->
       <div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="tablist" aria-label="Jam Mode">
-          <button type="button" class="jam-sub-btn px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="compass" data-active="true">🧭 Chord Compass</button>
-          <button type="button" class="jam-sub-btn px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="studio" data-active="false">🎹 Jam Studio · AI Melody</button>
+        <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] flex-wrap" role="tablist" aria-label="Jam Mode">
+          <button type="button" class="jam-sub-btn px-2.5 sm:px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="compass" data-active="true">🧭 Chord Compass</button>
+          <button type="button" class="jam-sub-btn px-2.5 sm:px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="studio" data-active="false">🎹 Jam Studio</button>
+          <button type="button" class="jam-sub-btn px-2.5 sm:px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="wheel" data-active="false">🎡 Chord Wheel</button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button id="jamDetectedKeyPill" type="button" title="Tap to hear &amp; highlight Home base for this key" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Detected: C Major</button>
@@ -1099,6 +1101,61 @@
             <span id="jamMelodyBadge">Chords ready — tap ✨ Generate Melody to add a right-hand partner!</span>
           </div>
           <div id="jamSheetBody" class="overflow-x-hidden text-[var(--foreground)]"></div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW C: Interactive Chord Wheel (Circle of Fifths) -->
+      <div id="jamWheelPane" class="hidden p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--primary)] overflow-hidden">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <!-- Left: Big Touch-Friendly Vector Circle of Fifths -->
+          <div class="md:col-span-6 flex flex-col items-center gap-2">
+            <div id="jamWheelSvgWrap" class="w-full max-w-[350px] mx-auto"></div>
+            <div class="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+              <button id="wheelRotCcwBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">⟲ Add Flat (4ths)</button>
+              <button id="wheelModeToggleBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">Relative Minor</button>
+              <button id="wheelRotCwBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">Add Sharp (5ths) ⟳</button>
+            </div>
+          </div>
+
+          <!-- Right: Key Signature, Selected Chord Explanation & Progression Shape Builder -->
+          <div class="md:col-span-6 space-y-3 text-xs">
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span id="wheelKeySummaryTitle" class="text-sm font-extrabold text-[var(--foreground)]">C Major Neighborhood</span>
+                <span id="wheelKeySigBadge" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] font-mono font-bold">0♯/♭ · All white keys</span>
+              </div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                The <strong>6 glowing slices</strong> belong to this key — Outer ring = Major (<code class="font-mono">IV – I – V</code>), Inner ring = Minor (<code class="font-mono">ii – vi – iii</code>). Tap any slice or play chords on your piano!
+              </p>
+            </div>
+
+            <!-- Selected / Live Played Chord Spotlight -->
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5">
+                  <span id="wheelChordTitle" class="text-base font-extrabold text-[var(--foreground)]">C</span>
+                  <span id="wheelChordBadge" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--primary)] font-mono font-semibold">I · Home</span>
+                </div>
+                <button id="wheelSetKeyBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-semibold cursor-pointer">Set as Key Center</button>
+              </div>
+              <p id="wheelChordExplain" class="text-[var(--foreground)] leading-relaxed"></p>
+              <div id="wheelChordKeys" class="font-mono text-[11px] text-[var(--muted-foreground)]"></div>
+            </div>
+
+            <!-- Progression Shape Builder -> 1-Tap Bridge to Jam Studio -->
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span class="font-bold text-[var(--foreground)]">Progression Shape (up to 4 chords):</span>
+                <div class="flex items-center gap-1">
+                  <button id="wheelDemo1564Btn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-mono cursor-pointer">1–5–6–4</button>
+                  <button id="wheelDemo251Btn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-mono cursor-pointer">ii–V–I</button>
+                  <button id="wheelClearPathBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Clear</button>
+                </div>
+              </div>
+              <div id="wheelPathChips" class="flex flex-wrap items-center gap-1.5 min-h-[26px]"></div>
+              <button id="wheelSendToStudioBtn" type="button" class="w-full px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">🎹 Send Shape to Jam Studio (Loop &amp; AI Melody) →</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>

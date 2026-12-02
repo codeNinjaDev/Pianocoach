@@ -108,6 +108,11 @@ import {
   buildGeminiMelodyPromptPayload,
   parseAndValidateAiMelody,
   buildJamSheetScore,
+  CIRCLE_OF_FIFTHS,
+  getWheelKeyNeighborhood,
+  findChordOnWheel,
+  explainWheelChordInKey,
+  renderChordWheelSvg,
 } from './jam_studio.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
@@ -266,6 +271,8 @@ export function initApp() {
     jamActiveBeatInBar: 0,
     jamSheetCacheKey: '',
     jamStatusNote: '',
+    jamWheelActiveSlice: null,
+    jamWheelPath: [],
     repHand: 'both', // 'lh' | 'rh' | 'both'
     repMode: 'wait', // 'wait' | 'flow'
     repSpeed: 1.0, // 0.6 | 0.75 | 1.0
@@ -960,6 +967,17 @@ export function initApp() {
       renderJamSuggestions(chord, activeKey);
       if (state.jamSubTab === 'studio' && state.jamEditingBarIdx >= 0 && chord && !chord.isSingle && !chord.unknown) {
         punchInJamBarChord(chord, activeKey);
+      }
+      if (state.jamSubTab === 'wheel' && chord && !chord.isSingle && !chord.unknown) {
+        const matchedSlice = findChordOnWheel(chord);
+        if (matchedSlice) {
+          state.jamWheelActiveSlice = matchedSlice;
+          const last = state.jamWheelPath[state.jamWheelPath.length - 1];
+          if (!last || last.ring !== matchedSlice.ring || last.idx !== matchedSlice.idx) {
+            state.jamWheelPath = [...state.jamWheelPath.slice(-3), matchedSlice];
+          }
+          renderJamWheel();
+        }
       }
     }
   }
@@ -2170,6 +2188,11 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
           ? '🎼 Open Piece Player'
           : (unit?.drillLabel || '🎼 Open Practice Drill');
       }
+    }
+    const openWheelBtn = $('coachOpenWheelBtn');
+    if (openWheelBtn) {
+      const showWheelLink = !showRep && unit && (unit.id === 'L2U1' || unit.id === 'L4U2');
+      openWheelBtn.classList.toggle('hidden', !showWheelLink);
     }
 
     // Extra interactive drill chips on multi-drill units (e.g., F Major + D Major + Staccato on L2U2)
@@ -4782,17 +4805,146 @@ ${baseChart}`,
     });
   }
 
+  function setJamWheelKey(root, mode) {
+    const val = `${((root % 12) + 12) % 12}:${mode === 'min' ? 'min' : 'maj'}`;
+    state.keySelect = val;
+    const sel = $('keySelect');
+    if (sel) {
+      const hasOpt = Array.from(sel.options).some(o => o.value === val);
+      if (hasOpt) sel.value = val;
+      else sel.value = 'auto';
+    }
+    state.lastJamKey = { root: ((root % 12) + 12) % 12, mode: mode === 'min' ? 'min' : 'maj' };
+    state.jamWheelActiveSlice = null;
+    onNotesChanged(false);
+    renderJamWheel();
+  }
+
+  function demoWheelProgression(kind) {
+    const key = getJamStudioKey();
+    const hood = getWheelKeyNeighborhood(key);
+    const seq = kind === '251'
+      ? [
+          { ring: 'inner', idx: hood.leftIdx },
+          { ring: 'outer', idx: hood.rightIdx },
+          { ring: 'outer', idx: hood.centerIdx },
+        ]
+      : [
+          { ring: 'outer', idx: hood.centerIdx },
+          { ring: 'outer', idx: hood.rightIdx },
+          { ring: 'inner', idx: hood.centerIdx },
+          { ring: 'outer', idx: hood.leftIdx },
+        ];
+    const slices = seq.map(({ ring, idx }) => {
+      const item = CIRCLE_OF_FIFTHS[idx];
+      const isOuter = ring === 'outer';
+      return {
+        ring,
+        idx,
+        root: isOuter ? item.majRoot : item.minRoot,
+        q: isOuter ? '' : 'm',
+        symbol: isOuter ? item.majLabel : item.minLabel,
+      };
+    });
+    state.jamWheelPath = slices;
+    state.jamWheelActiveSlice = slices[0];
+    renderJamWheel();
+    sound.cancelSequences();
+    const chordSeq = slices.map(s => buildVoicing(s.root, s.q, 0, 58, 74));
+    sound.playSequence(chordSeq, 780, (notes, i) => {
+      if (state.tab !== 'jam' || state.jamSubTab !== 'wheel') return;
+      state.jamWheelActiveSlice = slices[i];
+      setHints([], notes);
+      renderJamWheel();
+    });
+  }
+
+  function renderJamWheel() {
+    const svgWrap = $('jamWheelSvgWrap');
+    if (!svgWrap) return;
+    const key = getJamStudioKey();
+    const hood = getWheelKeyNeighborhood(key);
+    const active = state.jamWheelActiveSlice || {
+      ring: hood.mode === 'min' ? 'inner' : 'outer',
+      idx: hood.centerIdx,
+      root: hood.keyRoot,
+      q: hood.mode === 'min' ? 'm' : '',
+      symbol: hood.mode === 'min' ? CIRCLE_OF_FIFTHS[hood.centerIdx].minLabel : CIRCLE_OF_FIFTHS[hood.centerIdx].majLabel,
+    };
+
+    svgWrap.innerHTML = renderChordWheelSvg({
+      key,
+      activeSlice: active,
+      pathSlices: state.jamWheelPath,
+    });
+
+    const sumTitle = $('wheelKeySummaryTitle');
+    if (sumTitle) sumTitle.textContent = `${hood.keyLabel} Neighborhood`;
+    const sigBadge = $('wheelKeySigBadge');
+    if (sigBadge) sigBadge.textContent = `${hood.sigShort} · ${hood.sigDetail}`;
+    const modeBtn = $('wheelModeToggleBtn');
+    if (modeBtn) modeBtn.textContent = hood.mode === 'min' ? 'Relative Major' : 'Relative Minor';
+
+    const info = explainWheelChordInKey(active, key);
+    const cTitle = $('wheelChordTitle');
+    const cBadge = $('wheelChordBadge');
+    const cExp = $('wheelChordExplain');
+    const cKeys = $('wheelChordKeys');
+    const setKeyBtn = $('wheelSetKeyBtn');
+    if (cTitle) cTitle.textContent = active.symbol;
+    if (cBadge) cBadge.textContent = info.badge;
+    if (cExp) cExp.textContent = info.text;
+    if (cKeys) {
+      const notes = buildVoicing(active.root, active.q, 0, 58, 74);
+      const flat = useFlats(key.root, key.mode);
+      cKeys.textContent = `Piano keys: ${notes.map(m => midiName(m, flat)).join(' · ')}`;
+    }
+    if (setKeyBtn) {
+      const isAlreadyKey = active.root === hood.keyRoot && ((active.q === 'm') === (hood.mode === 'min'));
+      setKeyBtn.classList.toggle('hidden', isAlreadyKey);
+      setKeyBtn.textContent = `Set ${active.symbol} as Key Center`;
+    }
+
+    const pathWrap = $('wheelPathChips');
+    if (pathWrap) {
+      pathWrap.innerHTML = '';
+      if (!state.jamWheelPath.length) {
+        pathWrap.innerHTML = '<span class="text-[var(--muted-foreground)]">Tap slices on the wheel (or try 1–5–6–4 / ii–V–I) to trace a shape!</span>';
+      } else {
+        state.jamWheelPath.forEach((s, idx) => {
+          if (idx > 0) {
+            const sep = document.createElement('span');
+            sep.className = 'text-[var(--muted-foreground)]';
+            sep.textContent = '→';
+            pathWrap.appendChild(sep);
+          }
+          const badge = document.createElement('span');
+          badge.className = 'px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] font-mono font-bold text-[var(--foreground)]';
+          badge.textContent = `${idx + 1}. ${s.symbol}`;
+          pathWrap.appendChild(badge);
+        });
+      }
+    }
+  }
+
   function renderJamStudio() {
     const compassPane = $('jamCompassPane');
     const studioPane = $('jamStudioPane');
+    const wheelPane = $('jamWheelPane');
     const isStudio = state.jamSubTab === 'studio';
+    const isWheel = state.jamSubTab === 'wheel';
 
     document.querySelectorAll('.jam-sub-btn').forEach(b => {
       b.dataset.active = b.dataset.jamSub === state.jamSubTab ? 'true' : 'false';
     });
-    if (compassPane) compassPane.classList.toggle('hidden', isStudio);
+    if (compassPane) compassPane.classList.toggle('hidden', isStudio || isWheel);
     if (studioPane) studioPane.classList.toggle('hidden', !isStudio);
+    if (wheelPane) wheelPane.classList.toggle('hidden', !isWheel);
     syncPianoHintLegend();
+    if (isWheel) {
+      renderJamWheel();
+      return;
+    }
     if (!isStudio) return;
 
     const key = getJamStudioKey();
@@ -6398,17 +6550,101 @@ ${baseChart}`,
       state.jamMelody = null;
       state.jamStatusNote = '';
       renderJamStudio();
+    } else if (state.tab === 'jam' && state.jamSubTab === 'wheel') {
+      state.jamWheelActiveSlice = null;
+      renderJamWheel();
     }
   });
   document.querySelectorAll('.jam-sub-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const next = btn.dataset.jamSub === 'studio' ? 'studio' : 'compass';
+      const rawSub = btn.dataset.jamSub;
+      const next = rawSub === 'studio' ? 'studio' : (rawSub === 'wheel' ? 'wheel' : 'compass');
       if (next !== 'studio') stopJamLoop();
       state.jamSubTab = next;
       state.jamStatusNote = '';
       renderJamStudio();
       if (next === 'compass') setHints([], []);
     });
+  });
+  $('coachOpenWheelBtn').addEventListener('click', () => {
+    const unit = COURSE_UNITS[state.currentDay - 1];
+    if (unit?.key) {
+      const val = `${unit.key.root}:${unit.key.mode === 'min' ? 'min' : 'maj'}`;
+      state.keySelect = val;
+      if ($('keySelect')) $('keySelect').value = Array.from($('keySelect').options).some(o => o.value === val) ? val : 'auto';
+      state.lastJamKey = { root: unit.key.root, mode: unit.key.mode === 'min' ? 'min' : 'maj' };
+    }
+    state.jamSubTab = 'wheel';
+    state.jamWheelActiveSlice = null;
+    switchTab('jam');
+  });
+  $('jamWheelSvgWrap').addEventListener('click', (e) => {
+    const g = e.target?.closest?.('[data-wheel-slice]');
+    if (!g) return;
+    const slice = {
+      ring: g.getAttribute('data-wheel-ring') || 'outer',
+      idx: Number(g.getAttribute('data-wheel-idx') || 0),
+      root: Number(g.getAttribute('data-wheel-root') || 0),
+      q: g.getAttribute('data-wheel-q') || '',
+      symbol: g.getAttribute('data-wheel-symbol') || 'C',
+    };
+    state.jamWheelActiveSlice = slice;
+    state.jamWheelPath = [...state.jamWheelPath.slice(-3), slice];
+    const notes = buildVoicing(slice.root, slice.q, 0, 58, 74);
+    sound.playChord(notes, 0.018, 1.0, 0.78, false);
+    notes.forEach(m => waterfall.pulseNote(m, 650, 0.8));
+    setHints([], notes);
+    renderJamWheel();
+  });
+  $('wheelRotCcwBtn').addEventListener('click', () => {
+    const hood = getWheelKeyNeighborhood(getJamStudioKey());
+    const nextItem = CIRCLE_OF_FIFTHS[(hood.centerIdx + 11) % 12];
+    setJamWheelKey(hood.mode === 'min' ? nextItem.minRoot : nextItem.majRoot, hood.mode);
+  });
+  $('wheelRotCwBtn').addEventListener('click', () => {
+    const hood = getWheelKeyNeighborhood(getJamStudioKey());
+    const nextItem = CIRCLE_OF_FIFTHS[(hood.centerIdx + 1) % 12];
+    setJamWheelKey(hood.mode === 'min' ? nextItem.minRoot : nextItem.majRoot, hood.mode);
+  });
+  $('wheelModeToggleBtn').addEventListener('click', () => {
+    const hood = getWheelKeyNeighborhood(getJamStudioKey());
+    const item = CIRCLE_OF_FIFTHS[hood.centerIdx];
+    const nextMode = hood.mode === 'min' ? 'maj' : 'min';
+    setJamWheelKey(nextMode === 'min' ? item.minRoot : item.majRoot, nextMode);
+  });
+  $('wheelSetKeyBtn').addEventListener('click', () => {
+    const active = state.jamWheelActiveSlice;
+    if (!active) return;
+    setJamWheelKey(active.root, active.q === 'm' ? 'min' : 'maj');
+  });
+  $('wheelDemo1564Btn').addEventListener('click', () => demoWheelProgression('1564'));
+  $('wheelDemo251Btn').addEventListener('click', () => demoWheelProgression('251'));
+  $('wheelClearPathBtn').addEventListener('click', () => {
+    state.jamWheelPath = [];
+    renderJamWheel();
+  });
+  $('wheelSendToStudioBtn').addEventListener('click', () => {
+    const key = getJamStudioKey();
+    let bars = [];
+    if (state.jamWheelPath.length >= 1) {
+      const srcPath = state.jamWheelPath.slice(-4);
+      while (srcPath.length < 4) srcPath.push(srcPath[srcPath.length - 1]);
+      bars = srcPath.map(s => ({
+        root: s.root,
+        q: s.q,
+        bassPc: s.root,
+        symbol: s.symbol,
+        roman: getRomanNumeral({ root: s.root, q: s.q }, key) || '',
+      }));
+    } else {
+      bars = buildPresetBars('pop_1564', key);
+    }
+    stopJamLoop();
+    state.jamRawBars = bars;
+    state.jamMelody = null;
+    state.jamSubTab = 'studio';
+    state.jamStatusNote = `✓ Sent from Chord Wheel: ${bars.map(b => b.symbol).join(' → ')} — tap ▶ Start Loop or ✨ Generate Melody!`;
+    renderJamStudio();
   });
   $('jamSendToStudioBtn').addEventListener('click', () => {
     state.jamSubTab = 'studio';

@@ -691,6 +691,7 @@
               <span id="lessonMagnetBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--warning)] font-semibold"></span>
               <button id="cueFadeBadge" type="button" title="Adaptive Cue Fading: tap to cycle Full -> Ghost -> Memory guides" class="text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">Guides: Full</button>
               <button id="coachOpenPieceBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">🎼 Open Piece Player</button>
+              <button id="coachOpenWheelBtn" type="button" class="hidden text-xs px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">🎡 Chord Wheel</button>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <button id="coachStepSheetToggleBtn" type="button" title="Show or hide live Grand Staff sheet music for these chord steps" class="text-xs px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)] font-semibold cursor-pointer">🎼 Staff: On</button>
@@ -980,11 +981,12 @@
     <!-- VIEW 4: FREE JAM & LIVE CHORD COMPASS                            -->
     <!-- ================================================================ -->
     <section id="view-jam" class="hidden space-y-3">
-      <!-- Clean Top Switcher: Chord Compass vs Jam Studio + Shared Key Control -->
+      <!-- Clean Top Switcher: Chord Compass vs Jam Studio vs Chord Wheel + Shared Key Control -->
       <div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)]" role="tablist" aria-label="Jam Mode">
-          <button type="button" class="jam-sub-btn px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="compass" data-active="true">🧭 Chord Compass</button>
-          <button type="button" class="jam-sub-btn px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="studio" data-active="false">🎹 Jam Studio · AI Melody</button>
+        <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] flex-wrap" role="tablist" aria-label="Jam Mode">
+          <button type="button" class="jam-sub-btn px-2.5 sm:px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="compass" data-active="true">🧭 Chord Compass</button>
+          <button type="button" class="jam-sub-btn px-2.5 sm:px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="studio" data-active="false">🎹 Jam Studio</button>
+          <button type="button" class="jam-sub-btn px-2.5 sm:px-3 py-1.5 rounded-md border cursor-pointer" data-jam-sub="wheel" data-active="false">🎡 Chord Wheel</button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button id="jamDetectedKeyPill" type="button" title="Tap to hear &amp; highlight Home base for this key" class="px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-mono font-semibold cursor-pointer">Detected: C Major</button>
@@ -1132,6 +1134,61 @@
             <span id="jamMelodyBadge">Chords ready — tap ✨ Generate Melody to add a right-hand partner!</span>
           </div>
           <div id="jamSheetBody" class="overflow-x-hidden text-[var(--foreground)]"></div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW C: Interactive Chord Wheel (Circle of Fifths) -->
+      <div id="jamWheelPane" class="hidden p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--primary)] overflow-hidden">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <!-- Left: Big Touch-Friendly Vector Circle of Fifths -->
+          <div class="md:col-span-6 flex flex-col items-center gap-2">
+            <div id="jamWheelSvgWrap" class="w-full max-w-[350px] mx-auto"></div>
+            <div class="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+              <button id="wheelRotCcwBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">⟲ Add Flat (4ths)</button>
+              <button id="wheelModeToggleBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">Relative Minor</button>
+              <button id="wheelRotCwBtn" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] font-semibold cursor-pointer">Add Sharp (5ths) ⟳</button>
+            </div>
+          </div>
+
+          <!-- Right: Key Signature, Selected Chord Explanation & Progression Shape Builder -->
+          <div class="md:col-span-6 space-y-3 text-xs">
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span id="wheelKeySummaryTitle" class="text-sm font-extrabold text-[var(--foreground)]">C Major Neighborhood</span>
+                <span id="wheelKeySigBadge" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] font-mono font-bold">0♯/♭ · All white keys</span>
+              </div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                The <strong>6 glowing slices</strong> belong to this key — Outer ring = Major (<code class="font-mono">IV – I – V</code>), Inner ring = Minor (<code class="font-mono">ii – vi – iii</code>). Tap any slice or play chords on your piano!
+              </p>
+            </div>
+
+            <!-- Selected / Live Played Chord Spotlight -->
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5">
+                  <span id="wheelChordTitle" class="text-base font-extrabold text-[var(--foreground)]">C</span>
+                  <span id="wheelChordBadge" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--primary)] font-mono font-semibold">I · Home</span>
+                </div>
+                <button id="wheelSetKeyBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-semibold cursor-pointer">Set as Key Center</button>
+              </div>
+              <p id="wheelChordExplain" class="text-[var(--foreground)] leading-relaxed"></p>
+              <div id="wheelChordKeys" class="font-mono text-[11px] text-[var(--muted-foreground)]"></div>
+            </div>
+
+            <!-- Progression Shape Builder -> 1-Tap Bridge to Jam Studio -->
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span class="font-bold text-[var(--foreground)]">Progression Shape (up to 4 chords):</span>
+                <div class="flex items-center gap-1">
+                  <button id="wheelDemo1564Btn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-mono cursor-pointer">1–5–6–4</button>
+                  <button id="wheelDemo251Btn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] font-mono cursor-pointer">ii–V–I</button>
+                  <button id="wheelClearPathBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Clear</button>
+                </div>
+              </div>
+              <div id="wheelPathChips" class="flex flex-wrap items-center gap-1.5 min-h-[26px]"></div>
+              <button id="wheelSendToStudioBtn" type="button" class="w-full px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">🎹 Send Shape to Jam Studio (Loop &amp; AI Melody) →</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -13791,6 +13848,262 @@ function buildJamSheetScore(flavoredBars, melodyObj = null, opts = {}) {
   };
 }
 
+// ============================================================================
+// INTERACTIVE CHORD WHEEL (CIRCLE OF FIFTHS)
+// Pure geometry & music-theory helpers + responsive touch-first SVG renderer
+// ============================================================================
+const CIRCLE_OF_FIFTHS = [
+  { idx: 0,  majRoot: 0,  majLabel: 'C',  minRoot: 9,  minLabel: 'Am',  sigShort: '0♯/♭', sigDetail: 'All white keys' },
+  { idx: 1,  majRoot: 7,  majLabel: 'G',  minRoot: 4,  minLabel: 'Em',  sigShort: '1♯',   sigDetail: 'F♯' },
+  { idx: 2,  majRoot: 2,  majLabel: 'D',  minRoot: 11, minLabel: 'Bm',  sigShort: '2♯',   sigDetail: 'F♯, C♯' },
+  { idx: 3,  majRoot: 9,  majLabel: 'A',  minRoot: 6,  minLabel: 'F♯m', sigShort: '3♯',   sigDetail: 'F♯, C♯, G♯' },
+  { idx: 4,  majRoot: 4,  majLabel: 'E',  minRoot: 1,  minLabel: 'C♯m', sigShort: '4♯',   sigDetail: 'F♯, C♯, G♯, D♯' },
+  { idx: 5,  majRoot: 11, majLabel: 'B',  minRoot: 8,  minLabel: 'G♯m', sigShort: '5♯',   sigDetail: 'F♯, C♯, G♯, D♯, A♯' },
+  { idx: 6,  majRoot: 6,  majLabel: 'G♭', minRoot: 3,  minLabel: 'E♭m', sigShort: '6♭',   sigDetail: 'B♭, E♭, A♭, D♭, G♭, C♭' },
+  { idx: 7,  majRoot: 1,  majLabel: 'D♭', minRoot: 10, minLabel: 'B♭m', sigShort: '5♭',   sigDetail: 'B♭, E♭, A♭, D♭, G♭' },
+  { idx: 8,  majRoot: 8,  majLabel: 'A♭', minRoot: 5,  minLabel: 'Fm',  sigShort: '4♭',   sigDetail: 'B♭, E♭, A♭, D♭' },
+  { idx: 9,  majRoot: 3,  majLabel: 'E♭', minRoot: 0,  minLabel: 'Cm',  sigShort: '3♭',   sigDetail: 'B♭, E♭, A♭' },
+  { idx: 10, majRoot: 10, majLabel: 'B♭', minRoot: 7,  minLabel: 'Gm',  sigShort: '2♭',   sigDetail: 'B♭, E♭' },
+  { idx: 11, majRoot: 5,  majLabel: 'F',  minRoot: 2,  minLabel: 'Dm',  sigShort: '1♭',   sigDetail: 'B♭' },
+];
+
+/**
+ * Compute the 6-chord diatonic "Neighborhood Wedge" on the Circle of Fifths
+ * for any Major or Minor key.
+ */
+function getWheelKeyNeighborhood(keyObj = { root: 0, mode: 'maj' }) {
+  const k = jamNormKey(keyObj);
+  const entry = k.mode === 'min'
+    ? (CIRCLE_OF_FIFTHS.find(c => c.minRoot === k.root) || CIRCLE_OF_FIFTHS[0])
+    : (CIRCLE_OF_FIFTHS.find(c => c.majRoot === k.root) || CIRCLE_OF_FIFTHS[0]);
+  const centerIdx = entry.idx;
+  const leftIdx = (centerIdx + 11) % 12;
+  const rightIdx = (centerIdx + 1) % 12;
+
+  const inKeyMap = {};
+  if (k.mode === 'min') {
+    inKeyMap[`inner:${centerIdx}`] = { roman: 'i',   role: 'Home',      inKey: true };
+    inKeyMap[`inner:${leftIdx}`]   = { roman: 'iv',  role: 'Journey',   inKey: true };
+    inKeyMap[`inner:${rightIdx}`]  = { roman: 'v',   role: 'Tension',   inKey: true };
+    inKeyMap[`outer:${centerIdx}`] = { roman: 'III', role: 'Rel. Major', inKey: true };
+    inKeyMap[`outer:${leftIdx}`]   = { roman: 'VI',  role: 'Warm Lift', inKey: true };
+    inKeyMap[`outer:${rightIdx}`]  = { roman: 'VII', role: 'Anthem',    inKey: true };
+  } else {
+    inKeyMap[`outer:${centerIdx}`] = { roman: 'I',   role: 'Home',       inKey: true };
+    inKeyMap[`outer:${leftIdx}`]   = { roman: 'IV',  role: 'Journey',    inKey: true };
+    inKeyMap[`outer:${rightIdx}`]  = { roman: 'V',   role: 'Tension',    inKey: true };
+    inKeyMap[`inner:${centerIdx}`] = { roman: 'vi',  role: 'Rel. Minor', inKey: true };
+    inKeyMap[`inner:${leftIdx}`]   = { roman: 'ii',  role: 'Pre-Dom',    inKey: true };
+    inKeyMap[`inner:${rightIdx}`]  = { roman: 'iii', role: 'Color',      inKey: true };
+  }
+
+  return {
+    centerIdx,
+    leftIdx,
+    rightIdx,
+    keyRoot: k.root,
+    mode: k.mode,
+    keyLabel: k.mode === 'min' ? `${entry.minLabel.replace(/m$/, '')} Minor` : `${entry.majLabel} Major`,
+    sigShort: entry.sigShort,
+    sigDetail: entry.sigDetail,
+    inKeyMap,
+  };
+}
+
+/**
+ * Find the matching Chord Wheel slice ({ ring, idx, root, q, symbol }) for any played chord.
+ */
+function findChordOnWheel(chord) {
+  if (!chord || !Number.isFinite(chord.root)) return null;
+  const root = ((Math.round(chord.root) % 12) + 12) % 12;
+  const q = jamNormQ(chord.q);
+  const isMinor = q === 'm' || q === 'm7' || q === 'm6' || q === 'm9' || q === 'madd9' || q === 'mMaj7';
+  const entry = isMinor
+    ? CIRCLE_OF_FIFTHS.find(c => c.minRoot === root)
+    : CIRCLE_OF_FIFTHS.find(c => c.majRoot === root);
+  if (!entry) return null;
+  return {
+    ring: isMinor ? 'inner' : 'outer',
+    idx: entry.idx,
+    root,
+    q: isMinor ? 'm' : '',
+    symbol: isMinor ? entry.minLabel : entry.majLabel,
+  };
+}
+
+/**
+ * Plain-English explanation of how any tapped/played wheel chord relates to the current key.
+ */
+function explainWheelChordInKey(slice, keyObj = { root: 0, mode: 'maj' }) {
+  const hood = getWheelKeyNeighborhood(keyObj);
+  if (!slice) return { badge: hood.keyLabel, text: `The 6 glowing slices are your ${hood.keyLabel} neighborhood (${hood.sigShort}: ${hood.sigDetail}). Tap any slice or play your piano!` };
+  const mapKey = `${slice.ring}:${slice.idx}`;
+  const info = hood.inKeyMap[mapKey];
+  if (info) {
+    const tips = {
+      I:   `${slice.symbol} is Home (I) in ${hood.keyLabel} — your musical resting place at the center of the wedge.`,
+      IV:  `${slice.symbol} sits 1 step counter-clockwise from Home (IV · Journey) — it opens up space and lifts the emotion.`,
+      V:   `${slice.symbol} sits 1 step clockwise from Home (V · Tension) — its leading tone pulls strongly right back to Home!`,
+      vi:  `${slice.symbol} is the Relative Minor (vi) directly underneath Home — shares 2 notes with ${CIRCLE_OF_FIFTHS[hood.centerIdx].majLabel} for instant bittersweet warmth.`,
+      ii:  `${slice.symbol} (ii · Pre-Dominant) launches the famous ii → V → I walk counter-clockwise straight back Home!`,
+      iii: `${slice.symbol} (iii · Mediant) bridges Home and Tension softly — great for dreamy ballad turns.`,
+      i:   `${slice.symbol} is Home (i) in ${hood.keyLabel} — centered on the inner minor ring.`,
+      iv:  `${slice.symbol} (iv · Journey) sits 1 step counter-clockwise on the minor ring — deepens the minor story.`,
+      v:   `${slice.symbol} (v · Tension) sits 1 step clockwise — try raising its 3rd to major (V7) for a classic harmonic-minor pull!`,
+      III: `${slice.symbol} is the Relative Major (III) directly above Home — brings sudden sunlight into a minor key!`,
+      VI:  `${slice.symbol} (VI) adds soaring cinematic lift in ${hood.keyLabel}.`,
+      VII: `${slice.symbol} (VII) gives a bold rock/folk push heading back toward Home.`,
+    };
+    return {
+      badge: `${info.roman} · ${info.role}`,
+      inKey: true,
+      text: tips[info.roman] || `${slice.symbol} (${info.roman}) belongs right inside your ${hood.keyLabel} neighborhood!`,
+    };
+  }
+  // Outside the 6-chord neighborhood: explain the borrowed / secondary spice!
+  const rel = ((slice.root - hood.keyRoot) % 12 + 12) % 12;
+  if (hood.mode === 'maj' && slice.q === 'm' && rel === 5) {
+    return {
+      badge: 'iv · Borrowed Minor',
+      inKey: false,
+      text: `${slice.symbol} is the famous Borrowed Minor iv chord — reaching outside the wedge steals a flat note for instant movie-score nostalgia!`,
+    };
+  }
+  if (slice.q === '' && (rel === 2 || rel === 4 || rel === 9)) {
+    return {
+      badge: 'Secondary Dominant Spice',
+      inKey: false,
+      text: `${slice.symbol} reaches clockwise outside your ${hood.keyLabel} wedge to act as a bright Secondary Dominant pull into its neighbor!`,
+    };
+  }
+  return {
+    badge: 'Outside Color',
+    inKey: false,
+    text: `${slice.symbol} sits outside ${hood.keyLabel}’s 6-chord wedge — great for a surprise key change, or tap "Set as Key Center" to rotate the wheel here!`,
+  };
+}
+
+function wheelPolar(cx, cy, r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function wheelArcPath(cx, cy, rInner, rOuter, startDeg, endDeg) {
+  const p1 = wheelPolar(cx, cy, rOuter, startDeg);
+  const p2 = wheelPolar(cx, cy, rOuter, endDeg);
+  const p3 = wheelPolar(cx, cy, rInner, endDeg);
+  const p4 = wheelPolar(cx, cy, rInner, startDeg);
+  return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${rOuter} ${rOuter} 0 0 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} L ${p3.x.toFixed(1)} ${p3.y.toFixed(1)} A ${rInner} ${rInner} 0 0 0 ${p4.x.toFixed(1)} ${p4.y.toFixed(1)} Z`;
+}
+
+/**
+ * Render an interactive, responsive, touch-first Circle of Fifths Chord Wheel SVG.
+ */
+function renderChordWheelSvg(opts = {}) {
+  const hood = getWheelKeyNeighborhood(opts.key || { root: 0, mode: 'maj' });
+  const activeSlice = opts.activeSlice || null;
+  const pathSlices = Array.isArray(opts.pathSlices) ? opts.pathSlices : [];
+
+  const cx = 180;
+  const cy = 180;
+  const rOutMax = 168;
+  const rOutMin = 113;
+  const rInMax = 110;
+  const rInMin = 62;
+
+  let svg = `<svg viewBox="0 0 360 360" class="w-full h-auto max-w-[350px] mx-auto block select-none" role="img" aria-label="Interactive Circle of Fifths Chord Wheel in ${hood.keyLabel}">`;
+
+  const sliceCenter = (ring, idx) => {
+    const midDeg = -90 + idx * 30;
+    const midR = ring === 'outer' ? (rOutMax - 9) : (rInMin + 8);
+    return wheelPolar(cx, cy, midR, midDeg);
+  };
+
+  // Draw all 12 outer (Major) and 12 inner (Minor) slices
+  for (const item of CIRCLE_OF_FIFTHS) {
+    const startDeg = -105 + item.idx * 30;
+    const endDeg = startDeg + 30;
+    const midDeg = startDeg + 15;
+
+    for (const ring of ['outer', 'inner']) {
+      const isOuter = ring === 'outer';
+      const rIn = isOuter ? rOutMin : rInMin;
+      const rOut = isOuter ? rOutMax : rInMax;
+      const root = isOuter ? item.majRoot : item.minRoot;
+      const q = isOuter ? '' : 'm';
+      const label = isOuter ? item.majLabel : item.minLabel;
+      const mapKey = `${ring}:${item.idx}`;
+      const keyInfo = hood.inKeyMap[mapKey] || null;
+      const isHome = keyInfo && (keyInfo.roman === 'I' || keyInfo.roman === 'i');
+      const isActive = !!(activeSlice && activeSlice.ring === ring && activeSlice.idx === item.idx);
+
+      let fill = 'var(--background)';
+      let stroke = 'var(--card-border)';
+      let textFill = 'var(--muted-foreground)';
+      let romanFill = 'var(--primary)';
+      let strokeW = '1.2';
+
+      if (isActive) {
+        fill = 'var(--primary)';
+        stroke = 'var(--primary)';
+        textFill = 'var(--primary-foreground)';
+        romanFill = 'var(--primary-foreground)';
+        strokeW = '2';
+      } else if (isHome) {
+        fill = 'color-mix(in srgb, var(--primary) 24%, var(--card))';
+        stroke = 'var(--primary)';
+        textFill = 'var(--foreground)';
+        strokeW = '2';
+      } else if (keyInfo) {
+        fill = 'color-mix(in srgb, var(--primary) 11%, var(--card))';
+        stroke = 'color-mix(in srgb, var(--primary) 55%, var(--card-border))';
+        textFill = 'var(--foreground)';
+        strokeW = '1.5';
+      }
+
+      const d = wheelArcPath(cx, cy, rIn, rOut, startDeg + 0.6, endDeg - 0.6);
+      const pos = wheelPolar(cx, cy, (rIn + rOut) / 2, midDeg);
+      const fontSize = isOuter ? '13.5' : '11';
+
+      svg += `<g class="wheel-slice cursor-pointer" data-wheel-slice="1" data-wheel-ring="${ring}" data-wheel-idx="${item.idx}" data-wheel-root="${root}" data-wheel-q="${q}" data-wheel-symbol="${label}" data-wheel-inkey="${keyInfo ? 'true' : 'false'}" data-wheel-active="${isActive ? 'true' : 'false'}">`;
+      svg += `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" />`;
+      if (keyInfo) {
+        svg += `<text x="${pos.x.toFixed(1)}" y="${(pos.y - 2).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${fontSize}" font-weight="800" fill="${textFill}">${label}</text>`;
+        svg += `<text x="${pos.x.toFixed(1)}" y="${(pos.y + (isOuter ? 12 : 10)).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="8.5" font-weight="700" font-family="ui-monospace,monospace" fill="${romanFill}" opacity="0.95">${keyInfo.roman}</text>`;
+      } else {
+        svg += `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${fontSize}" font-weight="600" fill="${textFill}" opacity="0.72">${label}</text>`;
+      }
+      svg += `</g>`;
+    }
+  }
+
+  // Progression geometric path overlay (connects last 2..4 tapped/played chords!)
+  if (pathSlices.length >= 2) {
+    const pts = pathSlices.map(s => sliceCenter(s.ring, s.idx));
+    let poly = '';
+    for (let i = 0; i < pts.length; i++) {
+      poly += (i === 0 ? 'M ' : ' L ') + `${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
+    }
+    svg += `<path class="wheel-prog-path" d="${poly}" fill="none" stroke="var(--warning)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3" opacity="0.92" pointer-events="none" />`;
+    pts.forEach((pt, idx) => {
+      svg += `<g pointer-events="none">`;
+      svg += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="6.4" fill="var(--warning)" stroke="var(--card)" stroke-width="1.4" />`;
+      svg += `<text x="${pt.x.toFixed(1)}" y="${pt.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="7.8" font-weight="800" fill="#18181b">${idx + 1}</text>`;
+      svg += `</g>`;
+    });
+  }
+
+  // Center Key Hub
+  svg += `<circle cx="${cx}" cy="${cy}" r="57" fill="var(--card)" stroke="var(--primary)" stroke-width="2" />`;
+  svg += `<text x="${cx}" y="${cy - 15}" text-anchor="middle" font-size="9" font-weight="700" font-family="ui-monospace,monospace" fill="var(--muted-foreground)">KEY CENTER</text>`;
+  svg += `<text x="${cx}" y="${cy + 3}" text-anchor="middle" font-size="14.5" font-weight="800" fill="var(--foreground)">${hood.keyLabel}</text>`;
+  svg += `<text x="${cx}" y="${cy + 20}" text-anchor="middle" font-size="10" font-weight="700" font-family="ui-monospace,monospace" fill="var(--primary)">${hood.sigShort}</text>`;
+  svg += `</svg>`;
+
+  return svg;
+}
+
+
 
 // ----- app.js -----
 // ============================================================================
@@ -13964,6 +14277,8 @@ function initApp() {
     jamActiveBeatInBar: 0,
     jamSheetCacheKey: '',
     jamStatusNote: '',
+    jamWheelActiveSlice: null,
+    jamWheelPath: [],
     repHand: 'both', // 'lh' | 'rh' | 'both'
     repMode: 'wait', // 'wait' | 'flow'
     repSpeed: 1.0, // 0.6 | 0.75 | 1.0
@@ -14658,6 +14973,17 @@ function initApp() {
       renderJamSuggestions(chord, activeKey);
       if (state.jamSubTab === 'studio' && state.jamEditingBarIdx >= 0 && chord && !chord.isSingle && !chord.unknown) {
         punchInJamBarChord(chord, activeKey);
+      }
+      if (state.jamSubTab === 'wheel' && chord && !chord.isSingle && !chord.unknown) {
+        const matchedSlice = findChordOnWheel(chord);
+        if (matchedSlice) {
+          state.jamWheelActiveSlice = matchedSlice;
+          const last = state.jamWheelPath[state.jamWheelPath.length - 1];
+          if (!last || last.ring !== matchedSlice.ring || last.idx !== matchedSlice.idx) {
+            state.jamWheelPath = [...state.jamWheelPath.slice(-3), matchedSlice];
+          }
+          renderJamWheel();
+        }
       }
     }
   }
@@ -15868,6 +16194,11 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
           ? '🎼 Open Piece Player'
           : (unit?.drillLabel || '🎼 Open Practice Drill');
       }
+    }
+    const openWheelBtn = $('coachOpenWheelBtn');
+    if (openWheelBtn) {
+      const showWheelLink = !showRep && unit && (unit.id === 'L2U1' || unit.id === 'L4U2');
+      openWheelBtn.classList.toggle('hidden', !showWheelLink);
     }
 
     // Extra interactive drill chips on multi-drill units (e.g., F Major + D Major + Staccato on L2U2)
@@ -18480,17 +18811,146 @@ ${baseChart}`,
     });
   }
 
+  function setJamWheelKey(root, mode) {
+    const val = `${((root % 12) + 12) % 12}:${mode === 'min' ? 'min' : 'maj'}`;
+    state.keySelect = val;
+    const sel = $('keySelect');
+    if (sel) {
+      const hasOpt = Array.from(sel.options).some(o => o.value === val);
+      if (hasOpt) sel.value = val;
+      else sel.value = 'auto';
+    }
+    state.lastJamKey = { root: ((root % 12) + 12) % 12, mode: mode === 'min' ? 'min' : 'maj' };
+    state.jamWheelActiveSlice = null;
+    onNotesChanged(false);
+    renderJamWheel();
+  }
+
+  function demoWheelProgression(kind) {
+    const key = getJamStudioKey();
+    const hood = getWheelKeyNeighborhood(key);
+    const seq = kind === '251'
+      ? [
+          { ring: 'inner', idx: hood.leftIdx },
+          { ring: 'outer', idx: hood.rightIdx },
+          { ring: 'outer', idx: hood.centerIdx },
+        ]
+      : [
+          { ring: 'outer', idx: hood.centerIdx },
+          { ring: 'outer', idx: hood.rightIdx },
+          { ring: 'inner', idx: hood.centerIdx },
+          { ring: 'outer', idx: hood.leftIdx },
+        ];
+    const slices = seq.map(({ ring, idx }) => {
+      const item = CIRCLE_OF_FIFTHS[idx];
+      const isOuter = ring === 'outer';
+      return {
+        ring,
+        idx,
+        root: isOuter ? item.majRoot : item.minRoot,
+        q: isOuter ? '' : 'm',
+        symbol: isOuter ? item.majLabel : item.minLabel,
+      };
+    });
+    state.jamWheelPath = slices;
+    state.jamWheelActiveSlice = slices[0];
+    renderJamWheel();
+    sound.cancelSequences();
+    const chordSeq = slices.map(s => buildVoicing(s.root, s.q, 0, 58, 74));
+    sound.playSequence(chordSeq, 780, (notes, i) => {
+      if (state.tab !== 'jam' || state.jamSubTab !== 'wheel') return;
+      state.jamWheelActiveSlice = slices[i];
+      setHints([], notes);
+      renderJamWheel();
+    });
+  }
+
+  function renderJamWheel() {
+    const svgWrap = $('jamWheelSvgWrap');
+    if (!svgWrap) return;
+    const key = getJamStudioKey();
+    const hood = getWheelKeyNeighborhood(key);
+    const active = state.jamWheelActiveSlice || {
+      ring: hood.mode === 'min' ? 'inner' : 'outer',
+      idx: hood.centerIdx,
+      root: hood.keyRoot,
+      q: hood.mode === 'min' ? 'm' : '',
+      symbol: hood.mode === 'min' ? CIRCLE_OF_FIFTHS[hood.centerIdx].minLabel : CIRCLE_OF_FIFTHS[hood.centerIdx].majLabel,
+    };
+
+    svgWrap.innerHTML = renderChordWheelSvg({
+      key,
+      activeSlice: active,
+      pathSlices: state.jamWheelPath,
+    });
+
+    const sumTitle = $('wheelKeySummaryTitle');
+    if (sumTitle) sumTitle.textContent = `${hood.keyLabel} Neighborhood`;
+    const sigBadge = $('wheelKeySigBadge');
+    if (sigBadge) sigBadge.textContent = `${hood.sigShort} · ${hood.sigDetail}`;
+    const modeBtn = $('wheelModeToggleBtn');
+    if (modeBtn) modeBtn.textContent = hood.mode === 'min' ? 'Relative Major' : 'Relative Minor';
+
+    const info = explainWheelChordInKey(active, key);
+    const cTitle = $('wheelChordTitle');
+    const cBadge = $('wheelChordBadge');
+    const cExp = $('wheelChordExplain');
+    const cKeys = $('wheelChordKeys');
+    const setKeyBtn = $('wheelSetKeyBtn');
+    if (cTitle) cTitle.textContent = active.symbol;
+    if (cBadge) cBadge.textContent = info.badge;
+    if (cExp) cExp.textContent = info.text;
+    if (cKeys) {
+      const notes = buildVoicing(active.root, active.q, 0, 58, 74);
+      const flat = useFlats(key.root, key.mode);
+      cKeys.textContent = `Piano keys: ${notes.map(m => midiName(m, flat)).join(' · ')}`;
+    }
+    if (setKeyBtn) {
+      const isAlreadyKey = active.root === hood.keyRoot && ((active.q === 'm') === (hood.mode === 'min'));
+      setKeyBtn.classList.toggle('hidden', isAlreadyKey);
+      setKeyBtn.textContent = `Set ${active.symbol} as Key Center`;
+    }
+
+    const pathWrap = $('wheelPathChips');
+    if (pathWrap) {
+      pathWrap.innerHTML = '';
+      if (!state.jamWheelPath.length) {
+        pathWrap.innerHTML = '<span class="text-[var(--muted-foreground)]">Tap slices on the wheel (or try 1–5–6–4 / ii–V–I) to trace a shape!</span>';
+      } else {
+        state.jamWheelPath.forEach((s, idx) => {
+          if (idx > 0) {
+            const sep = document.createElement('span');
+            sep.className = 'text-[var(--muted-foreground)]';
+            sep.textContent = '→';
+            pathWrap.appendChild(sep);
+          }
+          const badge = document.createElement('span');
+          badge.className = 'px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] font-mono font-bold text-[var(--foreground)]';
+          badge.textContent = `${idx + 1}. ${s.symbol}`;
+          pathWrap.appendChild(badge);
+        });
+      }
+    }
+  }
+
   function renderJamStudio() {
     const compassPane = $('jamCompassPane');
     const studioPane = $('jamStudioPane');
+    const wheelPane = $('jamWheelPane');
     const isStudio = state.jamSubTab === 'studio';
+    const isWheel = state.jamSubTab === 'wheel';
 
     document.querySelectorAll('.jam-sub-btn').forEach(b => {
       b.dataset.active = b.dataset.jamSub === state.jamSubTab ? 'true' : 'false';
     });
-    if (compassPane) compassPane.classList.toggle('hidden', isStudio);
+    if (compassPane) compassPane.classList.toggle('hidden', isStudio || isWheel);
     if (studioPane) studioPane.classList.toggle('hidden', !isStudio);
+    if (wheelPane) wheelPane.classList.toggle('hidden', !isWheel);
     syncPianoHintLegend();
+    if (isWheel) {
+      renderJamWheel();
+      return;
+    }
     if (!isStudio) return;
 
     const key = getJamStudioKey();
@@ -20096,17 +20556,101 @@ ${baseChart}`,
       state.jamMelody = null;
       state.jamStatusNote = '';
       renderJamStudio();
+    } else if (state.tab === 'jam' && state.jamSubTab === 'wheel') {
+      state.jamWheelActiveSlice = null;
+      renderJamWheel();
     }
   });
   document.querySelectorAll('.jam-sub-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const next = btn.dataset.jamSub === 'studio' ? 'studio' : 'compass';
+      const rawSub = btn.dataset.jamSub;
+      const next = rawSub === 'studio' ? 'studio' : (rawSub === 'wheel' ? 'wheel' : 'compass');
       if (next !== 'studio') stopJamLoop();
       state.jamSubTab = next;
       state.jamStatusNote = '';
       renderJamStudio();
       if (next === 'compass') setHints([], []);
     });
+  });
+  $('coachOpenWheelBtn').addEventListener('click', () => {
+    const unit = COURSE_UNITS[state.currentDay - 1];
+    if (unit?.key) {
+      const val = `${unit.key.root}:${unit.key.mode === 'min' ? 'min' : 'maj'}`;
+      state.keySelect = val;
+      if ($('keySelect')) $('keySelect').value = Array.from($('keySelect').options).some(o => o.value === val) ? val : 'auto';
+      state.lastJamKey = { root: unit.key.root, mode: unit.key.mode === 'min' ? 'min' : 'maj' };
+    }
+    state.jamSubTab = 'wheel';
+    state.jamWheelActiveSlice = null;
+    switchTab('jam');
+  });
+  $('jamWheelSvgWrap').addEventListener('click', (e) => {
+    const g = e.target?.closest?.('[data-wheel-slice]');
+    if (!g) return;
+    const slice = {
+      ring: g.getAttribute('data-wheel-ring') || 'outer',
+      idx: Number(g.getAttribute('data-wheel-idx') || 0),
+      root: Number(g.getAttribute('data-wheel-root') || 0),
+      q: g.getAttribute('data-wheel-q') || '',
+      symbol: g.getAttribute('data-wheel-symbol') || 'C',
+    };
+    state.jamWheelActiveSlice = slice;
+    state.jamWheelPath = [...state.jamWheelPath.slice(-3), slice];
+    const notes = buildVoicing(slice.root, slice.q, 0, 58, 74);
+    sound.playChord(notes, 0.018, 1.0, 0.78, false);
+    notes.forEach(m => waterfall.pulseNote(m, 650, 0.8));
+    setHints([], notes);
+    renderJamWheel();
+  });
+  $('wheelRotCcwBtn').addEventListener('click', () => {
+    const hood = getWheelKeyNeighborhood(getJamStudioKey());
+    const nextItem = CIRCLE_OF_FIFTHS[(hood.centerIdx + 11) % 12];
+    setJamWheelKey(hood.mode === 'min' ? nextItem.minRoot : nextItem.majRoot, hood.mode);
+  });
+  $('wheelRotCwBtn').addEventListener('click', () => {
+    const hood = getWheelKeyNeighborhood(getJamStudioKey());
+    const nextItem = CIRCLE_OF_FIFTHS[(hood.centerIdx + 1) % 12];
+    setJamWheelKey(hood.mode === 'min' ? nextItem.minRoot : nextItem.majRoot, hood.mode);
+  });
+  $('wheelModeToggleBtn').addEventListener('click', () => {
+    const hood = getWheelKeyNeighborhood(getJamStudioKey());
+    const item = CIRCLE_OF_FIFTHS[hood.centerIdx];
+    const nextMode = hood.mode === 'min' ? 'maj' : 'min';
+    setJamWheelKey(nextMode === 'min' ? item.minRoot : item.majRoot, nextMode);
+  });
+  $('wheelSetKeyBtn').addEventListener('click', () => {
+    const active = state.jamWheelActiveSlice;
+    if (!active) return;
+    setJamWheelKey(active.root, active.q === 'm' ? 'min' : 'maj');
+  });
+  $('wheelDemo1564Btn').addEventListener('click', () => demoWheelProgression('1564'));
+  $('wheelDemo251Btn').addEventListener('click', () => demoWheelProgression('251'));
+  $('wheelClearPathBtn').addEventListener('click', () => {
+    state.jamWheelPath = [];
+    renderJamWheel();
+  });
+  $('wheelSendToStudioBtn').addEventListener('click', () => {
+    const key = getJamStudioKey();
+    let bars = [];
+    if (state.jamWheelPath.length >= 1) {
+      const srcPath = state.jamWheelPath.slice(-4);
+      while (srcPath.length < 4) srcPath.push(srcPath[srcPath.length - 1]);
+      bars = srcPath.map(s => ({
+        root: s.root,
+        q: s.q,
+        bassPc: s.root,
+        symbol: s.symbol,
+        roman: getRomanNumeral({ root: s.root, q: s.q }, key) || '',
+      }));
+    } else {
+      bars = buildPresetBars('pop_1564', key);
+    }
+    stopJamLoop();
+    state.jamRawBars = bars;
+    state.jamMelody = null;
+    state.jamSubTab = 'studio';
+    state.jamStatusNote = `✓ Sent from Chord Wheel: ${bars.map(b => b.symbol).join(' → ')} — tap ▶ Start Loop or ✨ Generate Melody!`;
+    renderJamStudio();
   });
   $('jamSendToStudioBtn').addEventListener('click', () => {
     state.jamSubTab = 'studio';

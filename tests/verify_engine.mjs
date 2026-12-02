@@ -2051,9 +2051,14 @@ import {
   buildGeminiMelodyPromptPayload,
   parseAndValidateAiMelody,
   buildJamSheetScore,
+  CIRCLE_OF_FIFTHS,
+  getWheelKeyNeighborhood,
+  findChordOnWheel,
+  explainWheelChordInKey,
+  renderChordWheelSvg,
 } from '../src/jam_studio.js';
 
-console.log('\n15. Jam Studio: Looper, 4 Voicing Flavors, Safe Notes & AI Melody Partner');
+console.log('\n15. Jam Studio: Looper, 4 Voicing Flavors, Safe Notes, AI Melody Partner & Chord Wheel');
 
 test('applyVoicingFlavor transforms 1-5-6-4 across Triads, Smooth, Pop (add9/7) and Jazz Shell voicings', () => {
   const key = { root: 0, mode: 'maj', label: 'C Major' };
@@ -2125,6 +2130,28 @@ test('Offline + Gemini 4 Hydrogen AI Melody Partner generate valid, playable mel
   assert.ok(svg.includes('Cadd9') && svg.includes('Fmaj7') && svg.includes('sheet-note-col'));
   const palette = getDiatonicPaletteForKey(key);
   assert.ok(palette.length >= 8 && palette.some(c => c.symbol === 'Dm' && c.roman === 'ii') && palette.some(c => c.symbol === 'G7' && c.roman === 'V7'));
+});
+
+test('Interactive Circle of Fifths Chord Wheel computes 6-chord key neighborhoods, explains borrowed/diatonic chords & renders SVG with progression path', () => {
+  assert.equal(CIRCLE_OF_FIFTHS.length, 12, 'Circle of Fifths must have 12 clock positions');
+  const gHood = getWheelKeyNeighborhood({ root: 7, mode: 'maj' });
+  assert.equal(gHood.keyLabel, 'G Major');
+  assert.equal(gHood.sigShort, '1♯');
+  assert.equal(Object.keys(gHood.inKeyMap).length, 6, 'Key neighborhood must highlight exactly 6 diatonic slices');
+  assert.equal(gHood.inKeyMap['outer:1'].roman, 'I');
+  assert.equal(gHood.inKeyMap['outer:0'].roman, 'IV');
+  assert.equal(gHood.inKeyMap['outer:2'].roman, 'V');
+
+  const fmSlice = findChordOnWheel({ root: 5, q: 'm' });
+  assert.equal(fmSlice.ring, 'inner');
+  assert.equal(fmSlice.symbol, 'Fm');
+  const borrowedInfo = explainWheelChordInKey(fmSlice, { root: 0, mode: 'maj' });
+  assert.equal(borrowedInfo.inKey, false);
+  assert.ok(/Borrowed Minor/i.test(borrowedInfo.badge), 'Fm in C Major should be explained as Borrowed Minor iv');
+
+  const path = [findChordOnWheel({ root: 0, q: '' }), findChordOnWheel({ root: 7, q: '' }), findChordOnWheel({ root: 9, q: 'm' }), findChordOnWheel({ root: 5, q: '' })];
+  const wheelSvg = renderChordWheelSvg({ key: { root: 0, mode: 'maj' }, activeSlice: path[0], pathSlices: path });
+  assert.ok(wheelSvg.includes('data-wheel-slice="1"') && wheelSvg.includes('wheel-prog-path') && wheelSvg.includes('C Major'));
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);
