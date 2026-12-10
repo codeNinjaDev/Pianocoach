@@ -77,6 +77,8 @@ import {
   buildOfflineTodaySession,
   summarizeProfileForAi,
   sanitizeSavedDrills,
+  createEmptyTheoryState,
+  sanitizeTheoryState,
   migrateSavedProfileStore,
 } from './skill_profile.js';
 import {
@@ -121,6 +123,27 @@ import {
   explainWheelChordInKey,
   renderChordWheelSvg,
 } from './jam_studio.js';
+import {
+  THEORY_MODULES,
+  THEORY_LESSONS,
+  THEORY_ANKI_CARDS,
+  THEORY_GYM_CATEGORIES,
+  createAnkiCard,
+  scheduleAnkiReview,
+  previewAnkiIntervals,
+  getAnkiDeckCounts,
+  enrollLessonAnkiCards,
+  recordTheoryLessonCompletion,
+  createAnkiReviewSession,
+  advanceAnkiSession,
+  validateMiniKeyboardAnswer,
+  getTheoryAudioPlanForPick,
+  getRecommendedTheoryLesson,
+  getTheoryLessonById,
+  getTheoryCardById,
+  renderTheoryVisualSvg,
+  generateTheoryGymRound,
+} from './theory_course.js';
 
 const STORAGE_KEY = 'keysense_coach_v1';
 
@@ -384,6 +407,15 @@ export function initApp() {
     waterfallOpen: false,
     waterfallTall: false,
     waterfallFull: false,
+
+    // Dedicated Music Theory & Anki Spaced Repetition state (Adult-owned, isolated from Kid/Handel)
+    theory: sanitizeTheoryState(saved.theory),
+    theorySubTab: 'lessons', // 'lessons' | 'gym'
+    theoryScreen: 'browse', // 'browse' | 'lesson' | 'quiz'
+    theoryPeekPiano: false,
+    theoryAudioTimers: [],
+    theorySession: null,
+    theoryMiniSelected: new Set(),
   };
 
   // Preload Let It Be as the default song lesson so Song Builder is rich immediately
@@ -453,6 +485,7 @@ export function initApp() {
       songPlayView: state.songPlayView,
       showTheoryOverlay: state.showTheoryOverlay,
       repPassCounts: state.repPassCounts,
+      theory: sanitizeTheoryState(state.theory),
     });
   }
 
@@ -2661,6 +2694,13 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         state.songBarIdx = Math.max(0, Math.min(state.activeSong.bars.length - 1, src.barIdx));
       }
       renderSongTab();
+      return;
+    }
+    if (src.kind === 'theory') {
+      switchTab('theory');
+      if (src.lessonId) {
+        openTheoryLesson(src.lessonId);
+      }
       return;
     }
     if (src.kind === 'piece') {
@@ -6069,6 +6109,1121 @@ ${baseChart}`,
   }
 
   // ==========================================================================
+  // DEDICATED MUSIC THEORY & ANKI SPACED REPETITION CONTROLLER
+  // ==========================================================================
+  const THEORY_WHITE_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
+
+  function stopTheoryAudio() {
+    if (Array.isArray(state.theoryAudioTimers)) {
+      state.theoryAudioTimers.forEach(t => clearTimeout(t));
+      state.theoryAudioTimers = [];
+    }
+    sound.cancelSequences();
+  }
+
+  function estimateTheoryPlanMs(plan) {
+    if (!Array.isArray(plan) || !plan.length) return 600;
+    let maxSec = 0;
+    for (const ev of plan) {
+      if (!ev || typeof ev !== 'object') continue;
+      const t = (Number(ev.timeSec) || 0) + (Number(ev.dur) || 0.45);
+      if (t > maxSec) maxSec = t;
+    }
+    return Math.max(450, Math.min(6000, Math.round(maxSec * 1000)));
+  }
+
+  function playTheoryPlan(plan) {
+    if (!Array.isArray(plan) || !plan.length) return;
+    stopTheoryAudio();
+    sound.unlockFromGesture();
+    sound.playTheoryAudio(plan);
+  }
+
+  function playTheoryCompareAB(pickPlan, correctPlan) {
+    if (!Array.isArray(pickPlan) || !pickPlan.length) {
+      playTheoryPlan(correctPlan);
+      return;
+    }
+    if (!Array.isArray(correctPlan) || !correctPlan.length) {
+      playTheoryPlan(pickPlan);
+      return;
+    }
+    stopTheoryAudio();
+    sound.unlockFromGesture();
+    sound.playTheoryAudio(pickPlan);
+    const delayMs = estimateTheoryPlanMs(pickPlan) + 420;
+    const tid = setTimeout(() => {
+      sound.playTheoryAudio(correctPlan);
+    }, delayMs);
+    state.theoryAudioTimers.push(tid);
+  }
+
+  function syncPianoDockVisibility() {
+    const dock = $('pianoDock');
+    if (!dock) return;
+    const hideDock = state.tab === 'theory' && !state.theoryPeekPiano;
+    if (hideDock && state.waterfallFull) setWaterfallFull(false);
+    dock.classList.toggle('hidden', hideDock);
+    document.querySelectorAll('.theory-peek-btn').forEach(btn => {
+      btn.dataset.active = state.theoryPeekPiano ? 'true' : 'false';
+      btn.setAttribute('aria-pressed', state.theoryPeekPiano ? 'true' : 'false');
+      btn.textContent = state.theoryPeekPiano ? '🎹 Hide Piano' : '🎹 Peek Piano';
+    });
+    if (!hideDock && state.waterfallOpen) {
+      requestAnimationFrame(() => waterfall.resize());
+    }
+  }
+
+  function toggleTheoryPeekPiano() {
+    state.theoryPeekPiano = !state.theoryPeekPiano;
+    if (!state.theoryPeekPiano) {
+      state.activeNotes.clear();
+      state.activeVelocities.clear();
+      sound.allNotesOff();
+      updatePianoVisuals();
+    }
+    syncPianoDockVisibility();
+  }
+
+  function shuffleTheoryChoices(choices) {
+    if (!Array.isArray(choices) || choices.length <= 1) {
+      return Array.isArray(choices) ? [...choices] : [];
+    }
+    const copy = [...choices];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  }
+
+  function getActiveTheoryItem() {
+    const sess = state.theorySession;
+    if (!sess || sess.phase !== 'question') return null;
+
+    if (sess.kind === 'anki') {
+      const aSess = sess.ankiSession;
+      if (!aSess || aSess.done || aSess.currentIndex >= aSess.queue.length) return null;
+      const cardId = aSess.queue[aSess.currentIndex];
+      const catalogCard = getTheoryCardById(cardId);
+      if (!catalogCard || !catalogCard.question) return null;
+      const cacheKey = `${aSess.currentIndex}:${cardId}`;
+      if (!sess.choiceCache.has(cacheKey)) {
+        sess.choiceCache.set(cacheKey, shuffleTheoryChoices(catalogCard.question.choices));
+      }
+      return {
+        question: catalogCard.question,
+        cardId,
+        shuffledChoices: sess.choiceCache.get(cacheKey),
+        itemKey: cardId,
+      };
+    }
+
+    if (!Array.isArray(sess.queue) || sess.qIdx < 0 || sess.qIdx >= sess.queue.length) return null;
+    const item = sess.queue[sess.qIdx];
+    return {
+      question: item.question,
+      cardId: item.cardId || null,
+      shuffledChoices: item.shuffledChoices || [],
+      itemKey: item.cardId || item.question.id,
+    };
+  }
+
+  function getCardForTheoryItem(item, nowMs = Date.now()) {
+    if (!item) return createAnkiCard('temp', nowMs);
+    const sess = state.theorySession;
+    if (item.cardId) {
+      if (sess?.kind === 'anki' && sess.ankiSession?.cardsById?.[item.cardId]) {
+        return sess.ankiSession.cardsById[item.cardId];
+      }
+      if (Object.prototype.hasOwnProperty.call(state.theory.ankiCards || {}, item.cardId)) {
+        return state.theory.ankiCards[item.cardId];
+      }
+      return createAnkiCard(item.cardId, nowMs);
+    }
+    const key = item.question?.id || 'gym_temp';
+    if (sess?.tempCards?.[key]) return sess.tempCards[key];
+    return createAnkiCard(key, nowMs);
+  }
+
+  function exitTheorySession(targetSubTab = null) {
+    stopTheoryAudio();
+    state.theoryMiniSelected.clear();
+    if (targetSubTab) {
+      state.theorySubTab = targetSubTab;
+    } else if (state.theorySession) {
+      state.theorySubTab = state.theorySession.kind === 'lesson' ? 'lessons' : 'gym';
+    }
+    state.theoryScreen = 'browse';
+    state.theorySession = null;
+    renderTheoryTab();
+  }
+
+  function openTheoryLesson(lessonId) {
+    const lesson = getTheoryLessonById(lessonId) || THEORY_LESSONS[0];
+    if (!lesson) return;
+    stopTheoryAudio();
+    state.theoryMiniSelected.clear();
+    state.theorySubTab = 'lessons';
+    state.theoryScreen = 'lesson';
+    state.theorySession = {
+      kind: 'lesson',
+      lessonId: lesson.id,
+      lesson,
+      phase: Array.isArray(lesson.conceptCards) && lesson.conceptCards.length > 0 ? 'concept' : 'question',
+      conceptIdx: 0,
+      queue: lesson.questions.map(q => ({
+        question: q,
+        cardId: q.cardId || null,
+        shuffledChoices: shuffleTheoryChoices(q.choices),
+        retryCount: 0,
+      })),
+      qIdx: 0,
+      requeuedCount: 0,
+      totalInitial: lesson.questions.length,
+      firstTryCorrect: 0,
+      seenWrongIds: new Set(),
+      newlyEnrolled: 0,
+      answered: null,
+      completionInfo: null,
+    };
+    renderTheoryTab();
+  }
+
+  function startTheoryAnkiReview(mode = 'due') {
+    stopTheoryAudio();
+    state.theoryMiniSelected.clear();
+    const nowMs = Date.now();
+    const ankiSession = createAnkiReviewSession(state.theory, {
+      mode,
+      limit: 12,
+      fallbackToLowestEase: mode === 'weak',
+      allowStarterFallback: true,
+      nowMs,
+    });
+    state.theorySubTab = 'gym';
+    state.theoryScreen = 'quiz';
+    state.theorySession = {
+      kind: 'anki',
+      mode,
+      badge: mode === 'weak' ? '🔥 Weak Spots Drill' : '🧠 Anki Due Review',
+      title: mode === 'weak' ? 'Weak & Lapsed Flashcards' : 'Anki Spaced Repetition Review',
+      ankiSession,
+      phase: ankiSession.done ? 'complete' : 'question',
+      choiceCache: new Map(),
+      firstTryCorrect: 0,
+      seenWrongIds: new Set(),
+      cardsReviewed: 0,
+      answered: null,
+    };
+    renderTheoryTab();
+  }
+
+  function startTheoryGymRound(categoryId = 'ear_all') {
+    stopTheoryAudio();
+    state.theoryMiniSelected.clear();
+    const round = generateTheoryGymRound(categoryId, { count: 10 });
+    state.theorySubTab = 'gym';
+    state.theoryScreen = 'quiz';
+    state.theorySession = {
+      kind: 'gym',
+      categoryId: round.categoryId,
+      categoryMeta: round.categoryMeta,
+      phase: round.questions.length ? 'question' : 'complete',
+      queue: round.questions.map(q => ({
+        question: q,
+        cardId: q.cardId || null,
+        shuffledChoices: shuffleTheoryChoices(q.choices),
+        retryCount: 0,
+      })),
+      qIdx: 0,
+      requeuedCount: 0,
+      totalInitial: round.questions.length,
+      firstTryCorrect: 0,
+      seenWrongIds: new Set(),
+      answered: null,
+      tempCards: {},
+    };
+    renderTheoryTab();
+  }
+
+  function renderTheoryLessonsPane() {
+    const nowMs = Date.now();
+    const rec = getRecommendedTheoryLesson(state.theory);
+    const recMod = THEORY_MODULES.find(m => m.id === rec?.moduleId) || THEORY_MODULES[0];
+    const completedSet = new Set(state.theory.completedLessons || []);
+    const doneCount = THEORY_LESSONS.filter(l => completedSet.has(l.id)).length;
+    const totalLessons = THEORY_LESSONS.length;
+    const counts = getAnkiDeckCounts(state.theory, nowMs);
+
+    $('theoryHeroModuleBadge').textContent = `Module ${recMod.order} · Lesson ${rec.code}`;
+    $('theoryProgressText').textContent = `${doneCount}/${totalLessons} Lessons · ${counts.enrolled} Anki Cards`;
+    $('theoryHeroTitle').textContent = rec.title;
+    $('theoryHeroSummary').textContent = rec.summary;
+    $('theoryProgressBar').style.width = `${Math.round((doneCount / Math.max(1, totalLessons)) * 100)}%`;
+
+    const startBtn = $('theoryHeroStartBtn');
+    startBtn.dataset.lessonId = rec.id;
+    startBtn.textContent = doneCount > 0 ? `Continue Lesson ${rec.code} →` : `Start Lesson ${rec.code} →`;
+
+    const revBtn = $('theoryHeroReviewBtn');
+    if (counts.due > 0) {
+      revBtn.textContent = `🧠 Review Due (${counts.due})`;
+      revBtn.classList.remove('hidden');
+    } else {
+      revBtn.classList.add('hidden');
+    }
+
+    const listEl = $('theoryModulesList');
+    listEl.innerHTML = '';
+    THEORY_MODULES.forEach(mod => {
+      const modLessons = mod.lessonIds.map(id => getTheoryLessonById(id)).filter(Boolean);
+      const modDone = modLessons.filter(l => completedSet.has(l.id)).length;
+      const allModDone = modDone === modLessons.length && modLessons.length > 0;
+
+      const card = document.createElement('div');
+      card.className = 'p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 min-w-0 max-w-full';
+      card.dataset.theoryModule = mod.id;
+
+      const badgeCls = allModDone
+        ? 'border-[var(--success)] text-[var(--success)]'
+        : 'border-[var(--card-border)] text-[var(--muted-foreground)]';
+
+      const lessonsHtml = modLessons.map(lesson => {
+        const isDone = completedSet.has(lesson.id);
+        const isRec = rec && lesson.id === rec.id;
+        const bestPct = state.theory.lessonScores?.[lesson.id]?.bestPct;
+        const statusPill = isDone
+          ? `<span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--success)] text-[var(--success)] shrink-0">✓ Done${Number.isFinite(bestPct) ? ` · ${bestPct}%` : ''}</span>`
+          : (isRec
+            ? '<span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] shrink-0">Next</span>'
+            : `<span class="text-[11px] font-mono text-[var(--muted-foreground)] shrink-0">~${lesson.durationMin || 3}m · Open</span>`);
+        const btnBorder = isRec ? 'border-[var(--primary)]' : 'border-[var(--card-border)]';
+        return `
+          <button type="button" data-theory-lesson="${escapeHtml(lesson.id)}" class="theory-lesson-open-btn min-h-[44px] w-full p-3 rounded-xl bg-[var(--background)] border ${btnBorder} text-left flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99] transition-transform min-w-0">
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[11px] font-mono font-bold text-[var(--primary)]">${escapeHtml(lesson.code)}</span>
+                <span class="text-xs sm:text-sm font-bold text-[var(--foreground)] leading-snug break-words">${escapeHtml(lesson.title)}</span>
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)] leading-snug break-words">${escapeHtml(lesson.summary)}</div>
+            </div>
+            ${statusPill}
+          </button>
+        `;
+      }).join('');
+
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-2 min-w-0">
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-base leading-none">${mod.icon}</span>
+              <h3 class="text-sm sm:text-base font-extrabold text-[var(--foreground)] leading-snug break-words">Module ${mod.order}: ${escapeHtml(mod.title)}</h3>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed break-words">${escapeHtml(mod.subtitle)}</p>
+          </div>
+          <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-[var(--background)] border ${badgeCls} shrink-0 whitespace-nowrap">${modDone}/${modLessons.length} Done</span>
+        </div>
+        <div class="grid grid-cols-1 gap-2 min-w-0">${lessonsHtml}</div>
+      `;
+      listEl.appendChild(card);
+    });
+
+    listEl.querySelectorAll('.theory-lesson-open-btn').forEach(btn => {
+      btn.addEventListener('click', () => openTheoryLesson(btn.dataset.theoryLesson));
+    });
+  }
+
+  function countTheoryLearningOrWeak(theoryState) {
+    const cardsObj = theoryState && typeof theoryState.ankiCards === 'object' && theoryState.ankiCards
+      ? theoryState.ankiCards
+      : {};
+    let count = 0;
+    for (const c of Object.values(cardsObj)) {
+      if (!c || typeof c !== 'object') continue;
+      const lapses = Number(c.lapses) || 0;
+      const ease = Number.isFinite(c.ease) ? c.ease : 2.5;
+      const intervalDays = Number(c.intervalDays) || 0;
+      const isLearning = c.state === 'learning' || c.state === 'relearning';
+      const isRecoveredMastered = c.state === 'review' && intervalDays >= 14 && ease >= 2.0 && c.lastRating !== 'again';
+      const isWeak = !isRecoveredMastered && (
+        c.state === 'relearning'
+        || ease < 2.2
+        || c.lastRating === 'again'
+        || (lapses > 0 && intervalDays < 6)
+      );
+      if (isLearning || isWeak) count++;
+    }
+    return count;
+  }
+
+  function renderTheoryGymPane() {
+    const counts = getAnkiDeckCounts(state.theory, Date.now());
+    const weakDisplay = countTheoryLearningOrWeak(state.theory);
+    $('theoryAnkiDueCount').textContent = String(counts.due);
+    $('theoryAnkiWeakCount').textContent = String(weakDisplay);
+    $('theoryAnkiNewCount').textContent = String(counts.newCount);
+    $('theoryAnkiMetaText').textContent = `Enrolled: ${counts.enrolled}/${counts.totalCatalog} · Mastered: ${counts.mastered} · Re-queues missed cards in-session`;
+    $('theoryStartDueReviewBtn').textContent = counts.due > 0
+      ? `▶ Start Due Review (${counts.due})`
+      : '▶ Start Due Review';
+    $('theoryStartWeakDrillBtn').textContent = weakDisplay > 0
+      ? `🔥 Drill Weak Spots (${weakDisplay})`
+      : '🔥 Drill Weak Spots';
+  }
+
+  function renderTheoryMiniChips(notice = null) {
+    const chipsEl = $('theoryMiniSelectedChips');
+    if (!chipsEl) return;
+    const sorted = [...state.theoryMiniSelected].sort((a, b) => a - b);
+    if (notice) {
+      chipsEl.innerHTML = `<span class="text-xs font-semibold text-[var(--warning)]">${escapeHtml(notice)}</span>`;
+      return;
+    }
+    if (!sorted.length) {
+      chipsEl.innerHTML = '<span class="text-xs text-[var(--muted-foreground)]">Tap keys below to build your answer…</span>';
+      return;
+    }
+    chipsEl.innerHTML = sorted.map(m => {
+      const label = midiName(m, [1, 3, 8, 10].includes(((m % 12) + 12) % 12));
+      return `<span class="px-2 py-0.5 rounded-lg bg-[var(--card)] border border-[var(--primary)] text-[var(--primary)] font-mono font-bold text-xs">${escapeHtml(label)}</span>`;
+    }).join('');
+  }
+
+  function renderTheoryMiniKeyboard(spec, evalResult = null) {
+    const track = $('theoryMiniKeysTrack');
+    const scrollWrap = $('theoryMiniKeysScroll');
+    if (!track || !spec) return;
+
+    const minMidi = Number.isFinite(spec.minMidi) ? spec.minMidi : 60;
+    const maxMidi = Number.isFinite(spec.maxMidi) ? spec.maxMidi : 72;
+    const whiteMidis = [];
+    const blackDefs = [];
+
+    for (let m = minMidi; m <= maxMidi; m++) {
+      const pc = ((m % 12) + 12) % 12;
+      if (THEORY_WHITE_PCS.has(pc)) {
+        whiteMidis.push(m);
+      } else if (whiteMidis.length > 0) {
+        blackDefs.push({ midi: m, afterWhite: whiteMidis.length - 1 });
+      }
+    }
+
+    const isExtended = whiteMidis.length > 9;
+    track.className = isExtended
+      ? 'relative h-[120px] sm:h-[136px] min-w-[540px] sm:min-w-full no-select'
+      : 'relative h-[120px] sm:h-[136px] w-full no-select';
+
+    const whiteW = 100 / Math.max(1, whiteMidis.length);
+    const blackW = whiteW * 0.64;
+
+    // Respect rootMidi === null AND requireBassPc != null (never pre-highlight!)
+    const showRootHint = !evalResult
+      && typeof spec.rootMidi === 'number'
+      && Number.isFinite(spec.rootMidi)
+      && spec.requireBassPc == null;
+
+    const matchedSet = new Set(evalResult?.matchedMidis || []);
+    const wrongSet = new Set(evalResult?.wrongMidis || []);
+    const missedSet = new Set(evalResult?.missedMidis || []);
+    if (evalResult && evalResult.reason === 'bass_mismatch' && evalResult.selectedMidis?.length) {
+      const lowestSelected = evalResult.selectedMidis[0];
+      matchedSet.delete(lowestSelected);
+      wrongSet.add(lowestSelected);
+      if (spec.targetMidis?.length) {
+        missedSet.add(spec.targetMidis[0]);
+      }
+    }
+
+    const getStateClass = (m) => {
+      if (evalResult) {
+        if (wrongSet.has(m)) return ' is-wrong';
+        if (matchedSet.has(m)) return ' is-correct';
+        if (missedSet.has(m)) return ' is-missed';
+        return '';
+      }
+      let cls = '';
+      if (showRootHint && m === spec.rootMidi) cls += ' is-root';
+      if (state.theoryMiniSelected.has(m)) cls += ' is-selected';
+      return cls;
+    };
+
+    const locked = !!evalResult;
+    track.innerHTML = '';
+
+    whiteMidis.forEach((m, idx) => {
+      const pc = ((m % 12) + 12) % 12;
+      const letter = pcName(pc, false);
+      const oct = Math.floor(m / 12) - 1;
+      const showOct = pc === 0 || idx === 0 || idx === whiteMidis.length - 1;
+      const label = showOct ? `${letter}${oct}` : letter;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.miniMidi = String(m);
+      btn.setAttribute('aria-label', `${letter}${oct}`);
+      btn.setAttribute('aria-pressed', state.theoryMiniSelected.has(m) ? 'true' : 'false');
+      btn.className = `mini-key-white absolute top-0 bottom-0 rounded-b-lg flex items-end justify-center pb-2 text-[11px] font-mono font-bold cursor-pointer${getStateClass(m)}`;
+      btn.style.left = `${(idx * whiteW).toFixed(4)}%`;
+      btn.style.width = `${whiteW.toFixed(4)}%`;
+      btn.textContent = label;
+      if (!locked) {
+        btn.addEventListener('click', () => handleMiniKeyTap(m, spec));
+      } else {
+        btn.addEventListener('click', () => {
+          sound.unlockFromGesture();
+          sound.playNote(m, 0.78, 0, 0.8);
+        });
+      }
+      track.appendChild(btn);
+    });
+
+    blackDefs.forEach(({ midi: m, afterWhite }) => {
+      const pc = ((m % 12) + 12) % 12;
+      const sharpLabel = pcName(pc, false);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.miniMidi = String(m);
+      btn.setAttribute('aria-label', midiName(m, false));
+      btn.setAttribute('aria-pressed', state.theoryMiniSelected.has(m) ? 'true' : 'false');
+      btn.className = `mini-key-black absolute top-0 h-[60%] z-10 rounded-b-md flex items-end justify-center pb-1.5 text-[10px] font-mono font-bold cursor-pointer${getStateClass(m)}`;
+      btn.style.left = `${((afterWhite + 1) * whiteW - blackW / 2).toFixed(4)}%`;
+      btn.style.width = `${blackW.toFixed(4)}%`;
+      btn.textContent = isExtended ? '' : sharpLabel;
+      if (!locked) {
+        btn.addEventListener('click', () => handleMiniKeyTap(m, spec));
+      } else {
+        btn.addEventListener('click', () => {
+          sound.unlockFromGesture();
+          sound.playNote(m, 0.78, 0, 0.8);
+        });
+      }
+      track.appendChild(btn);
+    });
+
+    if (isExtended && scrollWrap && showRootHint) {
+      const rootIdx = Math.max(0, whiteMidis.findIndex(w => w >= spec.rootMidi));
+      requestAnimationFrame(() => {
+        const targetX = (rootIdx / Math.max(1, whiteMidis.length)) * track.scrollWidth - scrollWrap.clientWidth * 0.35;
+        scrollWrap.scrollLeft = Math.max(0, targetX);
+      });
+    } else if (scrollWrap) {
+      scrollWrap.scrollLeft = 0;
+    }
+
+    renderTheoryMiniChips();
+  }
+
+  function handleMiniKeyTap(midi, spec) {
+    const sess = state.theorySession;
+    if (!sess || sess.answered) return;
+    if (state.theoryMiniSelected.has(midi)) {
+      state.theoryMiniSelected.delete(midi);
+    } else {
+      state.theoryMiniSelected.add(midi);
+      sound.unlockFromGesture();
+      sound.playNote(midi, 0.85, 0, 0.9);
+    }
+    const track = $('theoryMiniKeysTrack');
+    const btn = track?.querySelector(`button[data-mini-midi="${midi}"]`);
+    if (btn) {
+      const active = state.theoryMiniSelected.has(midi);
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    renderTheoryMiniChips();
+  }
+
+  function renderTheoryFeedbackPanel(item, answered) {
+    const box = $('theoryFeedbackBox');
+    if (!box) return;
+    if (!answered) {
+      box.classList.add('hidden');
+      return;
+    }
+
+    const q = item.question;
+    box.classList.remove('hidden');
+    box.classList.toggle('border-[var(--success)]', answered.isCorrect);
+    box.classList.toggle('border-[var(--error)]', !answered.isCorrect);
+    box.classList.toggle('border-[var(--card-border)]', false);
+
+    const headlineEl = $('theoryFeedbackHeadline');
+    if (answered.isCorrect) {
+      headlineEl.textContent = '✓ Spot on!';
+      headlineEl.className = 'text-sm sm:text-base font-extrabold leading-snug text-[var(--success)]';
+    } else if (answered.evalResult?.reason === 'bass_mismatch') {
+      headlineEl.textContent = 'Not quite — check the lowest (bass) note';
+      headlineEl.className = 'text-sm sm:text-base font-extrabold leading-snug text-[var(--error)]';
+    } else {
+      headlineEl.textContent = 'Not quite — listen & compare';
+      headlineEl.className = 'text-sm sm:text-base font-extrabold leading-snug text-[var(--error)]';
+    }
+
+    const explainText = (!answered.isCorrect && q.type === 'keyboard' && q.keyboardSpec?.targetLabel)
+      ? `Target: ${q.keyboardSpec.targetLabel}. ${q.explanation}`
+      : (q.explanation || '');
+    $('theoryFeedbackExplain').textContent = explainText;
+
+    const hasPickAudio = Array.isArray(answered.pickAudio) && answered.pickAudio.length > 0;
+    const hasCorrectAudio = Array.isArray(answered.correctAudio) && answered.correctAudio.length > 0;
+
+    const pickBtn = $('theoryReplayPickBtn');
+    const corrBtn = $('theoryReplayCorrectBtn');
+    const cmpBtn = $('theoryReplayCompareBtn');
+
+    if (!answered.isCorrect) {
+      pickBtn.classList.toggle('hidden', !hasPickAudio);
+      corrBtn.textContent = '▶ Correct Answer';
+      corrBtn.classList.toggle('hidden', !hasCorrectAudio);
+      cmpBtn.classList.toggle('hidden', !(hasPickAudio && hasCorrectAudio));
+    } else {
+      pickBtn.classList.add('hidden');
+      cmpBtn.classList.add('hidden');
+      corrBtn.textContent = '▶ Hear Again';
+      corrBtn.classList.toggle('hidden', !hasCorrectAudio);
+    }
+
+    const card = getCardForTheoryItem(item, Date.now());
+    const previews = previewAnkiIntervals(card, Date.now());
+
+    if (!answered.isCorrect) {
+      $('theoryAnkiAgainWrap').classList.remove('hidden');
+      $('theoryAnkiRatingRow').classList.add('hidden');
+      $('theoryRateAgainHint').textContent = `Re-queue now · ${previews.again}`;
+    } else {
+      $('theoryAnkiAgainWrap').classList.add('hidden');
+      $('theoryAnkiRatingRow').classList.remove('hidden');
+      $('theoryRateHardHint').textContent = previews.hard;
+      $('theoryRateGoodHint').textContent = `${previews.good} · Rec`;
+      $('theoryRateEasyHint').textContent = previews.easy;
+    }
+  }
+
+  function submitTheoryChoiceAnswer(selectedValue) {
+    const sess = state.theorySession;
+    const item = getActiveTheoryItem();
+    if (!sess || !item || sess.answered) return;
+    const q = item.question;
+    const isCorrect = selectedValue === q.answer;
+    if (isCorrect) {
+      if (!sess.seenWrongIds.has(item.itemKey)) sess.firstTryCorrect += 1;
+    } else {
+      sess.seenWrongIds.add(item.itemKey);
+    }
+    const pickAudio = getTheoryAudioPlanForPick(q, selectedValue);
+    const correctAudio = Array.isArray(q.audio) && q.audio.length ? q.audio : null;
+
+    sess.answered = {
+      isCorrect,
+      selectedValue,
+      evalResult: null,
+      pickAudio,
+      correctAudio,
+    };
+
+    // Highlight choices visually without re-shuffling
+    $('theoryChoiceGrid').querySelectorAll('.theory-choice-btn').forEach(btn => {
+      const val = btn.dataset.choiceVal;
+      btn.disabled = true;
+      if (val === selectedValue) {
+        btn.dataset.state = isCorrect ? 'correct' : 'wrong';
+      } else if (!isCorrect && val === q.answer) {
+        btn.dataset.state = 'reveal';
+      }
+    });
+
+    if (isCorrect && correctAudio) {
+      playTheoryPlan(correctAudio);
+    }
+    renderTheoryFeedbackPanel(item, sess.answered);
+    $('theoryFeedbackBox')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function submitTheoryMiniKeyboardAnswer() {
+    const sess = state.theorySession;
+    const item = getActiveTheoryItem();
+    if (!sess || !item || sess.answered) return;
+    const q = item.question;
+    if (q.type !== 'keyboard' || !q.keyboardSpec) return;
+
+    const selected = [...state.theoryMiniSelected].sort((a, b) => a - b);
+    if (!selected.length) {
+      renderTheoryMiniChips('Tap at least one key before checking!');
+      return;
+    }
+
+    const evalResult = validateMiniKeyboardAnswer(selected, q.keyboardSpec);
+    const isCorrect = !!evalResult.correct;
+    if (isCorrect) {
+      if (!sess.seenWrongIds.has(item.itemKey)) sess.firstTryCorrect += 1;
+    } else {
+      sess.seenWrongIds.add(item.itemKey);
+    }
+
+    const pickAudio = getTheoryAudioPlanForPick(q, selected);
+    const correctAudio = Array.isArray(q.audio) && q.audio.length ? q.audio : null;
+
+    sess.answered = {
+      isCorrect,
+      selectedValue: selected,
+      evalResult,
+      pickAudio,
+      correctAudio,
+    };
+
+    renderTheoryMiniKeyboard(q.keyboardSpec, evalResult);
+    $('theoryMiniSubmitBtn').disabled = true;
+    $('theoryMiniClearBtn').disabled = true;
+    if (isCorrect && correctAudio) {
+      playTheoryPlan(correctAudio);
+    }
+    renderTheoryFeedbackPanel(item, sess.answered);
+    $('theoryFeedbackBox')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function rateAndAdvanceTheoryQuestion(rating) {
+    const sess = state.theorySession;
+    const item = getActiveTheoryItem();
+    if (!sess || !item || !sess.answered) return;
+    stopTheoryAudio();
+    const nowMs = Date.now();
+    const cleanRating = ['again', 'hard', 'good', 'easy'].includes(rating) ? rating : 'good';
+
+    if (sess.kind === 'anki') {
+      const res = advanceAnkiSession(sess.ankiSession, cleanRating, nowMs);
+      sess.ankiSession = res.session;
+      if (res.updatedCard && res.updatedCard.cardId) {
+        state.theory.ankiCards[res.updatedCard.cardId] = res.updatedCard;
+      }
+      sess.cardsReviewed += 1;
+      if (sess.ankiSession.done) {
+        sess.phase = 'complete';
+      }
+    } else if (sess.kind === 'lesson') {
+      if (item.cardId) {
+        if (!Object.prototype.hasOwnProperty.call(state.theory.ankiCards || {}, item.cardId)) {
+          sess.newlyEnrolled = (sess.newlyEnrolled || 0) + 1;
+        }
+        const prevCard = getCardForTheoryItem(item, nowMs);
+        const updatedCard = scheduleAnkiReview(prevCard, cleanRating, nowMs);
+        state.theory.ankiCards[item.cardId] = updatedCard;
+      }
+
+      if (cleanRating === 'again') {
+        const insertAt = Math.min(sess.queue.length, sess.qIdx + 3);
+        sess.queue.splice(insertAt, 0, {
+          question: item.question,
+          cardId: item.cardId,
+          shuffledChoices: shuffleTheoryChoices(item.question.choices),
+          retryCount: (sess.queue[sess.qIdx]?.retryCount || 0) + 1,
+        });
+        sess.requeuedCount += 1;
+      }
+      sess.qIdx += 1;
+
+      if (sess.qIdx >= sess.queue.length) {
+        const scorePct = Math.round((sess.firstTryCorrect / Math.max(1, sess.totalInitial)) * 100);
+        const enrollRes = enrollLessonAnkiCards(state.theory, sess.lessonId, nowMs);
+        const compRes = recordTheoryLessonCompletion(enrollRes.theoryState, sess.lessonId, scorePct, nowMs);
+        state.theory = compRes.theoryState;
+        sess.completionInfo = {
+          scorePct,
+          newlyEnrolled: (sess.newlyEnrolled || 0) + (enrollRes.newlyEnrolled || 0) + (compRes.newlyEnrolled || 0),
+          lessonCardCount: sess.lesson.ankiCardIds.length,
+        };
+        sess.phase = 'complete';
+      }
+    } else if (sess.kind === 'gym') {
+      const key = item.question.id;
+      const prevCard = getCardForTheoryItem(item, nowMs);
+      sess.tempCards[key] = scheduleAnkiReview(prevCard, cleanRating, nowMs);
+
+      if (cleanRating === 'again') {
+        const insertAt = Math.min(sess.queue.length, sess.qIdx + 3);
+        sess.queue.splice(insertAt, 0, {
+          question: item.question,
+          cardId: item.cardId,
+          shuffledChoices: shuffleTheoryChoices(item.question.choices),
+          retryCount: (sess.queue[sess.qIdx]?.retryCount || 0) + 1,
+        });
+        sess.requeuedCount += 1;
+      }
+      sess.qIdx += 1;
+      if (sess.qIdx >= sess.queue.length) {
+        if (!state.theory.gymStats || typeof state.theory.gymStats !== 'object') {
+          state.theory.gymStats = { roundsCompleted: 0, totalAnswered: 0, totalCorrect: 0, byCategory: {} };
+        }
+        if (!state.theory.gymStats.byCategory || typeof state.theory.gymStats.byCategory !== 'object') {
+          state.theory.gymStats.byCategory = {};
+        }
+        const answeredCount = Math.max(0, sess.totalInitial || 0);
+        const correctCount = Math.max(0, Math.min(answeredCount, sess.firstTryCorrect || 0));
+        state.theory.gymStats.roundsCompleted = (Number(state.theory.gymStats.roundsCompleted) || 0) + 1;
+        state.theory.gymStats.totalAnswered = (Number(state.theory.gymStats.totalAnswered) || 0) + answeredCount;
+        state.theory.gymStats.totalCorrect = (Number(state.theory.gymStats.totalCorrect) || 0) + correctCount;
+        const catId = sess.categoryId || 'ear_all';
+        const prevCat = state.theory.gymStats.byCategory[catId] || { answered: 0, correct: 0 };
+        state.theory.gymStats.byCategory[catId] = {
+          answered: (Number(prevCat.answered) || 0) + answeredCount,
+          correct: (Number(prevCat.correct) || 0) + correctCount,
+        };
+        sess.phase = 'complete';
+      }
+    }
+
+    sess.answered = null;
+    state.theoryMiniSelected.clear();
+    persist();
+    renderTheoryTab();
+    $('theorySessionTopBar')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function renderTheorySessionStage() {
+    const sess = state.theorySession;
+    if (!sess) return;
+
+    // Top bar
+    const backBtn = $('theoryBackBtn');
+    const badgeEl = $('theorySessionBadge');
+    const titleEl = $('theorySessionTitle');
+    const stepEl = $('theorySessionStepText');
+    const reqBadge = $('theorySessionRequeueBadge');
+    const progBar = $('theorySessionProgressBar');
+
+    let requeuedCount = 0;
+    let progressPct = 10;
+
+    if (sess.kind === 'lesson') {
+      const mod = THEORY_MODULES.find(m => m.id === sess.lesson.moduleId) || THEORY_MODULES[0];
+      backBtn.textContent = '← All Theory Lessons';
+      badgeEl.textContent = `Module ${mod.order} · ${sess.lesson.code}`;
+      titleEl.textContent = sess.lesson.title;
+      requeuedCount = sess.requeuedCount || 0;
+      const cLen = sess.lesson.conceptCards.length;
+      const qLen = sess.queue.length;
+      if (sess.phase === 'concept') {
+        stepEl.textContent = `Concept ${sess.conceptIdx + 1} / ${cLen}`;
+        progressPct = Math.round(((sess.conceptIdx + 1) / (cLen + qLen)) * 100);
+      } else if (sess.phase === 'question') {
+        stepEl.textContent = `${Math.min(sess.qIdx + 1, qLen)} / ${qLen}`;
+        progressPct = Math.round(((cLen + sess.qIdx + 1) / (cLen + qLen)) * 100);
+      } else {
+        stepEl.textContent = 'Complete ✓';
+        progressPct = 100;
+      }
+    } else if (sess.kind === 'anki') {
+      backBtn.textContent = '← Practice Gym';
+      badgeEl.textContent = sess.badge;
+      titleEl.textContent = sess.title;
+      requeuedCount = sess.ankiSession?.requeuedCount || 0;
+      const totalQ = Math.max(1, sess.ankiSession?.queue?.length || 1);
+      const idx = sess.ankiSession?.currentIndex || 0;
+      if (sess.phase === 'question') {
+        stepEl.textContent = `${Math.min(idx + 1, totalQ)} / ${totalQ}`;
+        progressPct = Math.round(((idx + 1) / totalQ) * 100);
+      } else {
+        stepEl.textContent = 'Complete ✓';
+        progressPct = 100;
+      }
+    } else {
+      backBtn.textContent = '← Practice Gym';
+      badgeEl.textContent = `${sess.categoryMeta?.icon || '⚡'} Practice Gym`;
+      titleEl.textContent = sess.categoryMeta?.label || 'Practice Drill';
+      requeuedCount = sess.requeuedCount || 0;
+      const totalQ = Math.max(1, sess.queue.length);
+      if (sess.phase === 'question') {
+        stepEl.textContent = `${Math.min(sess.qIdx + 1, totalQ)} / ${totalQ}`;
+        progressPct = Math.round(((sess.qIdx + 1) / totalQ) * 100);
+      } else {
+        stepEl.textContent = 'Complete ✓';
+        progressPct = 100;
+      }
+    }
+
+    if (requeuedCount > 0 && sess.phase !== 'complete') {
+      reqBadge.textContent = `↺ ${requeuedCount} re-queued`;
+      reqBadge.classList.remove('hidden');
+    } else {
+      reqBadge.classList.add('hidden');
+    }
+    progBar.style.width = `${Math.max(6, Math.min(100, progressPct))}%`;
+
+    // Stage card visibility
+    $('theoryConceptCard').classList.toggle('hidden', sess.phase !== 'concept');
+    $('theoryQuestionCard').classList.toggle('hidden', sess.phase !== 'question');
+    $('theoryCompleteCard').classList.toggle('hidden', sess.phase !== 'complete');
+
+    // Phase 1: Concept Card
+    if (sess.phase === 'concept' && sess.kind === 'lesson') {
+      const cards = sess.lesson.conceptCards || [];
+      const card = cards[sess.conceptIdx] || cards[0];
+      $('theoryConceptKicker').textContent = `Concept ${sess.conceptIdx + 1} of ${cards.length} · Listen & See`;
+      $('theoryConceptHeading').textContent = card.heading || card.title || '';
+
+      const bodyHtml = [
+        `<p>${escapeHtml(card.body || '')}</p>`,
+        card.formula
+          ? `<div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--primary)] font-mono text-xs font-bold text-[var(--primary)] break-words">${escapeHtml(card.formula)}</div>`
+          : '',
+      ].join('');
+      $('theoryConceptBody').innerHTML = bodyHtml;
+
+      const visEl = $('theoryConceptVisual');
+      const svg = card.visual ? renderTheoryVisualSvg(card.visual) : '';
+      if (svg) {
+        visEl.innerHTML = svg;
+        visEl.classList.remove('hidden');
+      } else {
+        visEl.innerHTML = '';
+        visEl.classList.add('hidden');
+      }
+
+      const hearBtn = $('theoryConceptHearBtn');
+      const hasAudio = Array.isArray(card.audio) && card.audio.length > 0;
+      hearBtn.classList.toggle('hidden', !hasAudio);
+
+      const cmpA = $('theoryConceptCompareBtnA');
+      if (card.compareA && Array.isArray(card.compareA.audio)) {
+        cmpA.textContent = card.compareA.label || '▶ Sound A';
+        cmpA.classList.remove('hidden');
+      } else {
+        cmpA.classList.add('hidden');
+      }
+
+      const cmpB = $('theoryConceptCompareBtnB');
+      if (card.compareB && Array.isArray(card.compareB.audio)) {
+        cmpB.textContent = card.compareB.label || '▶ Sound B';
+        cmpB.classList.remove('hidden');
+      } else {
+        cmpB.classList.add('hidden');
+      }
+
+      $('theoryConceptPrevBtn').classList.toggle('hidden', sess.conceptIdx <= 0);
+      $('theoryConceptNextBtn').textContent = sess.conceptIdx < cards.length - 1
+        ? 'Next Concept →'
+        : 'Start Quick Check →';
+      return;
+    }
+
+    // Phase 2: Question Card
+    if (sess.phase === 'question') {
+      const item = getActiveTheoryItem();
+      if (!item) return;
+      const q = item.question;
+
+      $('theoryQuestionTypeBadge').textContent = q.badge || '🎧 Music Theory';
+      $('theoryQuestionPrompt').textContent = q.prompt || '';
+
+      const subEl = $('theoryQuestionSubprompt');
+      const subText = q.subprompt || '';
+      if (subText) {
+        subEl.textContent = subText;
+        subEl.classList.remove('hidden');
+      } else {
+        subEl.textContent = '';
+        subEl.classList.add('hidden');
+      }
+
+      const visEl = $('theoryQuestionVisual');
+      const svg = q.visual ? renderTheoryVisualSvg(q.visual) : '';
+      if (svg) {
+        visEl.innerHTML = svg;
+        visEl.classList.remove('hidden');
+      } else {
+        visEl.innerHTML = '';
+        visEl.classList.add('hidden');
+      }
+
+      const isKeyboard = q.type === 'keyboard' && q.keyboardSpec;
+      const hasAudio = Array.isArray(q.audio) && q.audio.length > 0;
+      const hasSlow = Array.isArray(q.slowAudio) && q.slowAudio.length > 0;
+
+      const audioWrap = $('theoryQuestionAudioWrap');
+      if (!isKeyboard && hasAudio) {
+        audioWrap.classList.remove('hidden');
+        $('theoryQuestionPlayBtn').textContent = q.type === 'rhythm_choice' ? '▶ Play Rhythm' : '▶ Play Sound';
+        const slowBtn = $('theoryQuestionSlowBtn');
+        if (hasSlow) {
+          slowBtn.textContent = q.type === 'rhythm_choice' ? '▶ Slower Pulse' : '▶ Slow / Broken';
+          slowBtn.classList.remove('hidden');
+        } else {
+          slowBtn.classList.add('hidden');
+        }
+      } else {
+        audioWrap.classList.add('hidden');
+      }
+
+      const choiceGrid = $('theoryChoiceGrid');
+      const miniWrap = $('theoryMiniKeyboardWrap');
+
+      if (isKeyboard) {
+        choiceGrid.classList.add('hidden');
+        choiceGrid.innerHTML = '';
+        miniWrap.classList.remove('hidden');
+        $('theoryMiniReplayBtn').classList.toggle('hidden', !hasAudio);
+        $('theoryMiniSubmitBtn').disabled = !!sess.answered;
+        $('theoryMiniClearBtn').disabled = !!sess.answered;
+        renderTheoryMiniKeyboard(q.keyboardSpec, sess.answered?.evalResult || null);
+      } else {
+        miniWrap.classList.add('hidden');
+        choiceGrid.classList.remove('hidden');
+        choiceGrid.innerHTML = '';
+        item.shuffledChoices.forEach(ch => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.choiceVal = ch.value;
+          btn.className = 'theory-choice-btn min-h-[44px] w-full p-2.5 sm:p-3 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-left flex flex-col justify-center gap-0.5 cursor-pointer active:scale-[0.98] transition-transform min-w-0';
+          if (sess.answered) {
+            btn.disabled = true;
+            if (ch.value === sess.answered.selectedValue) {
+              btn.dataset.state = sess.answered.isCorrect ? 'correct' : 'wrong';
+            } else if (!sess.answered.isCorrect && ch.value === q.answer) {
+              btn.dataset.state = 'reveal';
+            }
+          }
+          const subHtml = ch.sub
+            ? `<span class="text-[11px] text-[var(--muted-foreground)] leading-snug break-words">${escapeHtml(ch.sub)}</span>`
+            : '';
+          btn.innerHTML = `
+            <span class="text-xs sm:text-sm font-bold text-[var(--foreground)] leading-snug break-words">${escapeHtml(ch.label)}</span>
+            ${subHtml}
+          `;
+          btn.addEventListener('click', () => submitTheoryChoiceAnswer(ch.value));
+          choiceGrid.appendChild(btn);
+        });
+      }
+
+      renderTheoryFeedbackPanel(item, sess.answered);
+      return;
+    }
+
+    // Phase 3: Completion Card
+    if (sess.phase === 'complete') {
+      const counts = getAnkiDeckCounts(state.theory, Date.now());
+      const weakDisplay = countTheoryLearningOrWeak(state.theory);
+      const tryBtn = $('theoryTryOnPianoBtn');
+      const primBtn = $('theoryCompletePrimaryBtn');
+      const backDoneBtn = $('theoryCompleteBackBtn');
+
+      if (sess.kind === 'lesson') {
+        const info = sess.completionInfo || { scorePct: 100, newlyEnrolled: 0, lessonCardCount: sess.lesson.ankiCardIds.length };
+        $('theoryCompleteBadge').textContent = `✓ Lesson ${sess.lesson.code} Complete`;
+        $('theoryCompleteTitle').textContent = sess.lesson.title;
+        $('theoryCompleteStats').textContent = `${sess.firstTryCorrect}/${sess.totalInitial} first-try (${info.scorePct}%)${sess.requeuedCount > 0 ? ` · ${sess.requeuedCount} re-queued & mastered` : ''}`;
+        $('theoryCompleteAnkiNote').textContent = info.newlyEnrolled > 0
+          ? `🧠 Enrolled ${info.newlyEnrolled} new flashcards into your Anki Review Deck (${counts.enrolled}/${counts.totalCatalog} enrolled).`
+          : `🧠 ${info.lessonCardCount} lesson flashcards synced & scheduled in your Anki Review Deck (${counts.enrolled}/${counts.totalCatalog} enrolled).`;
+
+        if (sess.lesson.pianoLink) {
+          tryBtn.textContent = `🎹 Try on Piano → ${sess.lesson.pianoLink.label || 'Open Linked Practice'}`;
+          tryBtn.classList.remove('hidden');
+        } else {
+          tryBtn.classList.add('hidden');
+        }
+
+        const idx = THEORY_LESSONS.findIndex(l => l.id === sess.lesson.id);
+        const nextLesson = idx >= 0 && idx + 1 < THEORY_LESSONS.length ? THEORY_LESSONS[idx + 1] : null;
+        primBtn.textContent = nextLesson ? `Next Lesson (${nextLesson.code}) →` : '⚡ Go to Practice Gym →';
+        backDoneBtn.textContent = '← All Theory Lessons';
+      } else if (sess.kind === 'anki') {
+        const gradCount = sess.ankiSession?.completedIds?.length || 0;
+        const reqCount = sess.ankiSession?.requeuedCount || 0;
+        $('theoryCompleteBadge').textContent = '🧠 Anki Review Complete';
+        $('theoryCompleteTitle').textContent = sess.title;
+        $('theoryCompleteStats').textContent = `${sess.cardsReviewed} ratings · ${gradCount} cards scheduled${reqCount > 0 ? ` · ${reqCount} re-queued & mastered` : ''}`;
+        $('theoryCompleteAnkiNote').textContent = `Updated Deck — Due: ${counts.due} · Learning/Weak: ${weakDisplay} · Mastered: ${counts.mastered} (${counts.enrolled}/${counts.totalCatalog} enrolled).`;
+        tryBtn.classList.add('hidden');
+        primBtn.textContent = counts.due > 0 ? `▶ Review Next Due (${counts.due})` : '🔁 Practice 10-Q Ear Mix';
+        backDoneBtn.textContent = '← Practice Gym';
+      } else {
+        const scorePct = Math.round((sess.firstTryCorrect / Math.max(1, sess.totalInitial)) * 100);
+        $('theoryCompleteBadge').textContent = '⚡ Practice Round Complete';
+        $('theoryCompleteTitle').textContent = sess.categoryMeta?.label || 'Practice Drill';
+        $('theoryCompleteStats').textContent = `${sess.firstTryCorrect}/${sess.totalInitial} first-try (${scorePct}%)${sess.requeuedCount > 0 ? ` · ${sess.requeuedCount} re-queued & mastered` : ''}`;
+        $('theoryCompleteAnkiNote').textContent = 'Fresh randomized questions every round — run another 10-question drill or review your Anki deck anytime.';
+        tryBtn.classList.add('hidden');
+        primBtn.textContent = '🔁 Another 10-Q Round';
+        backDoneBtn.textContent = '← Practice Gym';
+      }
+    }
+  }
+
+  function renderTheoryTab() {
+    const isBrowse = state.theoryScreen === 'browse';
+    $('theoryBrowseBar').classList.toggle('hidden', !isBrowse);
+    $('theory-pane-lessons').classList.toggle('hidden', !isBrowse || state.theorySubTab !== 'lessons');
+    $('theory-pane-gym').classList.toggle('hidden', !isBrowse || state.theorySubTab !== 'gym');
+    $('theorySessionStage').classList.toggle('hidden', isBrowse);
+
+    document.querySelectorAll('.theory-sub-btn').forEach(b => {
+      b.dataset.active = b.dataset.theorySub === state.theorySubTab ? 'true' : 'false';
+    });
+
+    if (isBrowse) {
+      renderTheoryLessonsPane();
+      renderTheoryGymPane();
+    } else {
+      renderTheorySessionStage();
+    }
+    syncPianoDockVisibility();
+  }
+
+  function jumpFromTheoryToPiano(pianoLink, fromLessonId = null) {
+    if (!pianoLink) return;
+    stopTheoryAudio();
+    state.theoryPeekPiano = false;
+
+    if (pianoLink.kind === 'course') {
+      const idx = COURSE_UNITS.findIndex(u => u.id === pianoLink.unitId);
+      const dayNum = idx >= 0 ? (idx + 1) : 1;
+      const unitId = idx >= 0 ? COURSE_UNITS[idx].id : COURSE_UNITS[0].id;
+      openTheoryUnitFromSource(unitId, dayNum, {
+        kind: 'theory',
+        label: 'Theory',
+        lessonId: fromLessonId,
+        why: pianoLink.why || `Try "${pianoLink.label || unitId}" right on your piano!`,
+      });
+      return;
+    }
+
+    if (pianoLink.kind === 'jam_wheel') {
+      if (pianoLink.key) {
+        const val = `${pianoLink.key.root}:${pianoLink.key.mode === 'min' ? 'min' : 'maj'}`;
+        state.keySelect = val;
+        if ($('keySelect')) {
+          $('keySelect').value = Array.from($('keySelect').options).some(o => o.value === val) ? val : 'auto';
+        }
+        state.lastJamKey = { root: pianoLink.key.root, mode: pianoLink.key.mode === 'min' ? 'min' : 'maj' };
+      }
+      state.jamSubTab = 'wheel';
+      state.jamWheelActiveSlice = null;
+      switchTab('jam');
+      return;
+    }
+
+    if (pianoLink.kind === 'jam_preset') {
+      const preset = JAM_PRESETS.find(p => p.id === pianoLink.presetId) || JAM_PRESETS[0];
+      stopJamLoop();
+      state.jamSubTab = 'studio';
+      state.jamSource = 'loop';
+      state.jamPresetId = preset.id;
+      state.jamGroove = preset.groove;
+      state.jamBpm = (JAM_GROOVES[preset.groove] || JAM_GROOVES.ballad).defaultBpm;
+      if (pianoLink.flavor && JAM_FLAVORS.some(f => f.id === pianoLink.flavor)) {
+        state.jamFlavor = pianoLink.flavor;
+      }
+      state.jamRawBars = buildPresetBars(preset.id, getJamStudioKey());
+      state.jamMelody = null;
+      state.jamEditingBarIdx = -1;
+      state.jamStatusNote = pianoLink.why || `🎹 Loaded "${preset.label}" from Music Theory — tap ▶ Start Loop or play along!`;
+      switchTab('jam');
+    }
+  }
+
+  // ==========================================================================
   // NAVIGATION & GLOBAL CONTROLS
   // ==========================================================================
   function switchTab(tabName) {
@@ -6081,16 +7236,21 @@ ${baseChart}`,
     stopArrangedSong();
     stopMidiPlayback();
     stopJamLoop();
+    stopTheoryAudio();
     state.tab = tabName;
     sound.stopMetronome();
     sound.cancelSequences();
     state.songMetronomeOn = false;
     if ($('songMetronomeBtn')) $('songMetronomeBtn').textContent = 'Metronome: Off';
 
+    if (tabName === 'theory') {
+      state.theoryPeekPiano = false;
+    }
+
     document.querySelectorAll('.main-tab-btn').forEach(b => {
       b.dataset.active = b.dataset.tab === tabName ? 'true' : 'false';
     });
-    ['handel', 'coach', 'sheet', 'audio', 'jam'].forEach(t => {
+    ['handel', 'coach', 'theory', 'sheet', 'audio', 'jam'].forEach(t => {
       $(`view-${t}`).classList.toggle('hidden', t !== tabName);
     });
 
@@ -6101,6 +7261,7 @@ ${baseChart}`,
       resetLessonStepTiming();
       renderCoachTab();
     }
+    if (tabName === 'theory') renderTheoryTab();
     if (tabName === 'sheet') renderSongTab();
     if (tabName === 'audio') drawWaveformCanvas();
     if (tabName === 'jam') {
@@ -6109,6 +7270,7 @@ ${baseChart}`,
     } else {
       syncPianoHintLegend();
     }
+    syncPianoDockVisibility();
   }
 
   function updateLatchUI() {
@@ -7948,6 +9110,7 @@ ${baseChart}`,
   $('soundBtn').addEventListener('click', () => {
     if (sound.enabled && sound.getStatus() === 'on') {
       sound.enabled = false;
+      stopTheoryAudio();
     } else {
       sound.enabled = true;
       sound.playNote(60, 0.85, 0, 0.7);
@@ -8039,6 +9202,147 @@ ${baseChart}`,
     });
   });
 
+  // Dedicated Music Theory & Anki Spaced Repetition Event Listeners
+  document.querySelectorAll('.theory-sub-btn').forEach(b => b.addEventListener('click', () => {
+    stopTheoryAudio();
+    state.theorySubTab = b.dataset.theorySub === 'gym' ? 'gym' : 'lessons';
+    state.theoryScreen = 'browse';
+    state.theorySession = null;
+    state.theoryMiniSelected.clear();
+    renderTheoryTab();
+  }));
+  $('theoryPeekPianoBtn').addEventListener('click', () => toggleTheoryPeekPiano());
+  $('theorySessionPeekBtn').addEventListener('click', () => toggleTheoryPeekPiano());
+  $('theoryHeroStartBtn').addEventListener('click', (e) => {
+    const id = e.currentTarget?.dataset?.lessonId || getRecommendedTheoryLesson(state.theory)?.id || 'M1L1';
+    openTheoryLesson(id);
+  });
+  $('theoryHeroReviewBtn').addEventListener('click', () => startTheoryAnkiReview('due'));
+  $('theoryStartDueReviewBtn').addEventListener('click', () => startTheoryAnkiReview('due'));
+  $('theoryStartWeakDrillBtn').addEventListener('click', () => startTheoryAnkiReview('weak'));
+  document.querySelectorAll('.theory-gym-launch-btn').forEach(b => b.addEventListener('click', () => {
+    startTheoryGymRound(b.dataset.gymCat || 'ear_all');
+  }));
+  $('theoryBackBtn').addEventListener('click', () => exitTheorySession());
+
+  $('theoryConceptHearBtn').addEventListener('click', () => {
+    const sess = state.theorySession;
+    const card = sess?.kind === 'lesson' ? sess.lesson?.conceptCards?.[sess.conceptIdx] : null;
+    if (card?.audio) playTheoryPlan(card.audio);
+  });
+  $('theoryConceptCompareBtnA').addEventListener('click', () => {
+    const sess = state.theorySession;
+    const card = sess?.kind === 'lesson' ? sess.lesson?.conceptCards?.[sess.conceptIdx] : null;
+    if (card?.compareA?.audio) playTheoryPlan(card.compareA.audio);
+  });
+  $('theoryConceptCompareBtnB').addEventListener('click', () => {
+    const sess = state.theorySession;
+    const card = sess?.kind === 'lesson' ? sess.lesson?.conceptCards?.[sess.conceptIdx] : null;
+    if (card?.compareB?.audio) playTheoryPlan(card.compareB.audio);
+  });
+  $('theoryConceptPrevBtn').addEventListener('click', () => {
+    const sess = state.theorySession;
+    if (!sess || sess.kind !== 'lesson' || sess.phase !== 'concept') return;
+    stopTheoryAudio();
+    sess.conceptIdx = Math.max(0, sess.conceptIdx - 1);
+    renderTheoryTab();
+  });
+  $('theoryConceptNextBtn').addEventListener('click', () => {
+    const sess = state.theorySession;
+    if (!sess || sess.kind !== 'lesson' || sess.phase !== 'concept') return;
+    stopTheoryAudio();
+    const cards = sess.lesson?.conceptCards || [];
+    if (sess.conceptIdx < cards.length - 1) {
+      sess.conceptIdx += 1;
+    } else {
+      sess.phase = 'question';
+    }
+    renderTheoryTab();
+  });
+
+  $('theoryQuestionPlayBtn').addEventListener('click', () => {
+    const item = getActiveTheoryItem();
+    if (item?.question?.audio) playTheoryPlan(item.question.audio);
+  });
+  $('theoryQuestionSlowBtn').addEventListener('click', () => {
+    const item = getActiveTheoryItem();
+    if (item?.question?.slowAudio) playTheoryPlan(item.question.slowAudio);
+  });
+  $('theoryMiniReplayBtn').addEventListener('click', () => {
+    const item = getActiveTheoryItem();
+    if (item?.question?.audio) playTheoryPlan(item.question.audio);
+  });
+  $('theoryMiniPlayMineBtn').addEventListener('click', () => {
+    const item = getActiveTheoryItem();
+    const selected = [...state.theoryMiniSelected].sort((a, b) => a - b);
+    if (!selected.length) {
+      renderTheoryMiniChips('Tap one or more keys first to hear them.');
+      return;
+    }
+    const plan = item ? getTheoryAudioPlanForPick(item.question, selected) : null;
+    if (plan) playTheoryPlan(plan);
+  });
+  $('theoryMiniClearBtn').addEventListener('click', () => {
+    const sess = state.theorySession;
+    if (!sess || sess.answered) return;
+    state.theoryMiniSelected.clear();
+    $('theoryMiniKeysTrack')?.querySelectorAll('button[data-mini-midi]').forEach(btn => {
+      btn.classList.remove('is-selected');
+      btn.setAttribute('aria-pressed', 'false');
+    });
+    renderTheoryMiniChips();
+  });
+  $('theoryMiniSubmitBtn').addEventListener('click', () => submitTheoryMiniKeyboardAnswer());
+
+  $('theoryReplayPickBtn').addEventListener('click', () => {
+    const ans = state.theorySession?.answered;
+    if (ans?.pickAudio) playTheoryPlan(ans.pickAudio);
+  });
+  $('theoryReplayCorrectBtn').addEventListener('click', () => {
+    const ans = state.theorySession?.answered;
+    if (ans?.correctAudio) playTheoryPlan(ans.correctAudio);
+  });
+  $('theoryReplayCompareBtn').addEventListener('click', () => {
+    const ans = state.theorySession?.answered;
+    if (ans) playTheoryCompareAB(ans.pickAudio, ans.correctAudio);
+  });
+
+  $('theoryRateAgainBtn').addEventListener('click', () => rateAndAdvanceTheoryQuestion('again'));
+  $('theoryRateHardBtn').addEventListener('click', () => rateAndAdvanceTheoryQuestion('hard'));
+  $('theoryRateGoodBtn').addEventListener('click', () => rateAndAdvanceTheoryQuestion('good'));
+  $('theoryRateEasyBtn').addEventListener('click', () => rateAndAdvanceTheoryQuestion('easy'));
+
+  $('theoryTryOnPianoBtn').addEventListener('click', () => {
+    const sess = state.theorySession;
+    if (sess?.kind === 'lesson' && sess.lesson?.pianoLink) {
+      jumpFromTheoryToPiano(sess.lesson.pianoLink, sess.lesson.id);
+    }
+  });
+  $('theoryCompletePrimaryBtn').addEventListener('click', () => {
+    const sess = state.theorySession;
+    if (!sess) return;
+    if (sess.kind === 'lesson') {
+      const idx = THEORY_LESSONS.findIndex(l => l.id === sess.lesson.id);
+      if (idx >= 0 && idx + 1 < THEORY_LESSONS.length) {
+        openTheoryLesson(THEORY_LESSONS[idx + 1].id);
+      } else {
+        exitTheorySession('gym');
+      }
+      return;
+    }
+    if (sess.kind === 'anki') {
+      const counts = getAnkiDeckCounts(state.theory, Date.now());
+      if (counts.due > 0) {
+        startTheoryAnkiReview('due');
+      } else {
+        startTheoryGymRound('ear_all');
+      }
+      return;
+    }
+    startTheoryGymRound(sess.categoryId || 'ear_all');
+  });
+  $('theoryCompleteBackBtn').addEventListener('click', () => exitTheorySession());
+
   $('settingsBtn').addEventListener('click', () => toggleSettings());
   $('saveSettingsBtn').addEventListener('click', () => {
     state.aiProvider = $('aiProviderSelect').value;
@@ -8052,8 +9356,13 @@ ${baseChart}`,
     stopPiecePlayback();
     stopArrangedSong();
     stopMidiPlayback();
+    stopTheoryAudio();
     if (state.activeProfile === 'adult') {
       state.completedDays.clear();
+      state.theory = createEmptyTheoryState();
+      state.theoryScreen = 'browse';
+      state.theorySession = null;
+      state.theoryMiniSelected.clear();
     }
     Object.keys(state.repPassCounts || {}).forEach(k => {
       if (k.startsWith(`${state.activeProfile}:`)) delete state.repPassCounts[k];
@@ -8090,6 +9399,7 @@ ${baseChart}`,
     persist();
     applyCueFadingVisuals();
     renderCoachTab();
+    if (state.tab === 'theory') renderTheoryTab();
     toggleSettings(false);
   });
 
@@ -8103,9 +9413,14 @@ ${baseChart}`,
       setWaterfallFull(false);
       return;
     }
+    if (state.tab === 'theory' && !state.theoryPeekPiano) {
+      if (k === 'escape') stopTheoryAudio();
+      return;
+    }
     if (k === ' ' || k === 'escape') {
       e.preventDefault();
       stopPiecePlayback();
+      stopTheoryAudio();
       state.activeNotes.clear();
       state.activeVelocities.clear();
       state.sustainedNotes.clear();

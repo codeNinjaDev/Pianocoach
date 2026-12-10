@@ -2559,7 +2559,1198 @@ test('All 24 course units render in 1 Grand Staff system, honor explicit sheetLa
   );
 });
 
+// ============================================================================
+// 17. Dedicated Music Theory Course, Anki SM-2, Practice Gym & Offline Audio
+// ============================================================================
+console.log('\n17. Music Theory Course, Anki SM-2 Spaced Repetition & Practice Gym');
+import {
+  THEORY_MODULES,
+  THEORY_LESSONS,
+  THEORY_ANKI_CARDS,
+  THEORY_GYM_CATEGORIES,
+  createAnkiCard,
+  scheduleAnkiReview,
+  formatAnkiInterval,
+  previewAnkiSchedule,
+  previewAnkiIntervals,
+  getAnkiDeckCounts,
+  enrollLessonAnkiCards,
+  recordTheoryLessonCompletion,
+  createAnkiReviewSession,
+  advanceAnkiSession,
+  validateMiniKeyboardAnswer,
+  getTheoryAudioPlanForPick,
+  getRecommendedTheoryLesson,
+  getTheoryLessonById,
+  getTheoryCardById,
+  renderTheoryVisualSvg,
+  generateTheoryGymRound,
+} from '../src/theory_course.js';
+import {
+  renderSingleStaffSvg,
+  renderRhythmStripSvg,
+} from '../src/notation.js';
+import {
+  createEmptyTheoryState,
+  sanitizeTheoryState,
+} from '../src/skill_profile.js';
+
+test('17.1 Anki SM-2 state machine and deterministic interval progression (New -> Good/Easy/Hard)', () => {
+  const DAY = 24 * 3600 * 1000;
+  const t0 = 1_700_000_000_000;
+
+  const fresh = createAnkiCard('tc_m1l1_1', t0);
+  assert.equal(fresh.state, 'new');
+  assert.equal(fresh.ease, 2.5);
+  assert.equal(fresh.intervalDays, 0);
+  assert.equal(fresh.reps, 0);
+  assert.equal(fresh.lapses, 0);
+  assert.equal(fresh.dueAt, t0);
+
+  // 1st Good: graduates to review 1d
+  const r1 = scheduleAnkiReview(fresh, 'good', t0);
+  assert.equal(r1.state, 'review');
+  assert.equal(r1.reps, 1);
+  assert.equal(r1.intervalDays, 1);
+  assert.equal(r1.dueAt, t0 + 1 * DAY);
+  assert.equal(r1.ease, 2.5);
+
+  // 2nd Good: 6d
+  const t1 = t0 + 1 * DAY;
+  const r2 = scheduleAnkiReview(r1, 'good', t1);
+  assert.equal(r2.state, 'review');
+  assert.equal(r2.reps, 2);
+  assert.equal(r2.intervalDays, 6);
+  assert.equal(r2.dueAt, t1 + 6 * DAY);
+
+  // 3rd Good: round(6 * 2.5) = 15d
+  const t2 = t1 + 6 * DAY;
+  const r3 = scheduleAnkiReview(r2, 'good', t2);
+  assert.equal(r3.reps, 3);
+  assert.equal(r3.intervalDays, 15);
+  assert.equal(r3.ease, 2.5);
+
+  // Easy from New: immediate 4d graduation and +0.15 ease
+  const easyNew = scheduleAnkiReview(fresh, 'easy', t0);
+  assert.equal(easyNew.state, 'review');
+  assert.equal(easyNew.intervalDays, 4);
+  assert.equal(easyNew.ease, 2.65);
+
+  // Easy from Review: strictly greater than Good and +0.15 ease (capped at 3.0)
+  const easyRev = scheduleAnkiReview(r2, 'easy', t2);
+  assert.ok(easyRev.intervalDays > r3.intervalDays, `Easy (${easyRev.intervalDays}d) must exceed Good (${r3.intervalDays}d)`);
+  assert.equal(easyRev.ease, 2.65);
+
+  // Hard from Review: shorter than Good and -0.15 ease
+  const hardRev = scheduleAnkiReview(r2, 'hard', t2);
+  assert.ok(hardRev.intervalDays < r3.intervalDays, `Hard (${hardRev.intervalDays}d) must be shorter than Good (${r3.intervalDays}d)`);
+  assert.equal(hardRev.ease, 2.35);
+
+  // Hard from New: 12h learning step
+  const hardNew = scheduleAnkiReview(fresh, 'hard', t0);
+  assert.equal(hardNew.state, 'learning');
+  assert.equal(hardNew.dueAt, t0 + 12 * 3600 * 1000);
+});
+
+test('17.2 Anki SM-2 lapses, 1.3 ease floor, relearning and finiteness under repeated misses', () => {
+  const MIN = 60 * 1000;
+  const t0 = 1_700_000_000_000;
+  let card = {
+    cardId: 'tc_m2l1_1',
+    state: 'review',
+    ease: 2.5,
+    intervalDays: 15,
+    reps: 3,
+    lapses: 0,
+    dueAt: t0,
+    lastRating: 'good',
+    lastReviewedAt: t0 - 15 * 86400_000,
+  };
+
+  // First Again from review: lapses increments, ease drops by 0.2, state=relearning, due in 10m
+  card = scheduleAnkiReview(card, 'again', t0);
+  assert.equal(card.lapses, 1);
+  assert.equal(card.ease, 2.3);
+  assert.equal(card.state, 'relearning');
+  assert.equal(card.reps, 0);
+  assert.equal(card.intervalDays, 0);
+  assert.equal(card.dueAt, t0 + 10 * MIN);
+
+  // Repeatedly rate Again 10x: ease floor strictly >= 1.3
+  for (let i = 0; i < 10; i++) {
+    card = scheduleAnkiReview(card, 'again', t0 + (i + 1) * 10 * MIN);
+    assert.ok(card.ease >= 1.3, `Ease dropped below floor: ${card.ease}`);
+    assert.ok(Number.isFinite(card.ease) && Number.isFinite(card.dueAt) && Number.isFinite(card.intervalDays));
+  }
+  assert.equal(card.ease, 1.3);
+  assert.equal(card.lapses, 11);
+
+  // Repeatedly rate Hard 15x: ease floor >= 1.3 never breached
+  let hardCard = createAnkiCard('tc_m2l2_1', t0);
+  for (let i = 0; i < 15; i++) {
+    hardCard = scheduleAnkiReview(hardCard, 'hard', t0 + i * 3600_000);
+    assert.ok(hardCard.ease >= 1.3, `Hard ease dropped below floor: ${hardCard.ease}`);
+  }
+  assert.equal(hardCard.ease, 1.3);
+});
+
+test('17.3 previewAnkiIntervals formatting and strict monotonic ordering across card states', () => {
+  const t0 = 1_700_000_000_000;
+  const rx = /^\d+(\.\d+)?(m|h|d|mo|y)$/;
+
+  const samples = [
+    createAnkiCard('c_new', t0),
+    scheduleAnkiReview(createAnkiCard('c_learn', t0), 'again', t0),
+    { cardId: 'c_rev1', state: 'review', ease: 2.5, intervalDays: 1, reps: 1, lapses: 0, dueAt: t0, lastRating: 'good', lastReviewedAt: t0 },
+    { cardId: 'c_rev6', state: 'review', ease: 2.5, intervalDays: 6, reps: 2, lapses: 0, dueAt: t0, lastRating: 'good', lastReviewedAt: t0 },
+    { cardId: 'c_rev20', state: 'review', ease: 2.4, intervalDays: 20, reps: 4, lapses: 0, dueAt: t0, lastRating: 'good', lastReviewedAt: t0 },
+    { cardId: 'c_rev45', state: 'review', ease: 2.5, intervalDays: 45, reps: 5, lapses: 0, dueAt: t0, lastRating: 'good', lastReviewedAt: t0 },
+    { cardId: 'c_rev400', state: 'review', ease: 2.5, intervalDays: 400, reps: 8, lapses: 0, dueAt: t0, lastRating: 'good', lastReviewedAt: t0 },
+    { cardId: 'c_relearn', state: 'relearning', ease: 1.9, intervalDays: 0, reps: 0, lapses: 2, dueAt: t0, lastRating: 'again', lastReviewedAt: t0 },
+  ];
+
+  for (const card of samples) {
+    const labels = previewAnkiIntervals(card, t0);
+    const sched = previewAnkiSchedule(card, t0);
+    for (const k of ['again', 'hard', 'good', 'easy']) {
+      assert.match(labels[k], rx, `Invalid interval label for ${card.cardId}.${k}: ${labels[k]}`);
+    }
+    assert.ok(sched.dueAt.again < sched.dueAt.hard, `${card.cardId}: again must be < hard`);
+    assert.ok(sched.dueAt.hard <= sched.dueAt.good, `${card.cardId}: hard must be <= good`);
+    assert.ok(sched.dueAt.good < sched.dueAt.easy, `${card.cardId}: good must be < easy`);
+  }
+
+  assert.equal(formatAnkiInterval(10 * 60_000), '10m');
+  assert.equal(formatAnkiInterval(12 * 3600_000), '12h');
+  assert.equal(formatAnkiInterval(6 * 86400_000), '6d');
+  assert.equal(formatAnkiInterval(45 * 86400_000), '1.5mo');
+  assert.equal(formatAnkiInterval(730 * 86400_000), '2y');
+});
+
+test('17.4 Intra-session Anki re-queue on Again, idempotent lesson enrollment, and time-shifted deck counts', () => {
+  const MIN = 60 * 1000;
+  const DAY = 24 * 3600 * 1000;
+  const t0 = 1_700_000_000_000;
+
+  // Idempotent lesson enrollment
+  let st = createEmptyTheoryState();
+  const enr1 = enrollLessonAnkiCards(st, 'M1L1', t0);
+  assert.equal(enr1.newlyEnrolled, 4);
+  st = enr1.theoryState;
+  const enr2 = enrollLessonAnkiCards(st, 'M1L1', t0 + 1000);
+  assert.equal(enr2.newlyEnrolled, 0, 'Re-enrolling M1L1 must be idempotent');
+
+  // 3-card intra-session re-queue test
+  const threeIds = ['tc_m1l1_1', 'tc_m1l1_2', 'tc_m1l1_3'];
+  let sess = createAnkiReviewSession(st, { cardIds: threeIds, nowMs: t0 });
+  assert.equal(sess.queue.length, 3);
+  assert.equal(sess.done, false);
+
+  // Miss c1 with 'again': c1 re-queued later, cursor moves to c2 (not stuck at c1!)
+  let step = advanceAnkiSession(sess, 'again', t0);
+  sess = step.session;
+  assert.equal(step.requeued, true);
+  assert.equal(sess.done, false);
+  assert.equal(sess.requeuedCount, 1);
+  assert.equal(sess.queue[sess.currentIndex], 'tc_m1l1_2', 'Next card must be c2, not stuck on c1');
+  assert.ok(sess.queue.slice(sess.currentIndex).includes('tc_m1l1_1'), 'Missed c1 must be re-queued ahead in session');
+
+  // Pass c2 and c3 -> session still NOT done because re-queued c1 remains!
+  sess = advanceAnkiSession(sess, 'good', t0 + 5000).session;
+  assert.equal(sess.done, false);
+  sess = advanceAnkiSession(sess, 'easy', t0 + 10000).session;
+  assert.equal(sess.done, false);
+  assert.equal(sess.queue[sess.currentIndex], 'tc_m1l1_1', 'Re-queued c1 must return before completion');
+
+  // Pass c1 on retry -> session completes cleanly
+  sess = advanceAnkiSession(sess, 'good', t0 + 15000).session;
+  assert.equal(sess.done, true);
+  assert.equal(sess.completedIds.length, 3);
+
+  // Deck count verification as clock advances (+0, +10m, +1d, +7d)
+  let deckState = createEmptyTheoryState();
+  deckState.ankiCards = {
+    tc_m1l1_1: scheduleAnkiReview(createAnkiCard('tc_m1l1_1', t0), 'again', t0), // learning, due +10m
+    tc_m1l1_2: scheduleAnkiReview(createAnkiCard('tc_m1l1_2', t0), 'good', t0),  // review 1d, due +1d
+    tc_m1l1_3: scheduleAnkiReview(scheduleAnkiReview(createAnkiCard('tc_m1l1_3', t0), 'good', t0), 'good', t0), // review 6d, mastered
+    tc_m1l1_4: createAnkiCard('tc_m1l1_4', t0), // new, due now
+  };
+  const c0 = getAnkiDeckCounts(deckState, t0);
+  assert.equal(c0.enrolled, 4);
+  assert.equal(c0.newCount, 1);
+  assert.equal(c0.learning, 1);
+  assert.equal(c0.mastered, 1);
+  assert.equal(c0.due, 1, 'Only new card due at t0');
+
+  const c10m = getAnkiDeckCounts(deckState, t0 + 10 * MIN);
+  assert.equal(c10m.due, 2, 'New + 10m learning card due at +10m');
+
+  const c1d = getAnkiDeckCounts(deckState, t0 + 1 * DAY);
+  assert.equal(c1d.due, 3, 'New + learning + 1d review card due at +1d');
+
+  const c7d = getAnkiDeckCounts(deckState, t0 + 7 * DAY);
+  assert.equal(c7d.due, 4, 'All 4 cards due at +7d');
+
+  // recordTheoryLessonCompletion records completion, score, streak, and recommended next lesson
+  const comp = recordTheoryLessonCompletion(createEmptyTheoryState(), 'M1L1', 100, t0);
+  assert.ok(comp.theoryState.completedLessons.includes('M1L1'));
+  assert.equal(comp.theoryState.dailyStreak, 1);
+  assert.equal(getRecommendedTheoryLesson(comp.theoryState).id, 'M1L2');
+});
+
+test('17.5 7-Module Theory curriculum integrity (21 open-access lessons, Anki catalog & verified pianoLink targets)', () => {
+  assert.equal(THEORY_MODULES.length, 7);
+  assert.equal(THEORY_LESSONS.length, 21);
+
+  const validCourseIds = new Set(COURSE_UNITS.map(u => u.id));
+  const validJamPresetIds = new Set(JAM_PRESETS.map(p => p.id));
+  const moduleIds = new Set(THEORY_MODULES.map(m => m.id));
+  const seenLessonIds = new Set();
+  const seenQuestionIds = new Set();
+  const forbiddenTypes = new Set(['tap-timing', 'tap_timing', 'millisecond', 'tap-tempo', 'tap_tempo']);
+
+  for (const mod of THEORY_MODULES) {
+    assert.equal(mod.unlocked, true, `Module ${mod.id} must be open-access unlocked`);
+    assert.equal(mod.lessonIds.length, 3, `Module ${mod.id} must have 3 lessons`);
+    for (const lid of mod.lessonIds) {
+      assert.ok(getTheoryLessonById(lid), `Module ${mod.id} references missing lesson ${lid}`);
+    }
+  }
+
+  for (const lesson of THEORY_LESSONS) {
+    assert.ok(!seenLessonIds.has(lesson.id), `Duplicate lesson ID ${lesson.id}`);
+    seenLessonIds.add(lesson.id);
+    assert.ok(moduleIds.has(lesson.moduleId), `Invalid moduleId on ${lesson.id}`);
+    assert.equal(lesson.unlocked, true, `Lesson ${lesson.id} must be open-access unlocked`);
+    assert.ok(lesson.durationMin >= 2 && lesson.durationMin <= 4, `${lesson.id} durationMin out of 2..4`);
+
+    // 1-2 concept cards with audio
+    assert.ok(lesson.conceptCards.length >= 1 && lesson.conceptCards.length <= 2, `${lesson.id} must have 1-2 conceptCards`);
+    for (const cc of lesson.conceptCards) {
+      assert.ok(cc.heading && cc.body && cc.formula, `${lesson.id} conceptCard missing text`);
+      assert.ok(Array.isArray(cc.audio) && cc.audio.length > 0, `${lesson.id} conceptCard missing playable audio`);
+      if (cc.visual) {
+        const svg = renderTheoryVisualSvg(cc.visual);
+        assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), `${lesson.id} concept visual failed to render SVG`);
+        assert.ok(!svg.includes('𝄞') && !svg.includes('𝄢'), `${lesson.id} SVG must not use Plane-1 Unicode clefs`);
+      }
+    }
+
+    // 4-5 mixed interactive questions (zero tap-timing, playable audio on question & every choice)
+    assert.ok(lesson.questions.length >= 4 && lesson.questions.length <= 5, `${lesson.id} must have 4-5 questions`);
+    for (const q of lesson.questions) {
+      assert.ok(!seenQuestionIds.has(q.id), `Duplicate question ID ${q.id}`);
+      seenQuestionIds.add(q.id);
+      assert.ok(!forbiddenTypes.has(q.type), `Forbidden tap-timing question type in ${q.id}`);
+      assert.ok(q.prompt && q.prompt.length >= 8, `Empty prompt on ${q.id}`);
+      assert.ok(q.explanation && q.explanation.length >= 10, `Missing explanation on ${q.id}`);
+      assert.ok(Array.isArray(q.audio) && q.audio.length > 0, `Missing audio on ${q.id}`);
+      if (q.type === 'keyboard') {
+        assert.ok(q.keyboardSpec && Array.isArray(q.keyboardSpec.targetMidis) && q.keyboardSpec.targetMidis.length >= 1);
+      } else {
+        assert.ok(Array.isArray(q.choices) && q.choices.length >= 3 && q.choices.length <= 4, `${q.id} choices count`);
+        const vals = new Set(q.choices.map(c => c.value));
+        assert.equal(vals.size, q.choices.length, `${q.id} has duplicate choice values`);
+        assert.ok(vals.has(q.answer), `${q.id} answer "${q.answer}" not found in choices`);
+        for (const ch of q.choices) {
+          assert.ok(Array.isArray(ch.audio) && ch.audio.length > 0, `${q.id} choice "${ch.value}" missing A/B replay audio`);
+        }
+      }
+    }
+
+    // >= 3 Anki cards per lesson, all resolvable
+    assert.ok(lesson.ankiCardIds.length >= 3, `${lesson.id} must enroll >= 3 Anki cards`);
+    for (const cid of lesson.ankiCardIds) {
+      const cardEntry = getTheoryCardById(cid);
+      assert.ok(cardEntry && cardEntry.question, `${lesson.id} Anki card ${cid} not found in catalog`);
+    }
+
+    // Verified pianoLink target
+    const link = lesson.pianoLink;
+    assert.ok(link && typeof link === 'object', `${lesson.id} missing pianoLink`);
+    if (link.kind === 'course') {
+      assert.ok(validCourseIds.has(link.unitId), `${lesson.id} pianoLink course unitId "${link.unitId}" does not exist`);
+    } else if (link.kind === 'jam_preset') {
+      assert.ok(validJamPresetIds.has(link.presetId), `${lesson.id} pianoLink jam preset "${link.presetId}" does not exist`);
+    } else {
+      assert.equal(link.kind, 'jam_wheel', `${lesson.id} invalid pianoLink kind "${link.kind}"`);
+    }
+  }
+
+  assert.ok(THEORY_ANKI_CARDS.length >= 84, `Expected >= 84 catalog Anki cards, got ${THEORY_ANKI_CARDS.length}`);
+});
+
+test('17.6 Practice Gym 10-question generators across all 7 categories (deterministic rng, zero tap-timing)', () => {
+  const makeRng = (seed) => {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  };
+
+  const catIds = ['ear_all', 'ear_intervals', 'ear_chords', 'ear_progressions', 'staff', 'keyboard', 'rhythm'];
+  assert.equal(THEORY_GYM_CATEGORIES.length, 7);
+  const forbiddenTypes = new Set(['tap-timing', 'tap_timing', 'millisecond', 'tap-tempo', 'tap_tempo']);
+
+  for (const catId of catIds) {
+    for (const seed of [17, 42, 999]) {
+      const round = generateTheoryGymRound(catId, { count: 10, rng: makeRng(seed) });
+      assert.equal(round.categoryId, catId);
+      assert.equal(round.questions.length, 10, `${catId} seed ${seed} must return 10 questions`);
+
+      let prevKey = null;
+      for (const q of round.questions) {
+        assert.ok(!forbiddenTypes.has(q.type), `Gym ${catId} produced forbidden tap-timing question`);
+        assert.ok(q.prompt && q.prompt.length >= 8);
+        assert.ok(q.explanation && q.explanation.length >= 10);
+        assert.ok(Array.isArray(q.audio) && q.audio.length > 0, `Gym ${catId} question missing audio`);
+        const curKey = q.type === 'keyboard' ? q.prompt : `${q.type}:${q.answer}`;
+        assert.notEqual(curKey, prevKey, `Consecutive duplicate in ${catId}: ${curKey}`);
+        prevKey = curKey;
+
+        if (q.type === 'keyboard') {
+          assert.ok(q.keyboardSpec && q.keyboardSpec.targetMidis.length >= 2);
+        } else {
+          assert.equal(q.choices.length, 4, `Gym ${catId} choice question should have 4 options`);
+          const vals = new Set(q.choices.map(c => c.value));
+          assert.equal(vals.size, 4, `Gym ${catId} duplicate choices`);
+          assert.ok(vals.has(q.answer), `Gym ${catId} answer missing from choices`);
+          for (const ch of q.choices) {
+            assert.ok(Array.isArray(ch.audio) && ch.audio.length > 0, `Gym ${catId} choice missing audio for A/B replay`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('17.7 Inline Mini-Keyboard validator (exact, pc, enharmonics, bass enforcement) & compact offline Staff/Rhythm SVGs', () => {
+  // Exact match
+  const exactSpec = { targetMidis: [60, 64, 67], matchMode: 'exact' };
+  assert.equal(validateMiniKeyboardAnswer([60, 64, 67], exactSpec).correct, true);
+  assert.equal(validateMiniKeyboardAnswer([64, 67, 72], exactSpec).correct, false);
+  assert.equal(validateMiniKeyboardAnswer([], exactSpec).reason, 'empty');
+
+  // Pitch-class match with enharmonic equivalence (F#4 = Gb4 = MIDI 66 = pc 6)
+  const dmajSpec = { targetMidis: [62, 66, 69], targetPcs: [2, 6, 9], matchMode: 'pc' };
+  assert.equal(validateMiniKeyboardAnswer([66, 69, 74], dmajSpec).correct, true, 'D Major with Gb/F# (MIDI 66) in inversion must match pc');
+  assert.equal(validateMiniKeyboardAnswer([62, 65, 69], dmajSpec).correct, false, 'D Minor must fail D Major check');
+
+  // Inversion bass enforcement (C Major 1st Inversion: lowest note MUST be E = pc 4)
+  const c1stSpec = { targetMidis: [64, 67, 72], matchMode: 'exact', requireBassPc: 4 };
+  const wrongBass = validateMiniKeyboardAnswer([60, 64, 67], c1stSpec);
+  assert.equal(wrongBass.correct, false);
+  assert.equal(wrongBass.reason, 'bass_mismatch');
+  assert.equal(validateMiniKeyboardAnswer([64, 67, 72], c1stSpec).correct, true);
+
+  // A/B pick audio helper
+  const m2q = getTheoryLessonById('M2L1').questions[0];
+  const pickAudio = getTheoryAudioPlanForPick(m2q, 'M2');
+  assert.ok(Array.isArray(pickAudio) && pickAudio.length > 0, 'Wrong choice pick must return playable A/B audio');
+  const kbQ = getTheoryLessonById('M4L1').questions[4];
+  const kbPickAudio = getTheoryAudioPlanForPick(kbQ, [60, 64, 67]);
+  assert.ok(Array.isArray(kbPickAudio) && kbPickAudio.length > 0, 'Keyboard pick must return playable chord audio');
+
+  // Compact single-staff SVG (treble, bass, key sig, chord with explicit enharmonic override)
+  const staffSvgs = [
+    renderSingleStaffSvg({ clef: 'treble', keySig: 'D Major', mode: 'keysig', showLabels: true }),
+    renderSingleStaffSvg({ clef: 'bass', keySig: 'Eb Major', notes: [{ midi: 53, dur: 2 }, { midi: 60, dur: 2 }], mode: 'melodic', showLabels: true }),
+    renderSingleStaffSvg({ clef: 'treble', keySig: 'C Major', notes: [{ midi: 60, dur: 4 }, { midi: 64, dur: 4 }, { midi: 68, dur: 4, accOverride: '#', letterOverride: 'G', octaveOverride: 4 }], mode: 'chord' }),
+  ];
+  for (const svg of staffSvgs) {
+    assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'));
+    assert.ok(!svg.includes('𝄞') && !svg.includes('𝄢'), 'Single staff SVG must contain zero Plane-1 Unicode clefs');
+  }
+
+  // Compact rhythm-strip SVG (4/4 beams/dots/rests/ties, 3/4, 6/8, triplets)
+  const rhythmSvgs = [
+    renderRhythmStripSvg({ timeSig: '4/4', totalBeats: 4, events: [{ beat: 0, dur: 1.5, accent: true }, { beat: 1.5, dur: 0.5, tieToNext: true }, { beat: 2, dur: 1 }, { beat: 3, dur: 1, isRest: true }] }),
+    renderRhythmStripSvg({ timeSig: '4/4', totalBeats: 4, events: [{ beat: 0, dur: 1 }, { beat: 1, dur: 0.34, tripletGroup: 1 }, { beat: 1.33, dur: 0.34, tripletGroup: 1 }, { beat: 1.67, dur: 0.34, tripletGroup: 1 }, { beat: 2, dur: 2 }] }),
+    renderRhythmStripSvg({ timeSig: '6/8', totalBeats: 3, events: [{ beat: 0, dur: 0.5 }, { beat: 0.5, dur: 0.5 }, { beat: 1, dur: 0.5 }, { beat: 1.5, dur: 0.5 }, { beat: 2, dur: 0.5 }, { beat: 2.5, dur: 0.5 }] }),
+  ];
+  for (const svg of rhythmSvgs) {
+    assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'));
+    assert.ok(!svg.includes('𝄞') && !svg.includes('𝄢'));
+  }
+  assert.ok(rhythmSvgs[1].includes('>3</text>'), 'Triplet rhythm strip must render triplet 3 bracket');
+});
+
+test('17.8 SoundEngine stopScheduledVoices, playPercussion & playTheoryAudio zero-jitter headless safety', () => {
+  const se = new SoundEngine();
+  assert.ok(se._scheduledNodes instanceof Set, '_scheduledNodes must be initialized as a Set');
+
+  // Verify stopScheduledVoices cancels tracked voices cleanly and clears Set
+  let cancelCalled = 0;
+  let targetCalled = 0;
+  let stopCalled = 0;
+  se._trackScheduledVoice(
+    { currentTime: 1.5 },
+    {
+      gain: {
+        cancelScheduledValues: () => { cancelCalled++; },
+        setTargetAtTime: () => { targetCalled++; },
+      },
+    },
+    [{ stop: () => { stopCalled++; } }],
+    2.5
+  );
+  assert.equal(se._scheduledNodes.size, 1);
+  se.cancelSequences();
+  assert.equal(se._scheduledNodes.size, 0, 'cancelSequences must clear tracked scheduled voices');
+  assert.equal(cancelCalled, 1);
+  assert.equal(targetCalled, 1);
+  assert.equal(stopCalled, 1);
+
+  // Verify playTheoryAudio fails safely with zero throws in headless Node (no window.AudioContext)
+  se.sequenceLeadInMs = 1400; // stale waterfall lead-in must be ignored
+  se.timbre = 'harpsichord';
+  const ok = se.playTheoryAudio([
+    { timeSec: 0, notes: [60, 64, 67], dur: 0.25, stepIdx: 0 },
+    { timeSec: 0.1, perc: 'accent', vel: 0.85 },
+  ]);
+  assert.equal(ok, true);
+  se.allNotesOff();
+
+  // Verify mock WebAudio context schedules grand fallback (not harpsichord) & percussion tracked in _scheduledNodes
+  const scheduledFreqs = [];
+  const makeParam = () => ({
+    value: 0,
+    setValueAtTime: (v) => { scheduledFreqs.push(v); },
+    linearRampToValueAtTime: () => {},
+    exponentialRampToValueAtTime: () => {},
+    cancelScheduledValues: () => {},
+    setTargetAtTime: () => {},
+  });
+  const mockCtx = {
+    state: 'running',
+    currentTime: 2.0,
+    sampleRate: 44100,
+    destination: {},
+    createGain: () => ({ gain: makeParam(), connect: () => {} }),
+    createBiquadFilter: () => ({ type: '', frequency: makeParam(), Q: makeParam(), gain: makeParam(), connect: () => {} }),
+    createOscillator: () => ({ type: '', frequency: makeParam(), detune: makeParam(), connect: () => {}, start: () => {}, stop: () => {}, onended: null }),
+    createBuffer: (ch, len) => ({ sampleRate: 44100, getChannelData: () => new Float32Array(len) }),
+    createBufferSource: () => ({ buffer: null, connect: () => {}, start: () => {}, stop: () => {}, onended: null }),
+  };
+  se.ensureContext = () => mockCtx;
+  se.master = mockCtx.destination;
+  se.playTheoryAudio([
+    { timeSec: 0, notes: [60], dur: 0.4, stepIdx: 0 },
+    { timeSec: 0.2, perc: 'kick', vel: 0.9 },
+    { timeSec: 0.4, perc: 'accent', vel: 0.85 },
+    { timeSec: 0.6, perc: 'beat', vel: 0.7 },
+    { timeSec: 0.8, perc: 'sub', vel: 0.5 },
+  ]);
+  assert.ok(se._scheduledNodes.size >= 5, `Expected >= 5 tracked scheduled voices (note + 4 percussion), got ${se._scheduledNodes.size}`);
+  se.stopScheduledVoices();
+  assert.equal(se._scheduledNodes.size, 0);
+});
+
+test('17.9 Lossless keysense_coach_v1 migration (schemaVersion: 2), theory round-trip & toxic/XSS sanitization', () => {
+  const assertAllFinite = (obj, path = '') => {
+    if (typeof obj === 'number') {
+      assert.ok(Number.isFinite(obj), `Non-finite number at ${path}: ${obj}`);
+    } else if (Array.isArray(obj)) {
+      obj.forEach((v, i) => assertAllFinite(v, `${path}[${i}]`));
+    } else if (obj && typeof obj === 'object') {
+      Object.entries(obj).forEach(([k, v]) => assertAllFinite(v, path ? `${path}.${k}` : k));
+    }
+  };
+
+  // 1. Legacy v1 migration preserves all fields and initializes empty theory state (schemaVersion stays 2)
+  const v1Migrated = migrateSavedProfileStore({
+    completedDays: [1, 6, 14],
+    currentDay: 6,
+    aiKey: 'keep-me',
+    savedSongs: [{ title: 'Song A', sheet: '| C | G |' }],
+  }, COURSE_UNITS);
+  assert.equal(v1Migrated.schemaVersion, 2);
+  assert.equal(v1Migrated.aiKey, 'keep-me');
+  assert.deepEqual(v1Migrated.theory, createEmptyTheoryState());
+  assert.equal(v1Migrated.skillProfiles.kid.takesAnalyzed, 0);
+
+  // 2. Populated v2 round-trip preserves theory progress losslessly & idempotently
+  const t0 = 1_700_000_000_000;
+  let th = recordTheoryLessonCompletion(createEmptyTheoryState(), 'M1L1', 90, t0).theoryState;
+  th.ankiCards.tc_m1l1_1 = scheduleAnkiReview(th.ankiCards.tc_m1l1_1, 'good', t0);
+  th.gymStats = { roundsCompleted: 2, totalAnswered: 20, totalCorrect: 17, byCategory: { ear_intervals: { answered: 10, correct: 9 } } };
+  const v2Populated = {
+    schemaVersion: 2,
+    completedDays: [1, 2],
+    currentDay: 3,
+    cueFadingMode: 'ghost',
+    theory: th,
+  };
+  const migrated1 = migrateSavedProfileStore(v2Populated, COURSE_UNITS);
+  const migrated2 = migrateSavedProfileStore(migrated1, COURSE_UNITS);
+  assert.equal(migrated1.schemaVersion, 2);
+  assert.deepEqual(migrated1.theory, migrated2.theory, 'Theory migration must be idempotent');
+  assert.deepEqual(migrated1.theory.completedLessons, ['M1L1']);
+  assert.equal(migrated1.theory.ankiCards.tc_m1l1_1.intervalDays, 1);
+  assert.equal(migrated1.theory.gymStats.totalCorrect, 17);
+
+  // 3. Toxic / corrupt / XSS payload sanitization + caps (<= 400 cards, <= 64 lessons)
+  const bigCards = {};
+  for (let i = 0; i < 450; i++) {
+    bigCards[`card_${i}`] = { cardId: `card_${i}`, state: 'review', ease: 2.5, intervalDays: 3, reps: 2, lapses: 0, dueAt: t0 };
+  }
+  const bigLessons = Array.from({ length: 80 }, (_, i) => `L_${i}`);
+  const toxic = {
+    completedLessons: ['<script>M1L1</script>', 'M1L1', 123, null, ...bigLessons],
+    lessonScores: { '<img src=x>M1L1': { bestPct: 999, attempts: -5, lastCompletedAt: Infinity } },
+    lastLessonId: '<b>M2L1</b>',
+    ankiCards: {
+      bad_card: {
+        cardId: '<script>x</script>',
+        state: 'hacked',
+        ease: 0.2,
+        intervalDays: Infinity,
+        reps: -4,
+        lapses: NaN,
+        dueAt: -999,
+        lastRating: 'bogus',
+        lastReviewedAt: NaN,
+      },
+      hi_ease: { cardId: 'hi_ease', state: 'review', ease: 9.9, intervalDays: 5, reps: 2, lapses: 0, dueAt: t0 },
+      ...bigCards,
+    },
+    gymStats: {
+      roundsCompleted: Infinity,
+      totalAnswered: 5,
+      totalCorrect: 99,
+      byCategory: { '<cat>': { answered: 4, correct: 10 } },
+    },
+    dailyStreak: -10,
+    lastStudyDate: 'not-a-date',
+  };
+  const clean = sanitizeTheoryState(toxic);
+  assertAllFinite(clean);
+  assert.ok(clean.completedLessons.length <= 64, 'completedLessons capped at 64');
+  assert.ok(Object.keys(clean.ankiCards).length <= 400, 'ankiCards capped at 400');
+  assert.equal(clean.ankiCards['scriptx/script'].ease, 1.3, 'Low ease clamped to 1.3');
+  assert.equal(clean.ankiCards['scriptx/script'].state, 'new', 'Invalid state falls back to new');
+  assert.equal(clean.ankiCards['scriptx/script'].lastRating, null, 'Invalid rating falls back to null');
+  assert.equal(clean.ankiCards.hi_ease.ease, 3.0, 'High ease clamped to 3.0');
+  assert.equal(clean.gymStats.totalCorrect, 5, 'totalCorrect clamped <= totalAnswered');
+  assert.equal(clean.lastStudyDate, null, 'Invalid date string becomes null');
+  const serialized = JSON.stringify(clean);
+  assert.ok(!serialized.includes('<') && !serialized.includes('>'), 'Sanitized theory state must contain zero < or >');
+});
+
+test('17.10 Tied syncopation audio (no beat-2 re-attack), triplet single beam & 6/8 compound ticks', () => {
+  // 1. r_44_syncopated_tie: 4 attacks per bar = 8 across 2 bars, zero beat-2 re-attack (stepIdx: 3)
+  const qTie = getTheoryLessonById('M1L3').questions.find(q => q.id === 'M1L3_q3');
+  assert.ok(qTie, 'M1L3_q3 must exist');
+  const noteAttacks = qTie.audio.filter(e => Array.isArray(e.notes) && e.notes.length > 0);
+  assert.equal(noteAttacks.length, 8, `Expected 8 note attacks across 2 bars (4/bar), got ${noteAttacks.length}`);
+  assert.equal(noteAttacks.some(e => e.stepIdx === 3), false, 'Tied beat-2 continuation (stepIdx 3) must NOT emit a note attack');
+  const tiedNote = noteAttacks.find(e => e.stepIdx === 2);
+  assert.ok(tiedNote && tiedNote.dur >= 0.85, `Tied beat-1.5 note should sustain across beat 2 (>= 0.85s), got ${tiedNote?.dur}`);
+  const tieChoice = qTie.choices.find(c => c.value === 'r_44_syncopated_tie');
+  assert.equal(tieChoice.sub, '4/4: ♩ ♪ ♪‿♩ ♩', 'r_44_syncopated_tie.short must match beat 1.5 eighth tied to beat 3 quarter');
+
+  // 2. Eighth-note triplet classification & single beam SVG (0 secondary 16th beams)
+  assert.equal(classifyNoteDuration(1 / 3).kind, 'eighth');
+  assert.equal(classifyNoteDuration(1 / 3).flags, 1);
+  assert.equal(classifyNoteDuration(0.34).kind, 'eighth');
+  assert.equal(classifyNoteDuration(0.34).flags, 1);
+  assert.equal(classifyNoteDuration(0.25).kind, 'sixteenth');
+  assert.equal(classifyNoteDuration(0.25).flags, 2);
+
+  const tripletSvg = renderRhythmStripSvg({
+    timeSig: '4/4',
+    totalBeats: 4,
+    events: [
+      { beat: 0, dur: 1, accent: true },
+      { beat: 1, dur: 0.34, tripletGroup: 1 },
+      { beat: 1.33, dur: 0.34, tripletGroup: 1 },
+      { beat: 1.67, dur: 0.34, tripletGroup: 1 },
+      { beat: 2, dur: 1 },
+      { beat: 3, dur: 1 },
+    ],
+  });
+  const secondaryBeams = (tripletSvg.match(/stroke-width="2\.6"\s*\/>/g) || []).length;
+  assert.equal(secondaryBeams, 0, `Eighth-note triplet must render 0 secondary 16th beams, got ${secondaryBeams}`);
+  assert.ok(tripletSvg.includes('stroke-width="3.2"'), 'Triplet must still render its primary eighth beam');
+
+  // 3. 6/8 compound meter renders exactly 2 bottom beat ticks (at beats 0 and 1.5)
+  const sixEightSvg = renderRhythmStripSvg({
+    timeSig: '6/8',
+    totalBeats: 3,
+    events: [
+      { beat: 0, dur: 0.5, accent: true },
+      { beat: 0.5, dur: 0.5 },
+      { beat: 1, dur: 0.5 },
+      { beat: 1.5, dur: 0.5, accent: true },
+      { beat: 2, dur: 0.5 },
+      { beat: 2.5, dur: 0.5 },
+    ],
+  });
+  const beatTickMatches = [...sixEightSvg.matchAll(/<line x1="([^"]+)" y1="62" x2="[^"]+" y2="66" stroke="currentColor" stroke-width="1" opacity="0\.22" \/>/g)];
+  assert.equal(beatTickMatches.length, 2, `6/8 compound meter must render 2 dotted-quarter beat ticks, got ${beatTickMatches.length}`);
+  assert.equal(beatTickMatches[0][1], '48.0', 'First 6/8 pulse tick at beat 0');
+  assert.equal(beatTickMatches[1][1], '159.0', 'Second 6/8 pulse tick at beat 1.5');
+});
+
+test('17.11 Programmatic anti-spoiler linter (all 87 lesson Qs + 1,400 Gym Qs), M3L1 CC1 alignment & ear_chords inversions', () => {
+  // M6L1_q2 visual masked with '?' placeholders
+  const m6l1q2 = getTheoryLessonById('M6L1').questions[1];
+  assert.ok(!JSON.stringify(m6l1q2.visual).includes('"roman":"I"'), 'M6L1_q2 visual must not leak I/IV/V');
+  assert.ok(m6l1q2.visual.steps.every(s => s.roman === '?'), 'M6L1_q2 visual slots must use ? placeholders');
+
+  // M6L2_q4 subprompt non-spoiling
+  const m6l2q4 = getTheoryLessonById('M6L2').questions[3];
+  assert.ok(!/V\s*=\s*D/.test(m6l2q4.subprompt), 'M6L2_q4 subprompt must not spoil V = D');
+
+  // M3L1 Concept Card 1 visual & audio key alignment (C Major = MIDI 60)
+  const m3l1cc0 = getTheoryLessonById('M3L1').conceptCards[0];
+  assert.equal(m3l1cc0.visual.keySig, 'C Major');
+  assert.equal(m3l1cc0.visual.notes[0].midi, m3l1cc0.audio[0].notes[0], 'M3L1 CC1 visual & audio root must match');
+
+  // Non-ear lesson choices must not leak staff line/sharp/flat/answer hints in .sub
+  const noSpoilerIds = [
+    ['M1L1', ['M1L1_q1', 'M1L1_q2', 'M1L1_q3']],
+    ['M1L2', ['M1L2_q1', 'M1L2_q2', 'M1L2_q3']],
+    ['M3L1', ['M3L1_q2', 'M3L1_q4']],
+    ['M3L2', ['M3L2_q1', 'M3L2_q2', 'M3L2_q3', 'M3L2_q4']],
+    ['M3L3', ['M3L3_q1', 'M3L3_q2', 'M3L3_q3']],
+    ['M4L2', ['M4L2_q1', 'M4L2_q2']],
+    ['M4L3', ['M4L3_q1', 'M4L3_q2']],
+    ['M5L2', ['M5L2_q2']],
+    ['M6L1', ['M6L1_q1', 'M6L1_q2']],
+    ['M6L2', ['M6L2_q4']],
+    ['M7L1', ['M7L1_q2', 'M7L1_q3']],
+    ['M7L2', ['M7L2_q2']],
+    ['M7L3', ['M7L3_q1', 'M7L3_q2', 'M7L3_q3']],
+  ];
+  for (const [lid, qids] of noSpoilerIds) {
+    const lesson = getTheoryLessonById(lid);
+    for (const qid of qids) {
+      const q = lesson.questions.find(x => x.id === qid);
+      for (const ch of q.choices) {
+        assert.ok(
+          !/line|space|ledger|sharp|flat|half step|relative of|mixolydian|lydian|diminished|diatonic|6th degree|v\/vi|v\/v/i.test(ch.sub || ''),
+          `${qid} choice "${ch.value}" leaked hint in sub: "${ch.sub}"`
+        );
+      }
+    }
+  }
+
+  // Programmatic 6-rule+ Anti-Spoiler Linter (R1..R6 + aria-label, cross-meter showVisual, keyboard active recall)
+  const STOP_WORDS = new Set([
+    'the','and','for','with','from','that','this','which','what','into','onto','over','under',
+    'your','note','notes','chord','chords','scale','key','keys','major','minor','triad','triads',
+    'mode','interval','progression','pattern','cadence','rhythm','sound','sounds','listen','hear',
+    'play','playing','step','steps','half','whole','tone','tones','bass','root','line','space',
+    'staff','clef','treble','beat','beats','loop','song','ballad','feel','color','bright','warm',
+    'dark','open','smooth','gentle','classic','famous','music','just','only','both','same','first',
+    'last','next','very','does','have','has','are','not','one','two','three','four','five','six',
+    'seven','eight','top','bottom','middle','below','above','between','inside','around','before',
+    'after','about','like','more','most','each','every','other','also','than','then','when','where',
+    'how','why','all','any','can','its','you','use','using','look','check','count','name','build',
+    'identify','match','matches','notice','focus','anchor','tip','shortcut','remember','think',
+    '2nd','3rd','4th','5th','6th','7th',
+  ]);
+  const normText = (s) => String(s || '').normalize('NFKC').replace(/[–—−]/g, '-')
+    .replace(/♯/g, '#').replace(/♭/g, 'b').replace(/♮/g, 'nat')
+    .replace(/[’‘]/g, "'").replace(/[“”]/g, '"').toLowerCase();
+  const normAliases = (s) => normText(s)
+    .replace(/\b(lowered|flat)\s+5(th)?\b/g, 'b5')
+    .replace(/\b(lowered|flat)\s+7(th)?\b/g, 'b7')
+    .replace(/\b(lowered|flat)\s+3(rd)?\b/g, 'b3')
+    .replace(/\b(raised|bright|natural)\s+6(th)?\b/g, 'nat6')
+    .replace(/\b(raised|leading)\s+7(th)?\b/g, 'nat7');
+  const extractToks = (s) => (normAliases(s).match(/[a-z0-9#\/]+/g) || []).filter(t => t.length >= 2 && !STOP_WORDS.has(t));
+  const extractCsMusic = (s) => [...new Set((String(s || '').replace(/♯/g, '#').replace(/♭/g, 'b').replace(/♮/g, '')
+    .match(/(?<![A-Za-z0-9])(b?VII|b?VI|b?III|b?II|IV|iv|iii|ii|vi|vii°?|m2|M2|m3|M3|m6|M6|m7|M7|P4|P5|P8)(?![A-Za-z0-9])/g) || []))];
+  const extractNoteSeqs = (s) => (String(s || '').replace(/♯/g, '#').replace(/♭/g, 'b').replace(/♮/g, '')
+    .match(/[A-G][#b]?\d?(?:\s*[–—\-→]\s*[A-G][#b]?\d?){2,}/g) || [])
+    .map(m => m.replace(/\d/g, '').split(/\s*[–—\-→]\s*/).map(x => x.toLowerCase()).join('-'));
+  const SELF_DISQ_RX = /\b(that would be|would be written|loses\s+\w+|turns back into|only leaves|standard root position|lands on\s+\w+\s+early|bass jumps|bass drops to|creates\s+\S+\s+tension|outside note|wrong|incorrect)\b/i;
+  const KEYBOARD_NOTE_CHAIN_RX = /(?<![A-Za-z])[A-G][#♯b♭]?\d?\s*[–—-]\s*[A-G][#♯b♭]?\d?(?![A-Za-z])/;
+  const KEYBOARD_TEXT_LEAK_RX = /plus\s+[A-G]\s+and\s+[A-G]|between\s+E\s+and\s+F|tap\s+A,\s*C|B♭,\s*D,\s*and\s*F/i;
+  const wordHas = (hay, needle, cs = false) => {
+    if (!needle || needle.length < 2) return false;
+    const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('(^|[^a-zA-Z0-9#])' + esc + '([^a-zA-Z0-9#]|$)', cs ? '' : 'i').test(hay);
+  };
+
+  function lintQuestionForSpoilers(q) {
+    const issues = [];
+    const prompt = String(q.prompt || '');
+    const subprompt = String(q.subprompt || '');
+    const promptAll = (prompt + ' ' + subprompt).trim();
+    const promptNorm = normText(promptAll);
+
+    // R4a: Staff visuals must never have showLabels: true on quiz questions
+    if (q.visual?.kind === 'staff' && q.visual.showLabels === true) {
+      issues.push('[R4:showLabels] staff visual has showLabels: true');
+    }
+
+    // R4b: Rendered SVG aria-label must never leak key signature name or rhythm time signature
+    if (q.visual) {
+      const svg = renderTheoryVisualSvg(q.visual);
+      const ariaMatch = svg.match(/aria-label="([^"]*)"/i);
+      const aria = ariaMatch ? ariaMatch[1] : '';
+      if (q.visual.kind === 'staff' && q.visual.mode === 'keysig') {
+        if (wordHas(normText(aria), normText(q.visual.keySig))) {
+          issues.push(`[R4:aria-keysig] aria-label "${aria}" leaks keySig "${q.visual.keySig}"`);
+        }
+      }
+      if (q.visual.kind === 'rhythm' && q.visual.timeSig && aria.includes(q.visual.timeSig)) {
+        issues.push(`[R4:aria-rhythm] aria-label "${aria}" leaks timeSig "${q.visual.timeSig}"`);
+      }
+    }
+
+    // R6g: Keyboard build questions must not spell out note chains or leak hidden bass/staff targets via rootMidi
+    if (q.type === 'keyboard') {
+      if (KEYBOARD_NOTE_CHAIN_RX.test(promptAll) || KEYBOARD_TEXT_LEAK_RX.test(promptAll)) {
+        issues.push(`[R6:kb-chain] keyboard prompt/subprompt spells out target notes: "${promptAll}"`);
+      }
+      if (q.keyboardSpec && (q.keyboardSpec.requireBassPc !== null || q.visual?.kind === 'staff') && q.keyboardSpec.rootMidi !== null) {
+        issues.push(`[R6:kb-rootmidi] keyboard question leaks bass/staff target via rootMidi=${q.keyboardSpec.rootMidi}`);
+      }
+      return issues;
+    }
+
+    if (!Array.isArray(q.choices) || q.choices.length === 0) return issues;
+    const ans = q.choices.find(c => c.value === q.answer);
+    if (!ans) return issues;
+    const distractors = q.choices.filter(c => c.value !== q.answer);
+    const coreLabel = (lbl) => normText(lbl).replace(/\([^)]*\)/g, '').trim();
+    const parenTokens = (lbl) => [...String(lbl || '').matchAll(/\(([^)]+)\)/g)].map(m => m[1].trim()).filter(t => t.length >= 2);
+
+    // R1a/b/c: Answer label, exact token, or distinctive 2-word phrase uniquely in prompt/subprompt
+    const mentionedByCore = q.choices.filter(c => { const cl = coreLabel(c.label); return cl.length >= 3 && wordHas(promptNorm, cl); });
+    const ansCore = coreLabel(ans.label);
+    if (ansCore.length >= 2) {
+      const hits = q.choices.filter(c => { const cl = coreLabel(c.label); return cl.length >= 2 && wordHas(promptNorm, cl); });
+      if (hits.length === 1 && hits[0].value === ans.value && (ansCore.length >= 3 || /^[a-g][#b]?\d$/i.test(ansCore))) {
+        issues.push(`[R1:label] "${ans.label}" uniquely in prompt/subprompt`);
+      }
+    }
+    for (const code of [...new Set([String(ans.value || ''), ...parenTokens(ans.label)].filter(t => t.length >= 2))]) {
+      const isIv = /^[mM][2367]$|^P[458]$|^TT$/.test(code);
+      const isCode = /^[A-G][#♯b♭]?\d$|^m7[b♭]5$|^sus4$|^add9$|^dim$|^aug$|^plagal$|^deceptive$/i.test(code);
+      if (!isIv && !isCode) continue;
+      const hits = q.choices.filter(c => [String(c.value || ''), ...parenTokens(c.label)]
+        .some(cc => wordHas(isIv ? promptAll : promptNorm, isIv ? cc : normText(cc), isIv)));
+      if (hits.length === 1 && hits[0].value === ans.value) {
+        issues.push(`[R1:token] "${code}" uniquely in prompt/subprompt`);
+      }
+    }
+    if (mentionedByCore.length < 2) {
+      const words = normText(ans.label).replace(/[^a-z0-9# ]/g, ' ').split(/\s+/).filter(Boolean);
+      for (let i = 0; i <= words.length - 2; i++) {
+        const phrase = words.slice(i, i + 2).join(' ');
+        if (words.slice(i, i + 2).some(w => !STOP_WORDS.has(w)) && phrase.length >= 6 && wordHas(promptNorm, phrase)) {
+          const hits = q.choices.filter(c => wordHas(normText(c.label), phrase));
+          if (hits.length === 1 && hits[0].value === ans.value) {
+            issues.push(`[R1:phrase] "${phrase}" uniquely in prompt/subprompt`);
+            break;
+          }
+        }
+      }
+    }
+
+    // R2: Unique prompt/subprompt phrase, note-sequence, or music token echoed ONLY in correct .sub
+    const ansSub = String(ans.sub || '').trim();
+    if (ansSub) {
+      for (const m of promptAll.matchAll(/"([^"]{3,})"/g)) {
+        const hits = q.choices.filter(c => normText(c.sub).includes(normText(m[1])));
+        if (hits.length === 1 && hits[0].value === ans.value) issues.push(`[R2:quote] "${m[1]}" echoed in correct .sub`);
+      }
+      for (const seq of extractNoteSeqs(promptAll)) {
+        const hits = q.choices.filter(c => extractNoteSeqs(c.sub).some(cs => cs.includes(seq) || seq.includes(cs)));
+        if (hits.length === 1 && hits[0].value === ans.value) issues.push(`[R2:noteseq] "${seq}" echoed in correct .sub`);
+      }
+      const pCs = new Set(extractCsMusic(promptAll));
+      const uniqCs = extractCsMusic(ansSub).filter(t => pCs.has(t) && !distractors.some(d => extractCsMusic(d.sub).includes(t)));
+      if (uniqCs.length > 0) issues.push(`[R2:music-tok] [${uniqCs.join(',')}] echoed in correct .sub`);
+      const pToks = new Set(extractToks(promptAll));
+      const uniqToks = [...new Set(extractToks(ansSub).filter(t => pToks.has(t) && !distractors.some(d => extractToks(d.sub).includes(t))))];
+      if (uniqToks.length >= 2 || uniqToks.some(t => /[#b]\d|nat\d|^[a-g]nat$|\/|^b[357]$/.test(t))) {
+        issues.push(`[R2:tok] [${uniqToks.join(',')}] echoed in correct .sub`);
+      }
+    }
+
+    // R3: Self-disqualifying distractor wording
+    for (const d of distractors) {
+      const m = ((d.label || '') + ' | ' + (d.sub || '')).match(SELF_DISQ_RX);
+      if (m) issues.push(`[R3:disq] distractor "${d.value}" says "${m[0]}"`);
+    }
+
+    // R5: Non-masked answer values inside progression visuals
+    if (q.visual?.kind === 'progression' && Array.isArray(q.visual.steps)) {
+      for (const st of q.visual.steps) {
+        const r = String(st.roman || ''), ch = String(st.chord || '');
+        if (st.highlight || r === '?' || ch === '?') {
+          const bm = ch.match(/bass\s*[:=]\s*([A-G][#♯b♭]?)/i);
+          if (bm) {
+            const hits = q.choices.filter(c => normText(c.label).endsWith('/' + normText(bm[1])));
+            if (hits.length === 1 && hits[0].value === ans.value) issues.push(`[R5:prog-bass] "${ch}" leaks "${ans.label}"`);
+          }
+        }
+        if (r && r !== '?' && ans.value.includes('_')) {
+          const parts = ans.value.split('_').map(x => x.toLowerCase());
+          const visR = q.visual.steps.map(s => normText(s.roman));
+          if (parts.length >= 2 && parts.every(p => visR.includes(p))) {
+            issues.push('[R5:prog-roman] steps leak all answer numerals');
+            break;
+          }
+        }
+      }
+    }
+
+    // R6a: Scale enumeration in subprompt
+    if (/count\s+\d+\s+step/i.test(subprompt)) {
+      for (const seq of extractNoteSeqs(subprompt)) {
+        const notes = seq.split('-');
+        if (notes.length >= 4 && normText(ans.value).startsWith(notes[notes.length - 1])) {
+          issues.push(`[R6:scale-enum] subprompt enumerates "${seq}"`);
+        }
+      }
+    }
+
+    // R6b: Ear-progression chord-count narrowing & structural giveaways
+    if (q.category === 'ear_progressions' && q.choices.every(c => /[–\-].*[–\-]/.test(c.label))) {
+      const counts = q.choices.map(c => c.label.replace(/\([^)]*\)/g, '').split(/[–\-→]/).filter(Boolean).length);
+      const cm = promptAll.match(/\b([234])-chord\b/i);
+      if (cm && new Set(counts).size > 1) issues.push(`[R6:chord-count] "${cm[0]}" narrows [${counts.join(',')}]`);
+      if (/opens on a minor|from\s+I\s+to\s+vi|detoured to minor vi|spotlighting\s+A\s+minor|church-bell\s+"?Amen"?|chromatic drop right before Home|jazz turnaround/i.test(promptAll)) {
+        issues.push('[R6:ear-prog] prompt gives away progression without audio');
+      }
+    }
+
+    // R6c: Resolution-arrow leak
+    if (/\bto\s+([A-G][#♯b♭]?)\b/.test(prompt) && q.choices.every(c => /→\s*[A-G][#♯b♭]?$/i.test(c.label))) {
+      issues.push('[R6:arrow-leak] choice labels print resolution arrows matching prompt target');
+    }
+
+    // R6d: Minor triad inversion .sub accuracy (must use ♭3, never major 3)
+    if (['inv_root', 'inv_1st', 'inv_2nd'].includes(q.answer) && /\bminor\b/i.test(prompt)) {
+      for (const ch of q.choices) {
+        if (/\(1[–\-]3[–\-]5\)|\(3[–\-]5[–\-]1\)|\(5[–\-]1[–\-]3\)|(?<![♭b])3rd in the bass/i.test(ch.sub || '')) {
+          issues.push(`[R6:minor-inv-sub] minor inversion "${ch.value}" uses major 3rd in .sub`);
+        }
+      }
+    }
+
+    // R6f: Rhythm strip showVisual must NOT appear when choices span multiple time signatures
+    if (q.type === 'rhythm_choice' && q.visual?.kind === 'rhythm' && q.visual.timeSig) {
+      const meterPrefix = `${q.visual.timeSig}:`;
+      const matchingMeter = q.choices.filter(c => String(c.sub || '').startsWith(meterPrefix));
+      if (matchingMeter.length < q.choices.length) {
+        issues.push(`[R6:rhythm-cross-meter] visual shows ${q.visual.timeSig} but only ${matchingMeter.length}/${q.choices.length} choices match`);
+      }
+    }
+
+    return issues;
+  }
+
+  // Run programmatic anti-spoiler linter across ALL 87 lesson questions
+  const allLessonQs = THEORY_LESSONS.flatMap(l => l.questions);
+  assert.equal(allLessonQs.length, 87, `Expected 87 total lesson questions, got ${allLessonQs.length}`);
+  const byId = Object.fromEntries(allLessonQs.map(q => [q.id, q]));
+  for (const q of allLessonQs) {
+    assert.deepEqual(lintQuestionForSpoilers(q), [], `Lesson spoiler lint failed on ${q.id}`);
+    if (q.choices.length > 0) {
+      const sigs = new Set(q.choices.map(c => JSON.stringify(c.audio)));
+      assert.equal(sigs.size, q.choices.length, `${q.id} must keep distinct playable audio for every choice`);
+    }
+  }
+
+  // Targeted regression checks for M1-M7 subtle verbal/visual leaks
+  assert.ok(!/\(G\)/i.test(byId.M1L1_q1.subprompt), 'M1L1_q1 must not leak (G)');
+  assert.ok(!/\bF clef\b/i.test(byId.M1L1_q2.subprompt), 'M1L1_q2 must not leak F clef');
+  assert.ok(!/C4|G4|Middle C/i.test(byId.M1L1_q4.prompt), 'M1L1_q4 must not name C4/G4 in prompt');
+  assert.ok(!/\bF4\b/.test(byId.M1L2_q1.subprompt), 'M1L2_q1 must not leak F4 in subprompt');
+  assert.ok(!/flat/i.test(byId.M1L2_q2.prompt) && !/\bB4\b/.test(byId.M1L2_q2.subprompt), 'M1L2_q2 must not spell B-flat');
+  assert.ok(byId.M1L2_q4.keyboardSpec.rootMidi === null, 'M1L2_q4 rootMidi must be null');
+  assert.ok(byId.M1L3_q4.visual === null, 'M1L3_q4 cross-meter question must hide rhythm strip visual');
+  assert.ok(byId.M3L1_q2.visual?.keySig !== 'G Major' && !(byId.M3L1_q2.visual?.notes || []).some(n => (n.midi ?? n) === 78), 'M3L1_q2 must not draw F# on staff');
+  assert.ok(!/C♯|F♯/.test(byId.M3L2_q1.prompt + ' ' + byId.M3L2_q1.subprompt), 'M3L2_q1 must not list sharps in text');
+  assert.ok(!/B♭|E♭|A♭/.test(byId.M3L2_q2.prompt), 'M3L2_q2 must not list flats in text');
+  assert.ok(!/F♯|C♯|G♯/.test(byId.M3L2_q3.prompt), 'M3L2_q3 must not list sharps in text');
+  assert.ok(!/B♭|E♭|A♭/.test(byId.M3L3_q3.prompt), 'M3L3_q3 must not list flats in text');
+  assert.ok(!/A Minor|tap A/i.test(byId.M3L3_q4.prompt + ' ' + byId.M3L3_q4.subprompt) && byId.M3L3_q4.keyboardSpec.rootMidi === null, 'M3L3_q4 must not leak A Minor');
+  assert.ok(!/D Major/i.test(renderTheoryVisualSvg(byId.M3L2_q1.visual)), 'tcKeySigQ SVG aria-label must not leak D Major');
+  assert.ok(!/squeeze|cramped|tense/i.test(byId.M4L1_q2.prompt), 'M4L1_q2 neutral prompt');
+  assert.ok(!/major|minor|float/i.test(byId.M4L1_q3.prompt), 'M4L1_q3 neutral prompt');
+  assert.ok(!/symmetrical|stretch|wide|dreamy/i.test(byId.M4L1_q4.prompt), 'M4L1_q4 neutral prompt');
+  assert.ok(!/lush/i.test(byId.M5L1_q1.prompt), 'M5L1_q1 neutral prompt');
+  assert.ok(!/bluesy|resolve to F/i.test(byId.M5L1_q2.prompt), 'M5L1_q2 neutral prompt');
+  assert.ok(!/pop-ballad|shimmer|4-note/i.test(byId.M5L3_q1.prompt), 'M5L3_q1 neutral prompt');
+  assert.ok(!/vintage|swing|4-note/i.test(byId.M5L3_q2.prompt), 'M5L3_q2 neutral prompt');
+
+  // Run programmatic anti-spoiler linter across ALL 7 Gym categories × 20 seeds (1,400 generated Gym questions)
+  const makeRng = (seed) => {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  };
+  const gymCats = ['ear_all', 'ear_intervals', 'ear_chords', 'ear_progressions', 'staff', 'keyboard', 'rhythm'];
+  const staffKeySigSubs = new Set();
+  const invSeen = new Set();
+  let minorInvChecked = 0;
+
+  for (const cat of gymCats) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const round = generateTheoryGymRound(cat, { count: 10, rng: makeRng(seed * 97 + cat.length * 13) });
+      for (const q of round.questions) {
+        assert.deepEqual(lintQuestionForSpoilers(q), [], `Gym ${cat} seed ${seed} spoiler lint failed on ${q.id}`);
+        if (cat === 'staff') {
+          for (const ch of q.choices) {
+            assert.ok(
+              ch.sub === 'Major key' || ch.sub === 'Treble staff' || ch.sub === 'Bass staff',
+              `Staff Gym choice sub should be neutral, got "${ch.sub}"`
+            );
+          }
+          if (q.visual?.mode === 'keysig') {
+            staffKeySigSubs.add(q.subprompt);
+          }
+        }
+        if (cat === 'ear_chords' && ['inv_root', 'inv_1st', 'inv_2nd'].includes(q.answer)) {
+          invSeen.add(q.answer);
+          assert.equal(q.choices.length, 4, 'Inversion question must have 4 choices');
+          const audioSigs = new Set(q.choices.map(c => JSON.stringify(c.audio[0].notes)));
+          assert.equal(audioSigs.size, 4, 'All 4 inversion choices must have distinct playable voicings');
+          if (/\bMinor\b/.test(q.prompt)) {
+            minorInvChecked++;
+            assert.ok(q.choices.every(c => c.sub.includes('♭3') || c.sub.includes('♭10')), `Minor inversion choices must use ♭3/♭10: ${JSON.stringify(q.choices.map(c => c.sub))}`);
+          }
+        }
+      }
+    }
+  }
+  assert.equal(staffKeySigSubs.size, 1, `Staff KeySig subprompt must be target-independent (1 constant string), saw ${staffKeySigSubs.size}: ${[...staffKeySigSubs].join(' | ')}`);
+  assert.ok(minorInvChecked >= 1, 'Must exercise minor triad inversion check in ear_chords Gym');
+  assert.ok(
+    invSeen.has('inv_root') && invSeen.has('inv_1st') && invSeen.has('inv_2nd'),
+    `ear_chords Gym must generate Root, 1st, and 2nd inversion questions, saw: ${[...invSeen].join(', ')}`
+  );
+});
+
+test('17.12 SM-2 520-step easy-spam ceiling, cardId sanitization, lapsed-card recovery & weak/mastered disjointness', () => {
+  const t0 = 1_765_000_000_000;
+  const rx = /^\d+(\.\d+)?(m|h|d|mo|y)$/;
+  let c = createAnkiCard('c_easy_spam', t0);
+  let now = t0;
+
+  for (let i = 0; i < 520; i++) {
+    const p = previewAnkiSchedule(c, now);
+    for (const r of ['again', 'hard', 'good', 'easy']) {
+      assert.match(p.labels[r], rx, `Bad preview label at step ${i} (${r}): ${p.labels[r]}`);
+      assert.ok(Number.isFinite(p.dueAt[r]), `Non-finite dueAt at step ${i} (${r})`);
+    }
+    if (c.state === 'review') {
+      assert.ok(
+        p.dueAt.again < p.dueAt.hard && p.dueAt.hard <= p.dueAt.good && p.dueAt.good < p.dueAt.easy,
+        `Monotonicity broken at step ${i}: ${JSON.stringify(p.dueAt)}`
+      );
+    }
+    c = scheduleAnkiReview(c, 'easy', now);
+    assert.ok(Number.isFinite(c.intervalDays) && c.intervalDays <= 36500, `intervalDays exceeded cap at step ${i}: ${c.intervalDays}`);
+    assert.ok(Number.isFinite(c.dueAt), `dueAt non-finite at step ${i}`);
+    now += 86400_000;
+  }
+
+  // formatAnkiInterval Infinity safety (must not collapse to 1m)
+  assert.equal(formatAnkiInterval(Infinity), '100y');
+  assert.equal(formatAnkiInterval(NaN), '1m');
+
+  // scheduleAnkiReview sanitizes cardId angle brackets consistently with createAnkiCard
+  const xssCard = scheduleAnkiReview({ cardId: '<script>alert(1)</script>', state: 'new' }, 'good', t0);
+  assert.ok(!xssCard.cardId.includes('<') && !xssCard.cardId.includes('>'), `cardId not sanitized: ${xssCard.cardId}`);
+
+  // Lapsed card recovery: starts in weak, recovers out of weak and into mastered at intervalDays >= 14 & ease >= 2.0
+  const lapsedSt = createEmptyTheoryState();
+  lapsedSt.ankiCards.tc_m1l1_1 = {
+    cardId: 'tc_m1l1_1',
+    state: 'relearning',
+    ease: 2.1,
+    intervalDays: 0,
+    reps: 0,
+    lapses: 2,
+    dueAt: t0,
+    lastRating: 'again',
+    lastReviewedAt: t0,
+  };
+  const beforeRec = getAnkiDeckCounts(lapsedSt, t0);
+  assert.equal(beforeRec.weak, 1);
+  assert.equal(beforeRec.mastered, 0);
+
+  const recoveredSt = createEmptyTheoryState();
+  recoveredSt.ankiCards.tc_m1l1_1 = {
+    cardId: 'tc_m1l1_1',
+    state: 'review',
+    ease: 2.1,
+    intervalDays: 14,
+    reps: 3,
+    lapses: 2,
+    dueAt: t0 + 14 * 86400_000,
+    lastRating: 'good',
+    lastReviewedAt: t0,
+  };
+  const afterRec = getAnkiDeckCounts(recoveredSt, t0);
+  assert.equal(afterRec.weak, 0, 'Recovered lapsed card (>=14d, ease>=2.0) must leave weak');
+  assert.equal(afterRec.mastered, 1, 'Recovered lapsed card (>=14d, ease>=2.0) must enter mastered');
+  const weakSess = createAnkiReviewSession(recoveredSt, { mode: 'weak', nowMs: t0 });
+  assert.equal(weakSess.queue.length, 0, 'Recovered card must not appear in weak-only session');
+
+  // Strict weak/mastered disjointness on 3x 'hard' -> 2x 'good' trajectory (low ease, intervalDays >= 6, lapses: 0)
+  let hCard = createAnkiCard('tc_m1l1_2', t0);
+  let hNow = t0;
+  for (let i = 0; i < 3; i++) {
+    hCard = scheduleAnkiReview(hCard, 'hard', hNow);
+    hNow += 86400_000;
+  }
+  for (let i = 0; i < 2; i++) {
+    hCard = scheduleAnkiReview(hCard, 'good', hNow);
+    hNow += 86400_000 * Math.max(1, Math.ceil(hCard.intervalDays));
+  }
+  const hardSt = createEmptyTheoryState();
+  hardSt.ankiCards.tc_m1l1_2 = hCard;
+  const hardCounts = getAnkiDeckCounts(hardSt, hNow);
+  assert.equal(hardCounts.weak, 1, `3x hard -> 2x good card (ease=${hCard.ease}, interval=${hCard.intervalDays}) should be weak`);
+  assert.equal(hardCounts.mastered, 0, 'Weak card must NEVER be simultaneously counted as mastered');
+  // Advance with 'good' until intervalDays >= 14 (with ease >= 2.0): leaves weak and enters mastered
+  while (hCard.intervalDays < 14) {
+    hCard = scheduleAnkiReview(hCard, 'good', hNow);
+    hNow += 86400_000 * Math.max(1, Math.ceil(hCard.intervalDays));
+  }
+  hardSt.ankiCards.tc_m1l1_2 = hCard;
+  const gradCounts = getAnkiDeckCounts(hardSt, hNow);
+  assert.equal(gradCounts.weak, 0, 'After reaching intervalDays >= 14 with ease >= 2.0, card leaves weak');
+  assert.equal(gradCounts.mastered, 1, 'After leaving weak with intervalDays >= 14, card enters mastered');
+});
+
+test('17.13 Prototype-hijack hardening & Anki session defensive guards', () => {
+  const t0 = 1_765_000_000_000;
+  const poisonTheory = JSON.parse(
+    '{"completedLessons":["__proto__","constructor","prototype","M1L1"],"lessonScores":{"__proto__":{"bestPct":99},"constructor":{"bestPct":50},"prototype":{"bestPct":50},"toString":{"bestPct":1},"valueOf":{"bestPct":1},"hasOwnProperty":{"bestPct":1},"M1L1":{"bestPct":95}},"lastLessonId":"__proto__","ankiCards":{"__proto__":{"cardId":"__proto__","state":"review"},"constructor":{"cardId":"constructor","state":"review"},"prototype":{"cardId":"prototype","state":"review"},"toString":{"cardId":"toString","state":"review"},"hasOwnProperty":{"cardId":"hasOwnProperty","state":"review"},"tc_m1l1_1":{"cardId":"tc_m1l1_1","state":"review","ease":2.5,"intervalDays":6}},"gymStats":{"byCategory":{"__proto__":{"answered":10,"correct":9},"toString":{"answered":2,"correct":1},"ear_intervals":{"answered":5,"correct":4}}}}'
+  );
+  const s = sanitizeTheoryState(poisonTheory);
+  assert.equal(Object.getPrototypeOf(s.lessonScores), Object.prototype);
+  assert.equal(Object.getPrototypeOf(s.gymStats.byCategory), Object.prototype);
+  assert.equal(Object.getPrototypeOf(s.ankiCards), Object.prototype);
+  assert.equal(Object.prototype.hasOwnProperty.call(s.ankiCards, 'prototype'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(s.ankiCards, 'constructor'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(s.lessonScores, 'toString'), false);
+  assert.deepEqual(s.completedLessons, ['M1L1']);
+  assert.equal(s.lastLessonId, null);
+  assert.equal(typeof String(s.lessonScores), 'string');
+  assert.equal(typeof String(s.gymStats.byCategory), 'string');
+
+  // migrateSavedProfileStore blocks __proto__ / forbidden keys on profile maps too
+  const poisonStore = JSON.parse(
+    '{"schemaVersion":2,"skillProfiles":{"adult":{"transitions":{"__proto__":{"attempts":5},"C->G":{"attempts":2}},"keysPlayed":{"__proto__":{"takes":3},"C":{"takes":1}},"unitMastery":{"__proto__":{"status":"mastered"},"L1U1":{"status":"in_progress"}}}},"theory":{"lessonScores":{"__proto__":{"bestPct":99}}}}'
+  );
+  const mig = migrateSavedProfileStore(poisonStore, COURSE_UNITS);
+  assert.equal(Object.getPrototypeOf(mig.skillProfiles.adult.transitions), Object.prototype);
+  assert.equal(Object.getPrototypeOf(mig.skillProfiles.adult.keysPlayed), Object.prototype);
+  assert.equal(Object.getPrototypeOf(mig.skillProfiles.adult.unitMastery), Object.prototype);
+  assert.equal(Object.getPrototypeOf(mig.theory.lessonScores), Object.prototype);
+
+  // recordTheoryLessonCompletion rejects forbidden keys & strips <>
+  for (const badKey of ['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty', '', '   ']) {
+    const res = recordTheoryLessonCompletion(s, badKey, 88, t0);
+    assert.equal(Object.getPrototypeOf(res.theoryState.lessonScores), Object.prototype);
+    assert.ok(!res.theoryState.completedLessons.includes(badKey));
+    assert.equal(Object.prototype.hasOwnProperty.call(res.theoryState.lessonScores, badKey), false);
+  }
+  const xssLesson = recordTheoryLessonCompletion(createEmptyTheoryState(), '<script>M1L1</script>', 88, t0);
+  assert.ok(!JSON.stringify(xssLesson.theoryState).includes('<') && !JSON.stringify(xssLesson.theoryState).includes('>'));
+
+  // createAnkiReviewSession deduplicates opts.cardIds
+  const dedupSess = createAnkiReviewSession(createEmptyTheoryState(), {
+    cardIds: ['tc_m1l1_1', 'tc_m1l1_1', 'tc_m1l1_2', 'tc_m1l1_1'],
+    nowMs: t0,
+  });
+  assert.deepEqual(dedupSess.queue, ['tc_m1l1_1', 'tc_m1l1_2']);
+
+  // advanceAnkiSession handles malformed inputs safely without throwing
+  for (const badSess of [
+    null,
+    undefined,
+    {},
+    { done: false, queue: null, currentIndex: 0 },
+    { done: false, queue: ['tc_m1l1_1'], currentIndex: -1, cardsById: {}, completedIds: [] },
+    { done: false, queue: ['tc_m1l1_1'], currentIndex: 5, cardsById: {}, completedIds: [] },
+  ]) {
+    const out = advanceAnkiSession(badSess, 'good', t0);
+    assert.equal(out.session.done, true);
+    assert.equal(out.updatedCard, null);
+  }
+  // Missing cardsById / completedIds on valid queue still works without throwing
+  const partialOut = advanceAnkiSession({ done: false, queue: ['tc_m1l1_1'], currentIndex: 0 }, 'good', t0);
+  assert.equal(partialOut.session.done, true);
+  assert.equal(partialOut.updatedCard.cardId, 'tc_m1l1_1');
+
+  // Rating 'again' strips cardId from completedIds if previously present
+  const againOut = advanceAnkiSession(
+    { done: false, queue: ['tc_m1l1_1', 'tc_m1l1_2'], currentIndex: 0, completedIds: ['tc_m1l1_1'], cardsById: {} },
+    'again',
+    t0
+  );
+  assert.equal(againOut.requeued, true);
+  assert.equal(againOut.session.completedIds.includes('tc_m1l1_1'), false);
+});
+
+test('17.14 SoundEngine stopScheduledVoices cancelAndHoldAtTime & hammerSrc tracking', () => {
+  const se = new SoundEngine();
+  let holdCalled = 0;
+  let targetCalled = 0;
+  let stopCalled = 0;
+  se._trackScheduledVoice(
+    { currentTime: 3.0 },
+    {
+      gain: {
+        cancelAndHoldAtTime: () => { holdCalled++; },
+        cancelScheduledValues: () => { throw new Error('Should prefer cancelAndHoldAtTime'); },
+        setTargetAtTime: () => { targetCalled++; },
+      },
+    },
+    [{ stop: () => { stopCalled++; } }],
+    4.0
+  );
+  se.stopScheduledVoices(0.025);
+  assert.equal(holdCalled, 1, 'stopScheduledVoices must call cancelAndHoldAtTime when available');
+  assert.equal(targetCalled, 1);
+  assert.equal(stopCalled, 1);
+
+  // buildGrandPianoVoice includes hammerSrc in v.oscs (4 oscillators + 1 hammer BufferSource = 5)
+  const makeParam = () => ({
+    value: 0.5,
+    setValueAtTime: () => {},
+    linearRampToValueAtTime: () => {},
+    exponentialRampToValueAtTime: () => {},
+    cancelAndHoldAtTime: () => {},
+    cancelScheduledValues: () => {},
+    setTargetAtTime: () => {},
+  });
+  const mockCtx = {
+    state: 'running',
+    currentTime: 1.0,
+    sampleRate: 44100,
+    destination: {},
+    createGain: () => ({ gain: makeParam(), connect: () => {} }),
+    createBiquadFilter: () => ({ type: '', frequency: makeParam(), Q: makeParam(), gain: makeParam(), connect: () => {} }),
+    createOscillator: () => ({ type: '', frequency: makeParam(), detune: makeParam(), connect: () => {}, start: () => {}, stop: () => {}, onended: null }),
+    createBuffer: (ch, len) => ({ sampleRate: 44100, getChannelData: () => new Float32Array(len) }),
+    createBufferSource: () => ({ _isHammer: true, buffer: null, connect: () => {}, start: () => {}, stop: () => {}, onended: null }),
+  };
+  se.master = mockCtx.destination;
+  const voice = se.buildGrandPianoVoice(mockCtx, 60, 0.85, 1.0, 1.0, false);
+  assert.equal(voice.oscs.length, 5, 'Grand piano voice must track all 4 oscillators plus hammerSrc');
+  assert.equal(voice.oscs[4]._isHammer, true, '5th tracked source must be hammerSrc');
+});
+
 console.log(`\nSummary: ${passed} tests passed.\n`);
+
 
 
 

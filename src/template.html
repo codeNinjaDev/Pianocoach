@@ -73,7 +73,8 @@
     .jam-flavor-btn[data-active="true"],
     .jam-groove-btn[data-active="true"],
     .jam-role-btn[data-active="true"],
-    .jam-source-btn[data-active="true"] {
+    .jam-source-btn[data-active="true"],
+    .theory-sub-btn[data-active="true"] {
       background: var(--background);
       color: var(--foreground);
       border-color: var(--primary);
@@ -95,11 +96,14 @@
     .jam-flavor-btn[data-active="false"],
     .jam-groove-btn[data-active="false"],
     .jam-role-btn[data-active="false"],
-    .jam-source-btn[data-active="false"] {
+    .jam-source-btn[data-active="false"],
+    .theory-sub-btn[data-active="false"] {
       color: var(--muted-foreground);
       border-color: transparent;
     }
-    .jam-vibe-chip[data-active="true"] {
+    .jam-vibe-chip[data-active="true"],
+    .theory-peek-btn[data-active="true"],
+    .theory-gym-sub-btn[data-active="true"] {
       background: var(--card);
       color: var(--primary);
       border-color: var(--primary);
@@ -109,6 +113,78 @@
       background: var(--background);
       color: var(--muted-foreground);
       border-color: var(--card-border);
+    }
+    .theory-choice-btn[data-state="correct"] {
+      border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 14%, var(--card));
+    }
+    .theory-choice-btn[data-state="wrong"] {
+      border-color: var(--error);
+      background: color-mix(in srgb, var(--error) 14%, var(--card));
+    }
+    .theory-choice-btn[data-state="reveal"] {
+      border-color: var(--success);
+      box-shadow: inset 0 0 0 1px var(--success);
+    }
+    .mini-key-white {
+      background: linear-gradient(180deg, #fafafa 0%, #f1f1f3 88%, #e4e4e7 100%);
+      color: #52525b;
+      border: 1px solid #d4d4d8;
+      border-top: none;
+      touch-action: manipulation;
+      transition: background 65ms ease, box-shadow 85ms ease;
+    }
+    .mini-key-white.is-root {
+      box-shadow: inset 0 -5px 0 color-mix(in srgb, var(--primary) 55%, transparent);
+    }
+    .mini-key-white.is-selected {
+      background: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 80%, #000) 100%);
+      color: var(--primary-foreground);
+      box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.2);
+    }
+    .mini-key-white.is-correct {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--success) 32%, #ffffff) 0%, color-mix(in srgb, var(--success) 56%, #ffffff) 100%);
+      box-shadow: inset 0 -5px 0 var(--success);
+      color: #09090b;
+    }
+    .mini-key-white.is-wrong {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--error) 28%, #ffffff) 0%, color-mix(in srgb, var(--error) 52%, #ffffff) 100%);
+      box-shadow: inset 0 -5px 0 var(--error);
+      color: #09090b;
+    }
+    .mini-key-white.is-missed {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--warning) 26%, #ffffff) 0%, color-mix(in srgb, var(--warning) 48%, #ffffff) 100%);
+      box-shadow: inset 0 -5px 0 var(--warning);
+      color: #09090b;
+    }
+    .mini-key-black {
+      background: linear-gradient(180deg, #27272a 0%, #18181b 82%, #09090b 100%);
+      color: #d4d4d8;
+      border: 1px solid #09090b;
+      border-top: none;
+      touch-action: manipulation;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+      transition: background 65ms ease, box-shadow 85ms ease;
+    }
+    .mini-key-black.is-root {
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35), inset 0 -4px 0 var(--primary);
+    }
+    .mini-key-black.is-selected {
+      background: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 72%, #000) 100%);
+      color: var(--primary-foreground);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    }
+    .mini-key-black.is-correct {
+      background: linear-gradient(180deg, var(--success) 0%, color-mix(in srgb, var(--success) 70%, #000) 100%);
+      color: #ffffff;
+    }
+    .mini-key-black.is-wrong {
+      background: linear-gradient(180deg, var(--error) 0%, color-mix(in srgb, var(--error) 70%, #000) 100%);
+      color: #ffffff;
+    }
+    .mini-key-black.is-missed {
+      background: linear-gradient(180deg, var(--warning) 0%, color-mix(in srgb, var(--warning) 70%, #000) 100%);
+      color: #18181b;
     }
     .no-select {
       user-select: none;
@@ -212,6 +288,12 @@
     #coachStepSheetBody svg {
       max-height: 140px;
     }
+    #theoryQuestionVisual svg {
+      max-height: 90px;
+    }
+    #theoryConceptVisual svg {
+      max-height: 108px;
+    }
     #trailChips button {
       white-space: nowrap;
       flex-shrink: 0;
@@ -233,12 +315,13 @@
           <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold">0/24 Units</span>
         </div>
 
-        <nav class="w-full sm:w-auto grid grid-cols-5 sm:flex items-center gap-1 bg-[var(--card)] p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
-          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="handel" data-active="true">Handel</button>
-          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="coach" data-active="false">Course</button>
-          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="sheet" data-active="false">Songs</button>
-          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="audio" data-active="false">MP3</button>
-          <button type="button" class="main-tab-btn px-2 sm:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center" data-tab="jam" data-active="false">Jam</button>
+        <nav class="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-1 bg-[var(--card)] p-1 sm:p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="handel" data-active="true">Handel</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="coach" data-active="false">Course</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="theory" data-active="false">Theory</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="sheet" data-active="false">Songs</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="audio" data-active="false">MP3</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="jam" data-active="false">Jam</button>
         </nav>
 
         <div class="flex items-center gap-1.5 text-xs">
@@ -903,6 +986,278 @@
 
         <!-- Row 6: Live Wait/Flow Status Strip -->
         <div id="repLivePrompt" class="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm font-medium text-[var(--foreground)] leading-snug"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 1.5: DEDICATED MUSIC THEORY & ANKI SPACED REPETITION TAB    -->
+    <!-- ================================================================ -->
+    <section id="view-theory" class="hidden space-y-3 min-w-0 max-w-full">
+      <!-- Top Browse Bar: 2 Ultra-Clean Sub-Tabs + 1-Tap Peek Piano (NO Silent Mode toggle) -->
+      <div id="theoryBrowseBar" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0 max-w-full">
+        <nav id="theorySubNav" class="grid grid-cols-2 gap-1.5 flex-1 bg-[var(--card)] p-1 rounded-xl border border-[var(--card-border)] text-xs sm:text-sm" aria-label="Music Theory Sections">
+          <button type="button" class="theory-sub-btn min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-transparent transition-transform cursor-pointer text-center active:scale-[0.98]" data-theory-sub="lessons" data-active="true">📚 Lessons</button>
+          <button type="button" class="theory-sub-btn min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-transparent transition-transform cursor-pointer text-center active:scale-[0.98]" data-theory-sub="gym" data-active="false">⚡ Practice Gym</button>
+        </nav>
+        <button id="theoryPeekPianoBtn" type="button" aria-pressed="false" data-active="false" class="theory-peek-btn min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform whitespace-nowrap shrink-0">🎹 Peek Piano</button>
+      </div>
+
+      <!-- SUB-TAB 1: STRUCTURED BITE-SIZED LESSONS (7 Open-Access Modules) -->
+      <div id="theory-pane-lessons" class="space-y-3 min-w-0 max-w-full">
+        <!-- Continue Next Hero Card -->
+        <div id="theoryHeroCard" class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3 min-w-0 max-w-full">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span id="theoryHeroModuleBadge" class="font-mono font-bold px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--primary)] text-[var(--primary)]">Module 1 · Lesson 1.1</span>
+            <span id="theoryProgressText" class="font-mono font-semibold text-[var(--muted-foreground)]">0/21 Lessons · 0 Anki Cards</span>
+          </div>
+          <div class="space-y-1 min-w-0">
+            <h2 id="theoryHeroTitle" class="text-lg sm:text-xl font-extrabold tracking-tight text-[var(--foreground)] leading-snug break-words">Treble &amp; Bass Landmarks</h2>
+            <p id="theoryHeroSummary" class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed break-words">Bite-sized, headphone-first theory lessons you can finish anywhere — no piano needed.</p>
+          </div>
+          <div class="w-full h-2 rounded-full bg-[var(--background)] border border-[var(--card-border)] overflow-hidden">
+            <div id="theoryProgressBar" class="h-full bg-[var(--success)] transition-all duration-300" style="width: 0%;"></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5">
+            <button id="theoryHeroStartBtn" type="button" class="min-h-[44px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Start Lesson 1.1 →</button>
+            <button id="theoryHeroReviewBtn" type="button" class="hidden min-h-[44px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">🧠 Review Due (0)</button>
+          </div>
+        </div>
+
+        <!-- 7 Open-Access Modules Grid -->
+        <div id="theoryModulesList" class="space-y-3 min-w-0 max-w-full"></div>
+      </div>
+
+      <!-- SUB-TAB 2: PRACTICE GYM & TRUE ANKI SM-2 REVIEW DECK -->
+      <div id="theory-pane-gym" class="hidden space-y-3 min-w-0 max-w-full">
+        <!-- Top Anki SM-2 Review Deck Hero Card -->
+        <div id="theoryAnkiDeckCard" class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3.5 min-w-0 max-w-full">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="space-y-0.5 min-w-0">
+              <h2 class="text-base sm:text-lg font-extrabold tracking-tight text-[var(--foreground)]">🧠 Anki Review Deck</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">True SM-2 spaced repetition with live interval scheduling &amp; in-session re-queue.</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] min-w-0">
+              <div id="theoryAnkiDueCount" class="text-xl font-extrabold font-mono text-[var(--primary)] leading-tight">0</div>
+              <div class="text-[11px] font-semibold text-[var(--muted-foreground)] truncate">Due</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] min-w-0">
+              <div id="theoryAnkiWeakCount" class="text-xl font-extrabold font-mono text-[var(--warning)] leading-tight">0</div>
+              <div class="text-[10px] sm:text-[11px] font-semibold text-[var(--muted-foreground)] leading-tight">Learning / Weak</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] min-w-0">
+              <div id="theoryAnkiNewCount" class="text-xl font-extrabold font-mono text-[var(--foreground)] leading-tight">0</div>
+              <div class="text-[10px] sm:text-[11px] font-semibold text-[var(--muted-foreground)] leading-tight">New</div>
+            </div>
+          </div>
+
+          <div id="theoryAnkiMetaText" class="text-xs font-mono text-[var(--muted-foreground)] leading-relaxed break-words">Enrolled: 0/87 · Mastered: 0 · Re-queues missed cards in-session</div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="theoryStartDueReviewBtn" type="button" class="min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Start Due Review</button>
+            <button id="theoryStartWeakDrillBtn" type="button" class="min-h-[44px] w-full px-4 py-2.5 rounded-xl border border-[var(--warning)] bg-[var(--background)] text-[var(--warning)] text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">🔥 Drill Weak Spots</button>
+          </div>
+        </div>
+
+        <!-- Focused 10-Question Practice Gym Drills -->
+        <div class="space-y-2 min-w-0 max-w-full">
+          <div class="flex items-center justify-between gap-2 px-0.5">
+            <h3 class="text-sm font-extrabold text-[var(--foreground)]">⚡ 10-Question Focused Drills</h3>
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">100% offline headphones</span>
+          </div>
+
+          <div id="theoryGymCategories" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0 max-w-full">
+            <!-- Card 1: Ear Training (All Mix + 3 Focused Sub-Chips) -->
+            <div class="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-3 min-w-0">
+              <div class="space-y-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-extrabold text-[var(--foreground)]">🎧 Ear Training</span>
+                  <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">10 Q</span>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Intervals with song hooks, chords &amp; inversions, and pop/jazz progressions.</p>
+              </div>
+              <div class="space-y-2">
+                <button id="theoryGymEarBtn" type="button" data-gym-cat="ear_all" class="theory-gym-launch-btn min-h-[44px] w-full px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ All Ear Mix (10 Q)</button>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button type="button" data-gym-cat="ear_intervals" class="theory-gym-launch-btn theory-gym-sub-btn min-h-[44px] px-2 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform text-center">Intervals</button>
+                  <button type="button" data-gym-cat="ear_chords" class="theory-gym-launch-btn theory-gym-sub-btn min-h-[44px] px-2 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform text-center">Chords</button>
+                  <button type="button" data-gym-cat="ear_progressions" class="theory-gym-launch-btn theory-gym-sub-btn min-h-[44px] px-2 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform text-center">Prog.</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2: Staff & Key Signatures -->
+            <div class="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-3 min-w-0">
+              <div class="space-y-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-extrabold text-[var(--foreground)]">🎼 Staff &amp; Key Signatures</span>
+                  <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">10 Q</span>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Treble &amp; Bass clef landmarks, accidentals, and instant sharp/flat key reading.</p>
+              </div>
+              <button id="theoryGymStaffBtn" type="button" data-gym-cat="staff" class="theory-gym-launch-btn min-h-[44px] w-full px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Start Staff &amp; Keys (10 Q)</button>
+            </div>
+
+            <!-- Card 3: Inline Mini-Keyboard Builder -->
+            <div class="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-3 min-w-0">
+              <div class="space-y-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-extrabold text-[var(--foreground)]">🎹 Mini-Keyboard Builder</span>
+                  <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">10 Q</span>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Tap triads, 7th chords, intervals &amp; inversions directly on the inline thumb keyboard.</p>
+              </div>
+              <button id="theoryGymKeyboardBtn" type="button" data-gym-cat="keyboard" class="theory-gym-launch-btn min-h-[44px] w-full px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Start Build It (10 Q)</button>
+            </div>
+
+            <!-- Card 4: Rhythm Ear & Visual Recognition (ZERO tap-timing) -->
+            <div class="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-3 min-w-0">
+              <div class="space-y-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-extrabold text-[var(--foreground)]">🥁 Rhythm Ear &amp; Visual</span>
+                  <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">10 Q</span>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Hear &amp; recognize 4/4, 3/4, 6/8, dots, ties &amp; triplets — zero bumpy tap-timing!</p>
+              </div>
+              <button id="theoryGymRhythmBtn" type="button" data-gym-cat="rhythm" class="theory-gym-launch-btn min-h-[44px] w-full px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Start Rhythm Recognition (10 Q)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DISTRACTION-FREE FOCUSED SESSION STAGE (Lessons Studio + Anki Review + Practice Gym) -->
+      <div id="theorySessionStage" class="hidden space-y-2.5 min-w-0 max-w-full">
+        <!-- Session Top Bar -->
+        <div id="theorySessionTopBar" class="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1.5 min-w-0 max-w-full">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button id="theoryBackBtn" type="button" class="min-h-[44px] px-3 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">← All Theory Lessons</button>
+            <div class="flex items-center gap-1.5 flex-wrap justify-end">
+              <span id="theorySessionRequeueBadge" class="hidden text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--warning)] text-[var(--warning)]">↺ 1 re-queued</span>
+              <span id="theorySessionStepText" class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-[var(--foreground)]">1 / 4</span>
+              <button id="theorySessionPeekBtn" type="button" aria-pressed="false" data-active="false" class="theory-peek-btn min-h-[44px] px-3 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform whitespace-nowrap">🎹 Peek Piano</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+            <div class="flex items-center gap-2 min-w-0 flex-wrap">
+              <span id="theorySessionBadge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--primary)] text-[var(--primary)] shrink-0">Module 1 · 1.1</span>
+              <h2 id="theorySessionTitle" class="text-sm sm:text-base font-extrabold text-[var(--foreground)] leading-snug break-words">Lesson Title</h2>
+            </div>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[var(--background)] border border-[var(--card-border)] overflow-hidden">
+            <div id="theorySessionProgressBar" class="h-full bg-[var(--primary)] transition-all duration-300" style="width: 10%;"></div>
+          </div>
+        </div>
+
+        <!-- PHASE 1: CONCEPT CARD (Lessons Only) -->
+        <div id="theoryConceptCard" class="hidden p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 min-w-0 max-w-full">
+          <div id="theoryConceptKicker" class="text-xs font-mono font-bold text-[var(--primary)]">Concept 1 of 2 · Listen &amp; See</div>
+          <h3 id="theoryConceptHeading" class="text-base sm:text-lg font-extrabold text-[var(--foreground)] leading-snug break-words"></h3>
+          <div id="theoryConceptBody" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed space-y-2.5 break-words"></div>
+          <div id="theoryConceptVisual" class="hidden p-2 rounded-xl bg-[var(--background)] border border-[var(--card-border)] overflow-hidden text-[var(--foreground)]"></div>
+          <div id="theoryConceptAudioRow" class="flex flex-wrap items-center gap-2">
+            <button id="theoryConceptHearBtn" type="button" class="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Hear Example</button>
+            <button id="theoryConceptCompareBtnA" type="button" class="hidden min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform">▶ Sound A</button>
+            <button id="theoryConceptCompareBtnB" type="button" class="hidden min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform">▶ Sound B</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-[var(--card-border)]">
+            <button id="theoryConceptPrevBtn" type="button" class="hidden min-h-[44px] px-4 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform">← Previous</button>
+            <button id="theoryConceptNextBtn" type="button" class="min-h-[44px] ml-auto px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Next Concept →</button>
+          </div>
+        </div>
+
+        <!-- PHASE 2: INTERACTIVE QUESTION CARD (Lessons + Anki Review + Practice Gym) -->
+        <div id="theoryQuestionCard" class="hidden p-3 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 min-w-0 max-w-full">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="theoryQuestionTypeBadge" class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-[var(--background)] border border-[var(--card-border)] text-[var(--primary)]">🎧 Ear Training</span>
+          </div>
+
+          <div class="space-y-0.5 min-w-0">
+            <h3 id="theoryQuestionPrompt" class="text-sm sm:text-base font-extrabold text-[var(--foreground)] leading-snug break-words"></h3>
+            <p id="theoryQuestionSubprompt" class="hidden text-xs text-[var(--muted-foreground)] leading-snug break-words"></p>
+          </div>
+
+          <!-- Optional Staff / Key Sig / Rhythm / Progression Visual -->
+          <div id="theoryQuestionVisual" class="hidden p-1.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] overflow-hidden text-[var(--foreground)]"></div>
+
+          <!-- Optional Headphone Audio Controls -->
+          <div id="theoryQuestionAudioWrap" class="hidden flex flex-wrap items-center gap-2">
+            <button id="theoryQuestionPlayBtn" type="button" class="min-h-[44px] px-4 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Play Sound</button>
+            <button id="theoryQuestionSlowBtn" type="button" class="hidden min-h-[44px] px-3.5 py-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform">▶ Slow / Broken</button>
+          </div>
+
+          <!-- Multiple Choice Options -->
+          <div id="theoryChoiceGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0 max-w-full"></div>
+
+          <!-- Adaptive Inline Mini Tap-Keyboard (Build It Questions) -->
+          <div id="theoryMiniKeyboardWrap" class="hidden space-y-2.5 min-w-0 max-w-full">
+            <div id="theoryMiniSelectedChips" class="min-h-[34px] flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs text-[var(--muted-foreground)]">Tap keys below to select notes…</div>
+            <div id="theoryMiniKeysScroll" class="w-full overflow-x-auto rounded-xl border border-[var(--card-border)] bg-[var(--background)]">
+              <div id="theoryMiniKeysTrack" class="relative h-[120px] sm:h-[136px] w-full no-select"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="theoryMiniReplayBtn" type="button" class="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform">▶ Replay Target</button>
+              <button id="theoryMiniPlayMineBtn" type="button" class="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform">▶ Hear My Notes</button>
+              <button id="theoryMiniClearBtn" type="button" class="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform">Clear</button>
+              <button id="theoryMiniSubmitBtn" type="button" class="min-h-[44px] ml-auto px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Check Answer ✓</button>
+            </div>
+          </div>
+
+          <!-- EAR-FIRST A/B FEEDBACK & ANKI SM-2 RATING BAR -->
+          <div id="theoryFeedbackBox" class="hidden p-3 rounded-2xl bg-[var(--background)] border border-[var(--card-border)] space-y-2 min-w-0 max-w-full">
+            <div class="space-y-1 min-w-0">
+              <div id="theoryFeedbackHeadline" class="text-sm sm:text-base font-extrabold leading-snug"></div>
+              <p id="theoryFeedbackExplain" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed break-words"></p>
+            </div>
+
+            <!-- A vs B Audio Replay Row -->
+            <div id="theoryFeedbackAudioRow" class="flex flex-wrap items-center gap-2">
+              <button id="theoryReplayPickBtn" type="button" class="hidden min-h-[44px] px-3 py-2 rounded-xl border border-[var(--error)] bg-[var(--card)] text-[var(--foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform">▶ Your Pick</button>
+              <button id="theoryReplayCorrectBtn" type="button" class="hidden min-h-[44px] px-3 py-2 rounded-xl border border-[var(--success)] bg-[var(--card)] text-[var(--foreground)] text-xs font-semibold cursor-pointer active:scale-[0.98] transition-transform">▶ Correct Answer</button>
+              <button id="theoryReplayCompareBtn" type="button" class="hidden min-h-[44px] px-3 py-2 rounded-xl border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs font-bold cursor-pointer active:scale-[0.98] transition-transform">▶ Compare A → B</button>
+            </div>
+
+            <!-- Wrong Answer: Anki "Again" (Re-Queue + SM-2 Lapse) -->
+            <div id="theoryAnkiAgainWrap" class="hidden pt-1">
+              <button id="theoryRateAgainBtn" type="button" class="min-h-[44px] w-full px-4 py-2.5 rounded-xl bg-[var(--error)] text-white font-bold text-sm cursor-pointer active:scale-[0.98] transition-transform flex flex-col items-center justify-center leading-tight">
+                <span>Again — Re-queue in Session</span>
+                <span id="theoryRateAgainHint" class="text-[11px] font-mono opacity-90">Re-queue now · 10m</span>
+              </button>
+            </div>
+
+            <!-- Right Answer: Anki SM-2 3-Button Rating Bar (Hard / Good ★ / Easy) -->
+            <div id="theoryAnkiRatingRow" class="hidden grid grid-cols-3 gap-2 pt-1">
+              <button id="theoryRateHardBtn" type="button" class="min-h-[44px] px-2 py-2 rounded-xl border border-[var(--warning)] bg-[var(--card)] text-[var(--foreground)] font-bold text-xs sm:text-sm cursor-pointer active:scale-[0.98] transition-transform flex flex-col items-center justify-center leading-tight">
+                <span>Hard</span>
+                <span id="theoryRateHardHint" class="text-[11px] font-mono text-[var(--warning)]">12h</span>
+              </button>
+              <button id="theoryRateGoodBtn" type="button" class="min-h-[44px] px-2 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-xs sm:text-sm cursor-pointer active:scale-[0.98] transition-transform flex flex-col items-center justify-center leading-tight">
+                <span>Good ★</span>
+                <span id="theoryRateGoodHint" class="text-[11px] font-mono opacity-95">1d</span>
+              </button>
+              <button id="theoryRateEasyBtn" type="button" class="min-h-[44px] px-2 py-2 rounded-xl border border-[var(--success)] bg-[var(--card)] text-[var(--foreground)] font-bold text-xs sm:text-sm cursor-pointer active:scale-[0.98] transition-transform flex flex-col items-center justify-center leading-tight">
+                <span>Easy</span>
+                <span id="theoryRateEasyHint" class="text-[11px] font-mono text-[var(--success)]">4d</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PHASE 3: COMPLETION CARD -->
+        <div id="theoryCompleteCard" class="hidden p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--success)] space-y-3.5 min-w-0 max-w-full">
+          <div class="space-y-1 min-w-0">
+            <span id="theoryCompleteBadge" class="inline-block text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--success)] text-[var(--success)]">✓ Lesson Complete</span>
+            <h3 id="theoryCompleteTitle" class="text-lg sm:text-xl font-extrabold text-[var(--foreground)] leading-snug break-words"></h3>
+            <div id="theoryCompleteStats" class="text-xs sm:text-sm font-mono font-semibold text-[var(--muted-foreground)]"></div>
+          </div>
+          <div id="theoryCompleteAnkiNote" class="p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-xs sm:text-sm text-[var(--foreground)] leading-relaxed"></div>
+          <button id="theoryTryOnPianoBtn" type="button" class="hidden min-h-[44px] w-full px-4 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform text-left">🎹 Try on Piano →</button>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button id="theoryCompletePrimaryBtn" type="button" class="min-h-[44px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">Next Theory Lesson →</button>
+            <button id="theoryCompleteBackBtn" type="button" class="min-h-[44px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] text-sm font-semibold cursor-pointer active:scale-[0.98] transition-transform">← All Theory Lessons</button>
+          </div>
+        </div>
       </div>
     </section>
 

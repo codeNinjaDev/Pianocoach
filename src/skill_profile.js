@@ -7,6 +7,8 @@ import { pcName, useFlats } from './theory.js';
 
 export const SKILL_PILLARS = ['groove', 'smooth', 'pedal', 'balance', 'fluency'];
 
+const SP_FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
+
 export const SKILL_PILLAR_META = {
   groove: {
     label: 'Groove',
@@ -83,7 +85,7 @@ function spNormalizeProfile(profile, fallbackId = 'adult') {
 
   if (profile.transitions && typeof profile.transitions === 'object') {
     for (const [pair, t] of Object.entries(profile.transitions)) {
-      if (!t || typeof t !== 'object') continue;
+      if (SP_FORBIDDEN_KEYS.has(pair) || !t || typeof t !== 'object') continue;
       base.transitions[pair] = {
         attempts: Math.max(1, Math.floor(spFinite(t.attempts, 1))),
         avgDelayMs: Math.max(0, Math.round(spFinite(t.avgDelayMs, 0))),
@@ -99,7 +101,7 @@ function spNormalizeProfile(profile, fallbackId = 'adult') {
 
   if (profile.keysPlayed && typeof profile.keysPlayed === 'object') {
     for (const [k, v] of Object.entries(profile.keysPlayed)) {
-      if (!v || typeof v !== 'object') continue;
+      if (SP_FORBIDDEN_KEYS.has(k) || !v || typeof v !== 'object') continue;
       base.keysPlayed[k] = {
         takes: Math.max(1, Math.floor(spFinite(v.takes, 1))),
         avgGroove: spClamp(Math.round(spFinite(v.avgGroove, 80)), 0, 100),
@@ -110,7 +112,7 @@ function spNormalizeProfile(profile, fallbackId = 'adult') {
 
   if (profile.unitMastery && typeof profile.unitMastery === 'object') {
     for (const [uid, m] of Object.entries(profile.unitMastery)) {
-      if (!m || typeof m !== 'object') continue;
+      if (SP_FORBIDDEN_KEYS.has(uid) || !m || typeof m !== 'object') continue;
       base.unitMastery[uid] = {
         status: typeof m.status === 'string' && m.status ? m.status : 'in_progress',
         bestScore: typeof m.bestScore === 'number' && Number.isFinite(m.bestScore)
@@ -865,6 +867,136 @@ export function sanitizeSavedDrills(rawDrills) {
   return out;
 }
 
+const SP_THEORY_STATES = new Set(['new', 'learning', 'review', 'relearning']);
+const SP_THEORY_RATINGS = new Set(['again', 'hard', 'good', 'easy']);
+const SP_THEORY_MAX_CARDS = 400;
+const SP_THEORY_MAX_LESSONS = 64;
+const SP_THEORY_MAX_CATEGORIES = 32;
+
+function spSanitizeTheoryId(raw, maxLen = 64) {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+  if (!cleaned || SP_FORBIDDEN_KEYS.has(cleaned)) return '';
+  return cleaned;
+}
+
+export function createEmptyTheoryState() {
+  return {
+    completedLessons: [],
+    lessonScores: {},
+    lastLessonId: null,
+    ankiCards: {},
+    gymStats: {
+      roundsCompleted: 0,
+      totalAnswered: 0,
+      totalCorrect: 0,
+      byCategory: {},
+    },
+    dailyStreak: 0,
+    lastStudyDate: null,
+  };
+}
+
+export function sanitizeTheoryState(raw) {
+  const base = createEmptyTheoryState();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+
+  // completedLessons (unique sanitized non-empty strings, capped at 64)
+  if (Array.isArray(raw.completedLessons)) {
+    const seen = new Set();
+    for (let i = 0; i < raw.completedLessons.length && base.completedLessons.length < SP_THEORY_MAX_LESSONS; i++) {
+      const id = spSanitizeTheoryId(raw.completedLessons[i], 40);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      base.completedLessons.push(id);
+    }
+  }
+
+  // lessonScores
+  if (raw.lessonScores && typeof raw.lessonScores === 'object' && !Array.isArray(raw.lessonScores)) {
+    let scoreCount = 0;
+    for (const [rawKey, entry] of Object.entries(raw.lessonScores)) {
+      if (scoreCount >= SP_THEORY_MAX_LESSONS) break;
+      const lessonId = spSanitizeTheoryId(rawKey, 40);
+      if (!lessonId || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      base.lessonScores[lessonId] = {
+        bestPct: spClamp(Math.round(spFinite(entry.bestPct, 0)), 0, 100),
+        attempts: Math.max(0, Math.floor(spFinite(entry.attempts, 0))),
+        lastCompletedAt: Math.max(0, Math.floor(spFinite(entry.lastCompletedAt, 0))),
+      };
+      scoreCount++;
+    }
+  }
+
+  // lastLessonId
+  const cleanLastLesson = spSanitizeTheoryId(raw.lastLessonId, 40);
+  base.lastLessonId = cleanLastLesson || null;
+
+  // ankiCards (capped at 400)
+  if (raw.ankiCards && typeof raw.ankiCards === 'object' && !Array.isArray(raw.ankiCards)) {
+    let cardCount = 0;
+    for (const [rawKey, card] of Object.entries(raw.ankiCards)) {
+      if (cardCount >= SP_THEORY_MAX_CARDS) break;
+      if (!card || typeof card !== 'object' || Array.isArray(card)) continue;
+      const cardId = spSanitizeTheoryId(typeof card.cardId === 'string' && card.cardId.trim() ? card.cardId : rawKey, 80);
+      if (!cardId || Object.prototype.hasOwnProperty.call(base.ankiCards, cardId)) continue;
+      const state = SP_THEORY_STATES.has(card.state) ? card.state : 'new';
+      const easeRaw = spFinite(card.ease, 2.5);
+      const ease = Math.round(spClamp(easeRaw, 1.3, 3.0) * 100) / 100;
+      const intervalDays = Math.max(0, Math.min(36500, Math.round(spFinite(card.intervalDays, 0) * 100) / 100));
+      const reps = Math.max(0, Math.floor(spFinite(card.reps, 0)));
+      const lapses = Math.max(0, Math.floor(spFinite(card.lapses, 0)));
+      const rawDue = card.dueAt !== undefined ? card.dueAt : card.dueMs;
+      const dueAt = Math.max(0, Math.floor(spFinite(rawDue, 0)));
+      const lastRating = SP_THEORY_RATINGS.has(card.lastRating) ? card.lastRating : null;
+      const lastReviewedAt = Math.max(0, Math.floor(spFinite(card.lastReviewedAt, 0)));
+
+      base.ankiCards[cardId] = {
+        cardId,
+        state,
+        ease,
+        intervalDays,
+        reps,
+        lapses,
+        dueAt,
+        lastRating,
+        lastReviewedAt,
+      };
+      cardCount++;
+    }
+  }
+
+  // gymStats
+  if (raw.gymStats && typeof raw.gymStats === 'object' && !Array.isArray(raw.gymStats)) {
+    const gs = raw.gymStats;
+    const totalAnswered = Math.max(0, Math.floor(spFinite(gs.totalAnswered, 0)));
+    const totalCorrect = spClamp(Math.floor(spFinite(gs.totalCorrect, 0)), 0, totalAnswered);
+    base.gymStats.roundsCompleted = Math.max(0, Math.floor(spFinite(gs.roundsCompleted, 0)));
+    base.gymStats.totalAnswered = totalAnswered;
+    base.gymStats.totalCorrect = totalCorrect;
+
+    if (gs.byCategory && typeof gs.byCategory === 'object' && !Array.isArray(gs.byCategory)) {
+      let catCount = 0;
+      for (const [rawCat, stats] of Object.entries(gs.byCategory)) {
+        if (catCount >= SP_THEORY_MAX_CATEGORIES) break;
+        const catId = spSanitizeTheoryId(rawCat, 40);
+        if (!catId || !stats || typeof stats !== 'object' || Array.isArray(stats)) continue;
+        const answered = Math.max(0, Math.floor(spFinite(stats.answered, 0)));
+        const correct = spClamp(Math.floor(spFinite(stats.correct, 0)), 0, answered);
+        base.gymStats.byCategory[catId] = { answered, correct };
+        catCount++;
+      }
+    }
+  }
+
+  // dailyStreak & lastStudyDate
+  base.dailyStreak = Math.max(0, Math.min(10000, Math.floor(spFinite(raw.dailyStreak, 0))));
+  const rawDate = spSanitizeTheoryId(raw.lastStudyDate, 16);
+  base.lastStudyDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null;
+
+  return base;
+}
+
 export function migrateSavedProfileStore(saved, units = []) {
   const raw = saved && typeof saved === 'object' ? saved : {};
   const safeUnits = Array.isArray(units) ? units : [];
@@ -936,5 +1068,6 @@ export function migrateSavedProfileStore(saved, units = []) {
     },
     savedDrills: sanitizeSavedDrills(raw.savedDrills),
     cueFadingMode: ['full', 'ghost', 'memory'].includes(raw.cueFadingMode) ? raw.cueFadingMode : 'full',
+    theory: sanitizeTheoryState(raw.theory),
   };
 }

@@ -20,6 +20,7 @@ const moduleOrder = [
   'repertoire.js',
   'notation.js',
   'jam_studio.js',
+  'theory_course.js',
   'app.js',
 ];
 

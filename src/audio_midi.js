@@ -43,6 +43,9 @@ export class SoundEngine {
     this.sequenceLeadInMs = 0;
     this.onScheduleSequence = null;
     this.onCancelSequences = null;
+    this._seqTimers = [];
+    this._scheduledNodes = new Set();
+    this._theoryAudioGen = 0;
   }
 
   configureAudioSession() {
@@ -416,20 +419,75 @@ export class SoundEngine {
     body.connect(env);
     this.connectWithStereoAndReverb(ctx, env, midi, 0.42);
 
-    const oscs = [oscBody, oscStrA, oscStrB, oscH2];
+    const oscs = [oscBody, oscStrA, oscStrB, oscH2, hammerSrc];
     oscs.forEach(o => o.start(now));
-    hammerSrc.start(now);
 
     const maxHoldSec = 8.4 * pitchScale;
     return { env, oscs, releaseSec: 0.25, maxHoldSec };
   }
 
-  scheduleNote(ctx, midi, velocity, delay, dur) {
-    const now = ctx.currentTime + delay;
-    if (this.timbre === 'grand') {
+  _trackScheduledVoice(ctx, env, oscs, stopAt) {
+    const entry = { ctx, env, oscs: Array.isArray(oscs) ? oscs : [], stopAt };
+    this._scheduledNodes.add(entry);
+    const primary = entry.oscs[0];
+    if (primary) {
+      const prevEnded = primary.onended;
+      primary.onended = () => {
+        this._scheduledNodes.delete(entry);
+        if (typeof prevEnded === 'function') {
+          try { prevEnded(); } catch (_) {}
+        }
+      };
+    }
+    return entry;
+  }
+
+  stopScheduledVoices(fadeSec = 0.025) {
+    if (!this._scheduledNodes || this._scheduledNodes.size === 0) return;
+    const fade = Math.max(0.005, Number.isFinite(fadeSec) ? fadeSec : 0.025);
+    for (const entry of [...this._scheduledNodes]) {
+      try {
+        const ctx = entry.ctx;
+        const now = ctx && typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+        if (entry.env && entry.env.gain) {
+          try {
+            if (typeof entry.env.gain.cancelAndHoldAtTime === 'function') {
+              entry.env.gain.cancelAndHoldAtTime(now);
+            } else {
+              if (typeof entry.env.gain.cancelScheduledValues === 'function') {
+                entry.env.gain.cancelScheduledValues(now);
+              }
+              if (typeof entry.env.gain.setValueAtTime === 'function') {
+                const cur = Math.max(0.0002, Number.isFinite(entry.env.gain.value) ? entry.env.gain.value : 0.0002);
+                entry.env.gain.setValueAtTime(cur, now);
+              }
+            }
+            if (typeof entry.env.gain.setTargetAtTime === 'function') {
+              entry.env.gain.setTargetAtTime(0.0001, now, fade / 3);
+            } else if (typeof entry.env.gain.linearRampToValueAtTime === 'function') {
+              entry.env.gain.linearRampToValueAtTime(0.0001, now + fade);
+            }
+          } catch (_) {}
+        }
+        const stopAt = now + fade + 0.02;
+        for (const o of entry.oscs || []) {
+          try {
+            if (o && typeof o.stop === 'function') o.stop(stopAt);
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    this._scheduledNodes.clear();
+  }
+
+  scheduleNote(ctx, midi, velocity, delay, dur, timbreOverride = null) {
+    const now = ctx.currentTime + Math.max(0, Number(delay) || 0);
+    const activeTimbre = timbreOverride || this.timbre;
+    if (activeTimbre === 'grand') {
       const v = this.buildGrandPianoVoice(ctx, midi, velocity, now, dur, false);
       const stopAt = now + Math.max(0.4, dur * 1.45) + 0.12;
       v.oscs.forEach(o => o.stop(stopAt));
+      this._trackScheduledVoice(ctx, v.env, v.oscs, stopAt);
       return;
     }
 
@@ -442,7 +500,7 @@ export class SoundEngine {
     const osc2 = ctx.createOscillator();
     const g2 = ctx.createGain();
 
-    if (this.timbre === 'harpsichord') {
+    if (activeTimbre === 'harpsichord') {
       // Crisp plucked harpsichord (Handel's signature instrument!)
       osc1.type = 'sawtooth';
       osc2.type = 'square';
@@ -455,7 +513,7 @@ export class SoundEngine {
       env.gain.setValueAtTime(0.0001, now);
       env.gain.linearRampToValueAtTime(0.30 * velocity, now + 0.004);
       env.gain.exponentialRampToValueAtTime(0.001, now + Math.min(dur, 0.95));
-    } else if (this.timbre === 'piano') {
+    } else if (activeTimbre === 'piano') {
       osc1.type = 'sawtooth';
       osc2.type = 'triangle';
       osc1.frequency.setValueAtTime(freq, now);
@@ -467,7 +525,7 @@ export class SoundEngine {
       env.gain.setValueAtTime(0.0001, now);
       env.gain.linearRampToValueAtTime(0.32 * velocity, now + 0.008);
       env.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    } else if (this.timbre === 'pad') {
+    } else if (activeTimbre === 'pad') {
       osc1.type = 'sine';
       osc2.type = 'triangle';
       osc1.frequency.setValueAtTime(freq, now);
@@ -498,11 +556,12 @@ export class SoundEngine {
     filter.connect(env);
     env.connect(this.master || ctx.destination);
 
-    const stopAt = now + dur + (this.timbre === 'pad' ? 0.5 : 0.08);
+    const stopAt = now + dur + (activeTimbre === 'pad' ? 0.5 : 0.08);
     osc1.start(now);
     osc2.start(now);
     osc1.stop(stopAt);
     osc2.stop(stopAt);
+    this._trackScheduledVoice(ctx, env, [osc1, osc2], stopAt);
   }
 
   setMidiOutput(port, enabled = null) {
@@ -846,6 +905,7 @@ export class SoundEngine {
     for (const midi of [...this.voices.keys()]) {
       this.dampVoice(midi, 0.06);
     }
+    this.stopScheduledVoices(0.025);
     this.panicMidiOut();
   }
 
@@ -858,10 +918,12 @@ export class SoundEngine {
   }
 
   cancelSequences() {
+    this._theoryAudioGen = (this._theoryAudioGen || 0) + 1;
     if (this._seqTimers) {
       this._seqTimers.forEach(t => clearTimeout(t));
     }
     this._seqTimers = [];
+    this.stopScheduledVoices(0.025);
     this.panicMidiOut();
     if (this.onCancelSequences) this.onCancelSequences();
   }
@@ -905,21 +967,237 @@ export class SoundEngine {
     }
   }
 
+  playPercussion(ctx, kind = 'beat', when = null, velocity = 0.85) {
+    if (!ctx) return;
+    try {
+      const t = Number.isFinite(when) ? Math.max(ctx.currentTime, when) : ctx.currentTime;
+      const vel = Math.max(0.1, Math.min(1, Number.isFinite(velocity) ? velocity : 0.85));
+      const dest = this.master || ctx.destination;
+      const env = ctx.createGain();
+      const oscs = [];
+      let stopAt = t + 0.06;
+
+      if (kind === 'kick') {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(120, t);
+        osc.frequency.exponentialRampToValueAtTime(52, t + 0.095);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(0.36 * vel, t + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0008, t + 0.11);
+        osc.connect(env);
+        env.connect(dest);
+        stopAt = t + 0.125;
+        osc.start(t);
+        osc.stop(stopAt);
+        oscs.push(osc);
+      } else if (kind === 'accent') {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1220, t);
+        osc.frequency.exponentialRampToValueAtTime(880, t + 0.042);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(0.28 * vel, t + 0.002);
+        env.gain.exponentialRampToValueAtTime(0.0008, t + 0.045);
+        osc.connect(env);
+
+        // Short filtered click transient for crisp downbeat articulation
+        const clickOsc = ctx.createOscillator();
+        clickOsc.type = 'triangle';
+        clickOsc.frequency.setValueAtTime(2400, t);
+        const clickGain = ctx.createGain();
+        clickGain.gain.setValueAtTime(0.10 * vel, t);
+        clickGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.014);
+        clickOsc.connect(clickGain);
+        clickGain.connect(env);
+
+        env.connect(dest);
+        stopAt = t + 0.055;
+        osc.start(t);
+        clickOsc.start(t);
+        osc.stop(stopAt);
+        clickOsc.stop(t + 0.02);
+        oscs.push(osc, clickOsc);
+      } else if (kind === 'sub') {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1760, t);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(0.11 * vel, t + 0.002);
+        env.gain.exponentialRampToValueAtTime(0.0008, t + 0.025);
+        osc.connect(env);
+        env.connect(dest);
+        stopAt = t + 0.032;
+        osc.start(t);
+        osc.stop(stopAt);
+        oscs.push(osc);
+      } else {
+        // 'beat' steady woodblock
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(820, t);
+        osc.frequency.exponentialRampToValueAtTime(600, t + 0.038);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(0.19 * vel, t + 0.002);
+        env.gain.exponentialRampToValueAtTime(0.0008, t + 0.040);
+        osc.connect(env);
+        env.connect(dest);
+        stopAt = t + 0.05;
+        osc.start(t);
+        osc.stop(stopAt);
+        oscs.push(osc);
+      }
+
+      this._trackScheduledVoice(ctx, env, oscs, stopAt);
+    } catch (_) {}
+  }
+
+  playTheoryAudio(plan, opts = {}) {
+    this.cancelSequences();
+    const events = Array.isArray(plan)
+      ? plan
+      : (plan && Array.isArray(plan.events) ? plan.events : []);
+    const onStep = typeof opts.onStep === 'function' ? opts.onStep : null;
+    const onDone = typeof opts.onDone === 'function' ? opts.onDone : null;
+
+    if (!this.enabled || events.length === 0) {
+      if (onDone) {
+        try { onDone(); } catch (_) {}
+      }
+      return false;
+    }
+
+    const gen = this._theoryAudioGen;
+    const activeTimbre = opts.timbre || (this.timbre === 'harpsichord' ? 'grand' : this.timbre);
+    let ctx = null;
+    try {
+      ctx = this.ensureContext();
+    } catch (_) {
+      ctx = null;
+    }
+
+    const scheduleVisuals = (leadSec = 0.02) => {
+      let maxSec = 0;
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i] || {};
+        const tSec = Math.max(0, Number(ev.timeSec) || 0);
+        const durSec = Math.max(0.08, Number(ev.dur) || 0.65);
+        maxSec = Math.max(maxSec, tSec + durSec);
+        if (onStep && ev.stepIdx !== undefined && ev.stepIdx !== null) {
+          const tid = setTimeout(() => {
+            if (this._theoryAudioGen !== gen) return;
+            try { onStep(ev.stepIdx, ev); } catch (_) {}
+          }, Math.max(0, Math.round((leadSec + tSec) * 1000)));
+          this._seqTimers.push(tid);
+        }
+      }
+      if (onDone) {
+        const doneTid = setTimeout(() => {
+          if (this._theoryAudioGen !== gen) return;
+          try { onDone(); } catch (_) {}
+        }, Math.max(60, Math.round((leadSec + maxSec + 0.08) * 1000)));
+        this._seqTimers.push(doneTid);
+      }
+    };
+
+    const scheduleAllOnCtx = (audioCtx) => {
+      if (this._theoryAudioGen !== gen) return;
+      const baseTime = audioCtx.currentTime + 0.02;
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i] || {};
+        const tSec = Math.max(0, Number(ev.timeSec) || 0);
+        const when = baseTime + tSec;
+        const vel = ev.vel !== undefined ? ev.vel : (ev.velocity !== undefined ? ev.velocity : 0.84);
+        const dur = Math.max(0.08, Number(ev.dur) || 0.75);
+        const strum = Math.max(0, Number(ev.strum) || 0);
+
+        if (ev.perc) {
+          this.playPercussion(audioCtx, ev.perc, when, vel);
+        }
+        if (Array.isArray(ev.notes) && ev.notes.length > 0) {
+          const ordered = ev.preserveOrder ? [...ev.notes] : [...ev.notes].sort((a, b) => a - b);
+          for (let nIdx = 0; nIdx < ordered.length; nIdx++) {
+            const midi = ordered[nIdx];
+            if (!Number.isFinite(midi)) continue;
+            const delayFromNow = Math.max(0, (when - audioCtx.currentTime) + nIdx * strum);
+            this.scheduleNote(audioCtx, midi, vel, delayFromNow, dur, activeTimbre);
+          }
+        }
+      }
+      scheduleVisuals(0.02);
+    };
+
+    if (!ctx) {
+      // Safe headless / non-WebAudio fallback: still drive visual callbacks without throwing
+      scheduleVisuals(0.01);
+      return true;
+    }
+
+    if (ctx.state === 'running') {
+      scheduleAllOnCtx(ctx);
+      return true;
+    }
+
+    try {
+      const resumePromise = typeof ctx.resume === 'function' ? ctx.resume() : null;
+      if (resumePromise && typeof resumePromise.then === 'function') {
+        resumePromise.then(() => {
+          if (this._theoryAudioGen !== gen) return;
+          if (this.onStateChange) this.onStateChange(this.getStatus());
+          if (ctx.state === 'running') {
+            scheduleAllOnCtx(ctx);
+          } else {
+            scheduleVisuals(0.01);
+          }
+        }).catch(() => {
+          if (this._theoryAudioGen === gen) scheduleVisuals(0.01);
+        });
+      } else {
+        scheduleVisuals(0.01);
+      }
+    } catch (_) {
+      scheduleVisuals(0.01);
+    }
+    return true;
+  }
+
   playClick(accent = false) {
     if (!this.enabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(accent ? 1200 : 840, now);
-    g.gain.setValueAtTime(accent ? 0.22 : 0.12, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-    osc.connect(g);
-    g.connect(this.master || ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.06);
+    let ctx = null;
+    try {
+      ctx = this.ensureContext();
+    } catch (_) {
+      return;
+    }
+    if (!ctx) return;
+    const fire = () => {
+      try {
+        if (ctx.state !== 'running') return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(accent ? 1200 : 840, now);
+        g.gain.setValueAtTime(accent ? 0.22 : 0.12, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(g);
+        g.connect(this.master || ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.06);
+        this._trackScheduledVoice(ctx, g, [osc], now + 0.06);
+      } catch (_) {}
+    };
+    if (ctx.state === 'running') {
+      fire();
+    } else if (typeof ctx.resume === 'function') {
+      const p = ctx.resume();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (this.onStateChange) this.onStateChange(this.getStatus());
+          fire();
+        }).catch(() => {});
+      }
+    }
   }
 
   startMetronome(bpm = 90, onBeat = null, mode = 'all', beatsPerBar = 4) {

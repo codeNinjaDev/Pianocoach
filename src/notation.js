@@ -45,6 +45,8 @@ const NOTATION_KEY_SIG_MAP = {
   'DB MAJOR': { sharps: 0, flats: 5 },
   'BB MINOR': { sharps: 0, flats: 5 },
   'GB MAJOR': { sharps: 0, flats: 6 },
+  'EB MINOR': { sharps: 0, flats: 6 },
+  'D# MINOR': { sharps: 6, flats: 0 },
 };
 
 // Standard key signature diatonic positions (C4 = 28)
@@ -152,7 +154,7 @@ export function classifyNoteDuration(durBeats) {
   if (d >= 1.75) return { kind: 'half', hollow: true, stem: true, dots: 0, flags: 0 };
   if (d >= 1.35) return { kind: 'dotted-quarter', hollow: false, stem: true, dots: 1, flags: 0 };
   if (d >= 0.75) return { kind: 'quarter', hollow: false, stem: true, dots: 0, flags: 0 };
-  if (d >= 0.35) return { kind: 'eighth', hollow: false, stem: true, dots: 0, flags: 1 };
+  if (d >= 0.30) return { kind: 'eighth', hollow: false, stem: true, dots: 0, flags: 1 };
   return { kind: 'sixteenth', hollow: false, stem: true, dots: 0, flags: 2 };
 }
 
@@ -1586,5 +1588,441 @@ export function buildSheetScoreFromCourseUnit(unit) {
     chordMarkers,
   };
 }
+
+// ============================================================================
+// Compact Offline Single-Staff & Rhythm-Strip SVG Renderers (Music Theory Lab)
+// ============================================================================
+
+function notationResolveSingleNote(item, keySig) {
+  const raw = typeof item === 'number' ? { midi: item } : (item && typeof item === 'object' ? item : { midi: 60 });
+  const base = midiToStaffNote(raw.midi !== undefined ? raw.midi : 60, keySig);
+  let letter = base.letter;
+  let letterIdx = base.letterIdx;
+  let octave = base.octave;
+  let accidental = base.accidental;
+
+  if (typeof raw.letterOverride === 'string') {
+    const cleanLetter = raw.letterOverride.trim().toUpperCase().slice(0, 1);
+    const idx = NOTATION_LETTERS.indexOf(cleanLetter);
+    if (idx >= 0) {
+      letter = cleanLetter;
+      letterIdx = idx;
+    }
+  }
+  if (typeof raw.octaveOverride === 'number' && Number.isFinite(raw.octaveOverride)) {
+    octave = Math.max(1, Math.min(7, Math.round(raw.octaveOverride)));
+  }
+  if (raw.accOverride !== undefined && raw.accOverride !== null) {
+    if (raw.accOverride === 'sharp' || raw.accOverride === '#' || raw.accOverride === '♯' || raw.accOverride === 1) {
+      accidental = 1;
+    } else if (raw.accOverride === 'flat' || raw.accOverride === 'b' || raw.accOverride === '♭' || raw.accOverride === -1) {
+      accidental = -1;
+    } else if (raw.accOverride === 'natural' || raw.accOverride === 'n' || raw.accOverride === '♮' || raw.accOverride === 0) {
+      accidental = 0;
+    }
+  }
+
+  const diatonicStep = octave * 7 + letterIdx;
+  const accStr = accidental === 1 ? '♯' : (accidental === -1 ? '♭' : '');
+  const forceAccSymbol = raw.accOverride === 'natural' || raw.accOverride === '♮' || raw.accOverride === 'n'
+    ? '♮'
+    : (raw.accOverride === 'sharp' || raw.accOverride === '#' || raw.accOverride === '♯'
+      ? '♯'
+      : (raw.accOverride === 'flat' || raw.accOverride === 'b' || raw.accOverride === '♭' ? '♭' : null));
+
+  return {
+    midi: base.midi,
+    letter,
+    letterIdx,
+    octave,
+    diatonicStep,
+    accidental,
+    forceAccSymbol,
+    dur: notationNum(raw.dur, 1),
+    color: typeof raw.color === 'string' && raw.color ? raw.color : 'currentColor',
+    label: typeof raw.label === 'string' ? raw.label : `${letter}${accStr}${octave}`,
+    shortLabel: `${letter}${accStr}`,
+    beat: raw.beat,
+  };
+}
+
+/**
+ * Render a compact single-staff SVG (treble or bass clef) for note reading,
+ * key signatures, intervals, scales, and chords. 100% offline, zero Plane-1 Unicode clefs.
+ */
+export function renderSingleStaffSvg(opts = {}) {
+  const clef = opts.clef === 'bass' ? 'bass' : 'treble';
+  const hand = clef === 'bass' ? 'lh' : 'rh';
+  const keySig = parseKeySignature(opts.keySig || 'C Major');
+  const rawNotes = Array.isArray(opts.notes) ? opts.notes : [];
+  const mode = opts.mode || (rawNotes.length === 0 ? 'keysig' : 'melodic');
+  const isChord = mode === 'chord' || mode === 'harmonic';
+  const showLabels = !!opts.showLabels;
+
+  const width = Math.max(200, Math.round(notationNum(opts.width, rawNotes.length > 5 && !isChord ? 310 : 260)));
+  const height = Math.max(96, Math.round(notationNum(opts.height, showLabels ? 124 : 112)));
+  const lineGap = 8;
+  const halfStep = lineGap / 2;
+  const staffTop = Math.round((height - lineGap * 4) / 2) - (showLabels ? 4 : 0);
+  const staffBottom = staffTop + lineGap * 4;
+  const geom = { lineGap, trebleTop: staffTop, bassTop: staffTop };
+  const topStep = clef === 'bass' ? 26 : 38;
+  const midStep = clef === 'bass' ? 22 : 34;
+  const stepToY = (step) => staffTop + (topStep - step) * halfStep;
+
+  const x0 = 12;
+  const xEnd = width - 12;
+  const clefX = x0 + 16;
+  const keySigX = clefX + 20;
+  const accCount = Math.max(keySig.sharps, keySig.flats);
+  const contentStart = keySigX + (accCount > 0 ? accCount * 8.5 + 14 : 12);
+
+  const aria = notationEscapeXml(
+    opts.ariaLabel || `${clef === 'bass' ? 'Bass' : 'Treble'} staff in ${keySig.label}`
+  );
+
+  let svg = `<svg viewBox="0 0 ${width} ${height}" class="w-full max-w-[320px] h-auto block mx-auto select-none" role="img" aria-label="${aria}">`;
+
+  // Left & right barlines
+  svg += `<line x1="${x0}" y1="${staffTop}" x2="${x0}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.4" opacity="0.65" />`;
+  svg += `<line x1="${(xEnd - 4).toFixed(1)}" y1="${staffTop}" x2="${(xEnd - 4).toFixed(1)}" y2="${staffBottom}" stroke="currentColor" stroke-width="1" opacity="0.55" />`;
+  svg += `<line x1="${xEnd}" y1="${staffTop}" x2="${xEnd}" y2="${staffBottom}" stroke="currentColor" stroke-width="2.4" opacity="0.72" />`;
+
+  // 5 crisp staff lines
+  for (let i = 0; i < 5; i++) {
+    const ly = staffTop + i * lineGap;
+    svg += `<line x1="${x0}" y1="${ly}" x2="${xEnd}" y2="${ly}" stroke="currentColor" stroke-width="0.95" opacity="0.38" />`;
+  }
+
+  // Vector clef (zero Plane-1 Unicode glyph dependency)
+  svg += clef === 'bass' ? renderBassClefSvg(clefX, staffTop) : renderTrebleClefSvg(clefX, staffTop);
+
+  // Key Signature sharps or flats
+  if (keySig.sharps > 0) {
+    const steps = clef === 'bass' ? NOTATION_BASS_SHARP_STEPS : NOTATION_TREBLE_SHARP_STEPS;
+    for (let i = 0; i < keySig.sharps && i < steps.length; i++) {
+      const kx = keySigX + i * 8.2;
+      const ky = stepToY(steps[i]);
+      svg += `<text x="${kx.toFixed(1)}" y="${(ky + 4).toFixed(1)}" font-size="12" font-weight="700" fill="currentColor" opacity="0.88">♯</text>`;
+    }
+  } else if (keySig.flats > 0) {
+    const steps = clef === 'bass' ? NOTATION_BASS_FLAT_STEPS : NOTATION_TREBLE_FLAT_STEPS;
+    for (let i = 0; i < keySig.flats && i < steps.length; i++) {
+      const kx = keySigX + i * 8.2;
+      const ky = stepToY(steps[i]);
+      svg += `<text x="${kx.toFixed(1)}" y="${(ky + 4).toFixed(1)}" font-size="12.5" font-weight="700" fill="currentColor" opacity="0.88">♭</text>`;
+    }
+  }
+
+  if (mode !== 'keysig' && rawNotes.length > 0) {
+    const resolved = rawNotes.map(n => notationResolveSingleNote(n, keySig));
+    const usableW = Math.max(40, xEnd - 18 - contentStart);
+    const activeAccByStep = {};
+
+    const getAccSymbol = (n) => {
+      if (n.forceAccSymbol) {
+        activeAccByStep[n.diatonicStep] = n.accidental;
+        return n.forceAccSymbol;
+      }
+      const keyAcc = keySig.accByLetter[n.letter] || 0;
+      const prevAcc = activeAccByStep[n.diatonicStep] !== undefined ? activeAccByStep[n.diatonicStep] : keyAcc;
+      if (n.accidental !== prevAcc) {
+        activeAccByStep[n.diatonicStep] = n.accidental;
+        if (n.accidental === 1) return '♯';
+        if (n.accidental === -1) return '♭';
+        return '♮';
+      }
+      return '';
+    };
+
+    if (isChord) {
+      const sorted = [...resolved].sort((a, b) => a.diatonicStep - b.diatonicStep);
+      const baseX = contentStart + usableW * 0.5;
+      const avgStep = sorted.reduce((s, n) => s + n.diatonicStep, 0) / sorted.length;
+      const stemUp = avgStep < midStep;
+      const durInfo = classifyNoteDuration(sorted[0].dur);
+
+      // Offset adjacent 2nds horizontally so noteheads never overlap
+      let prevStep = null;
+      let prevOffset = false;
+      const positioned = sorted.map((n) => {
+        const isSecond = prevStep !== null && (n.diatonicStep - prevStep) === 1 && !prevOffset;
+        prevStep = n.diatonicStep;
+        prevOffset = isSecond;
+        const dx = isSecond ? (stemUp ? 8.8 : -8.8) : 0;
+        return { ...n, x: baseX + dx, y: stepToY(n.diatonicStep), accSym: getAccSymbol(n) };
+      });
+
+      // Shared chord stem
+      if (durInfo.stem) {
+        const minY = Math.min(...positioned.map(p => p.y));
+        const maxY = Math.max(...positioned.map(p => p.y));
+        const stemX = stemUp ? baseX + 4.8 : baseX - 4.8;
+        const y1 = stemUp ? maxY - 1 : minY + 1;
+        const y2 = stemUp ? minY - 24 : maxY + 24;
+        svg += `<line x1="${stemX.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${stemX.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${notationEscapeXml(positioned[0].color)}" stroke-width="1.4" />`;
+      }
+
+      // Draw ledger lines, accidentals (staggered if multiple), and noteheads
+      let accLane = 0;
+      for (const p of positioned) {
+        svg += renderLedgerLinesSvg(p.x, p.diatonicStep, hand, geom);
+        if (p.accSym) {
+          const ax = baseX - 16 - accLane * 8.5;
+          accLane = (accLane + 1) % 2;
+          svg += `<text x="${ax.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" font-size="12.5" font-weight="700" fill="${notationEscapeXml(p.color)}">${p.accSym}</text>`;
+        }
+        const fillAttr = durInfo.hollow ? 'var(--card, #ffffff)' : notationEscapeXml(p.color);
+        svg += `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="5.2" ry="3.7" transform="rotate(-18 ${p.x.toFixed(1)} ${p.y.toFixed(1)})" fill="${fillAttr}" stroke="${notationEscapeXml(p.color)}" stroke-width="${durInfo.hollow ? '1.7' : '0.9'}" />`;
+        if (durInfo.dots > 0) {
+          const dotY = (p.diatonicStep % 2 === 0) ? p.y - 2.5 : p.y;
+          svg += `<circle cx="${(p.x + 9).toFixed(1)}" cy="${dotY.toFixed(1)}" r="1.7" fill="${notationEscapeXml(p.color)}" />`;
+        }
+      }
+      if (showLabels) {
+        const labelStr = positioned.map(p => p.shortLabel).join(' · ');
+        svg += `<text x="${baseX.toFixed(1)}" y="${(height - 7).toFixed(1)}" font-size="10" font-weight="700" text-anchor="middle" font-family="ui-monospace,monospace" fill="var(--muted-foreground)">${notationEscapeXml(labelStr)}</text>`;
+      }
+    } else {
+      const count = resolved.length;
+      const stepX = count === 1 ? 0 : usableW / (count + 0.4);
+      resolved.forEach((n, idx) => {
+        const nx = count === 1
+          ? contentStart + usableW * 0.48
+          : contentStart + stepX * (idx + 0.7);
+        const ny = stepToY(n.diatonicStep);
+        const durInfo = classifyNoteDuration(n.dur);
+        const stemUp = n.diatonicStep < midStep;
+        const accSym = getAccSymbol(n);
+        const col = notationEscapeXml(n.color);
+
+        svg += renderLedgerLinesSvg(nx, n.diatonicStep, hand, geom);
+        if (accSym) {
+          svg += `<text x="${(nx - 14.5).toFixed(1)}" y="${(ny + 4).toFixed(1)}" font-size="12.5" font-weight="700" fill="${col}">${accSym}</text>`;
+        }
+        if (durInfo.stem) {
+          const stemX = stemUp ? nx + 4.8 : nx - 4.8;
+          const stemY2 = stemUp ? ny - 24 : ny + 24;
+          svg += `<line x1="${stemX.toFixed(1)}" y1="${ny.toFixed(1)}" x2="${stemX.toFixed(1)}" y2="${stemY2.toFixed(1)}" stroke="${col}" stroke-width="1.35" />`;
+          for (let f = 0; f < durInfo.flags; f++) {
+            const fy = stemUp ? stemY2 + f * 5 : stemY2 - f * 5;
+            const d = stemUp
+              ? `M ${stemX.toFixed(1)} ${fy.toFixed(1)} C ${(stemX + 7).toFixed(1)} ${(fy + 3).toFixed(1)}, ${(stemX + 7).toFixed(1)} ${(fy + 9).toFixed(1)}, ${(stemX + 2.5).toFixed(1)} ${(fy + 13).toFixed(1)}`
+              : `M ${stemX.toFixed(1)} ${fy.toFixed(1)} C ${(stemX + 7).toFixed(1)} ${(fy - 3).toFixed(1)}, ${(stemX + 7).toFixed(1)} ${(fy - 9).toFixed(1)}, ${(stemX + 2.5).toFixed(1)} ${(fy - 13).toFixed(1)}`;
+            svg += `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.5" stroke-linecap="round" />`;
+          }
+        }
+        const fillAttr = durInfo.hollow ? 'var(--card, #ffffff)' : col;
+        svg += `<ellipse cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" rx="5.2" ry="3.7" transform="rotate(-18 ${nx.toFixed(1)} ${ny.toFixed(1)})" fill="${fillAttr}" stroke="${col}" stroke-width="${durInfo.hollow ? '1.7' : '0.9'}" />`;
+        if (durInfo.dots > 0) {
+          const dotY = (n.diatonicStep % 2 === 0) ? ny - 2.5 : ny;
+          svg += `<circle cx="${(nx + 9).toFixed(1)}" cy="${dotY.toFixed(1)}" r="1.7" fill="${col}" />`;
+        }
+        if (showLabels) {
+          svg += `<text x="${nx.toFixed(1)}" y="${(height - 7).toFixed(1)}" font-size="9.5" font-weight="700" text-anchor="middle" font-family="ui-monospace,monospace" fill="var(--muted-foreground)">${notationEscapeXml(n.label)}</text>`;
+        }
+      });
+    }
+  } else if (mode === 'keysig') {
+    const countText = keySig.sharps > 0
+      ? `${keySig.sharps} ${keySig.sharps === 1 ? 'Sharp' : 'Sharps'}`
+      : (keySig.flats > 0 ? `${keySig.flats} ${keySig.flats === 1 ? 'Flat' : 'Flats'}` : 'No Sharps or Flats');
+    if (showLabels) {
+      svg += `<text x="${(width - 18).toFixed(1)}" y="${(staffBottom + 20).toFixed(1)}" font-size="10" font-weight="700" text-anchor="end" font-family="ui-monospace,monospace" fill="var(--muted-foreground)">${notationEscapeXml(countText)}</text>`;
+    }
+  }
+
+  svg += '</svg>';
+  return svg;
+}
+
+function notationRenderRestSvg(x, lineY, durBeats) {
+  const d = notationNum(durBeats, 1);
+  if (d >= 3.5) {
+    // Whole rest hanging under line
+    return `<rect x="${(x - 5.5).toFixed(1)}" y="${(lineY - 0.5).toFixed(1)}" width="11" height="4.5" rx="0.8" fill="currentColor" opacity="0.85" />`;
+  }
+  if (d >= 1.75) {
+    // Half rest sitting on line
+    return `<rect x="${(x - 5.5).toFixed(1)}" y="${(lineY - 5).toFixed(1)}" width="11" height="4.5" rx="0.8" fill="currentColor" opacity="0.85" />`;
+  }
+  if (d >= 0.75) {
+    // Crisp quarter rest squiggle
+    return `<path d="M ${(x - 2).toFixed(1)} ${(lineY - 12).toFixed(1)} L ${(x + 3).toFixed(1)} ${(lineY - 5).toFixed(1)} L ${(x - 2.5).toFixed(1)} ${(lineY + 1).toFixed(1)} C ${(x + 3.5).toFixed(1)} ${(lineY + 4).toFixed(1)}, ${(x + 2.5).toFixed(1)} ${(lineY + 11).toFixed(1)}, ${(x - 3).toFixed(1)} ${(lineY + 10).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" />`;
+  }
+  // Eighth rest
+  return `<g opacity="0.85"><circle cx="${(x - 2.5).toFixed(1)}" cy="${(lineY - 4).toFixed(1)}" r="2" fill="currentColor" /><path d="M ${(x - 1).toFixed(1)} ${(lineY - 3).toFixed(1)} Q ${(x + 3).toFixed(1)} ${(lineY - 4).toFixed(1)} ${(x + 3.5).toFixed(1)} ${(lineY - 6).toFixed(1)} L ${(x - 1).toFixed(1)} ${(lineY + 9).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></g>`;
+}
+
+/**
+ * Render a compact single-line rhythm strip SVG supporting 4/4, 3/4, 6/8,
+ * beat-aligned notes, beamed eighths/sixteenths, dots, rests, ties, accents,
+ * and triplet `3` brackets. 100% offline.
+ */
+export function renderRhythmStripSvg(opts = {}) {
+  const timeSig = typeof opts.timeSig === 'string' && opts.timeSig.includes('/') ? opts.timeSig : '4/4';
+  const [timeTop, timeBot] = timeSig.split('/');
+  const defaultTotal = timeSig === '3/4' ? 3 : (timeSig === '6/8' ? 3 : 4);
+  const totalBeats = Math.max(1, notationNum(opts.totalBeats, defaultTotal));
+  const rawEvents = Array.isArray(opts.events) ? opts.events : [];
+  const width = Math.max(240, Math.round(notationNum(opts.width, 300)));
+  const height = Math.max(72, Math.round(notationNum(opts.height, 80)));
+
+  const lineY = Math.round(height * 0.6);
+  const x0 = 14;
+  const xEnd = width - 14;
+  const timeX = x0 + 14;
+  const contentStart = timeX + 20;
+  const contentEnd = xEnd - 16;
+  const usableW = Math.max(80, contentEnd - contentStart);
+  const beatToX = (b) => contentStart + (Math.max(0, Math.min(totalBeats, b)) / totalBeats) * usableW;
+
+  const aria = notationEscapeXml(opts.ariaLabel || `Rhythm pattern in ${timeSig}`);
+  let svg = `<svg viewBox="0 0 ${width} ${height}" class="w-full max-w-[320px] h-auto block mx-auto select-none" role="img" aria-label="${aria}">`;
+
+  // Single rhythmic staff line & barlines
+  svg += `<line x1="${x0}" y1="${lineY}" x2="${xEnd}" y2="${lineY}" stroke="currentColor" stroke-width="1.2" opacity="0.45" />`;
+  svg += `<line x1="${x0}" y1="${lineY - 12}" x2="${x0}" y2="${lineY + 12}" stroke="currentColor" stroke-width="1.6" opacity="0.7" />`;
+  svg += `<line x1="${(xEnd - 4).toFixed(1)}" y1="${lineY - 12}" x2="${(xEnd - 4).toFixed(1)}" y2="${lineY + 12}" stroke="currentColor" stroke-width="1" opacity="0.55" />`;
+  svg += `<line x1="${xEnd}" y1="${lineY - 12}" x2="${xEnd}" y2="${lineY + 12}" stroke="currentColor" stroke-width="2.6" opacity="0.78" />`;
+
+  // Time signature
+  svg += `<text x="${timeX}" y="${lineY - 3}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.9">${notationEscapeXml(timeTop)}</text>`;
+  svg += `<text x="${timeX}" y="${lineY + 12}" font-size="13" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="currentColor" opacity="0.9">${notationEscapeXml(timeBot)}</text>`;
+
+  // Subtle beat-marker ticks along bottom (2 compound dotted-quarter pulses in 6/8)
+  const beatStep = timeSig === '6/8' ? 1.5 : 1;
+  for (let b = 0; b < totalBeats - 0.001; b += beatStep) {
+    const bx = beatToX(b);
+    svg += `<line x1="${bx.toFixed(1)}" y1="${lineY + 14}" x2="${bx.toFixed(1)}" y2="${lineY + 18}" stroke="currentColor" stroke-width="1" opacity="0.22" />`;
+  }
+
+  const events = rawEvents.map((ev, idx) => {
+    const beat = notationNum(ev?.beat, idx);
+    const dur = Math.max(0.125, notationNum(ev?.dur, 1));
+    const cls = classifyNoteDuration(dur);
+    const x = beatToX(beat);
+    return {
+      idx,
+      beat,
+      dur,
+      x,
+      isRest: !!ev?.isRest,
+      accent: !!ev?.accent,
+      tieToNext: !!ev?.tieToNext,
+      tripletGroup: ev?.tripletGroup !== undefined && ev?.tripletGroup !== null ? ev.tripletGroup : null,
+      cls,
+      beamed: false,
+    };
+  });
+
+  // Identify beam groups: consecutive non-rest eighth/sixteenth notes sharing a tripletGroup or same beat (or compound 6/8 half-bar)
+  const beamGroups = [];
+  const beatGroupSize = timeSig === '6/8' ? 1.5 : 1;
+  let i = 0;
+  while (i < events.length) {
+    const cur = events[i];
+    if (!cur.isRest && cur.cls.flags >= 1) {
+      const grp = [cur];
+      const baseBucket = Math.floor((cur.beat + 0.001) / beatGroupSize);
+      let j = i + 1;
+      while (j < events.length) {
+        const nxt = events[j];
+        if (nxt.isRest || nxt.cls.flags < 1) break;
+        const sameTriplet = cur.tripletGroup !== null && nxt.tripletGroup === cur.tripletGroup;
+        const sameBucket = cur.tripletGroup === null && nxt.tripletGroup === null
+          && Math.floor((nxt.beat + 0.001) / beatGroupSize) === baseBucket;
+        if (!sameTriplet && !sameBucket) break;
+        grp.push(nxt);
+        j++;
+      }
+      if (grp.length >= 2) {
+        grp.forEach(n => { n.beamed = true; });
+        beamGroups.push(grp);
+      }
+      i = j;
+    } else {
+      i++;
+    }
+  }
+
+  const stemTopY = lineY - 26;
+
+  // Render beams
+  for (const grp of beamGroups) {
+    const x1 = grp[0].x + 4.8;
+    const x2 = grp[grp.length - 1].x + 4.8;
+    svg += `<line x1="${x1.toFixed(1)}" y1="${stemTopY.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${stemTopY.toFixed(1)}" stroke="currentColor" stroke-width="3.2" stroke-linecap="butt" />`;
+    // Secondary sixteenth beam where consecutive notes have 2 flags
+    for (let k = 0; k < grp.length - 1; k++) {
+      if (grp[k].cls.flags >= 2 && grp[k + 1].cls.flags >= 2) {
+        const sx1 = grp[k].x + 4.8;
+        const sx2 = grp[k + 1].x + 4.8;
+        svg += `<line x1="${sx1.toFixed(1)}" y1="${(stemTopY + 5.2).toFixed(1)}" x2="${sx2.toFixed(1)}" y2="${(stemTopY + 5.2).toFixed(1)}" stroke="currentColor" stroke-width="2.6" />`;
+      }
+    }
+  }
+
+  // Render triplet `3` brackets
+  const tripletMap = new Map();
+  for (const ev of events) {
+    if (ev.tripletGroup !== null) {
+      if (!tripletMap.has(ev.tripletGroup)) tripletMap.set(ev.tripletGroup, []);
+      tripletMap.get(ev.tripletGroup).push(ev);
+    }
+  }
+  for (const [, grp] of tripletMap.entries()) {
+    if (grp.length < 2) continue;
+    const gx1 = grp[0].x;
+    const gx2 = grp[grp.length - 1].x + 8;
+    const gMid = (gx1 + gx2) / 2;
+    const by = stemTopY - 8;
+    svg += `<path d="M ${gx1.toFixed(1)} ${(by + 4).toFixed(1)} L ${gx1.toFixed(1)} ${by.toFixed(1)} L ${(gMid - 6).toFixed(1)} ${by.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.8" />`;
+    svg += `<path d="M ${(gMid + 6).toFixed(1)} ${by.toFixed(1)} L ${gx2.toFixed(1)} ${by.toFixed(1)} L ${gx2.toFixed(1)} ${(by + 4).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.8" />`;
+    svg += `<text x="${gMid.toFixed(1)}" y="${(by + 3).toFixed(1)}" font-size="9.5" font-weight="800" text-anchor="middle" font-family="ui-monospace,monospace" fill="var(--primary)">3</text>`;
+  }
+
+  // Render notes, rests, ties, accents
+  for (let idx = 0; idx < events.length; idx++) {
+    const ev = events[idx];
+    if (ev.isRest) {
+      svg += notationRenderRestSvg(ev.x, lineY, ev.dur);
+      continue;
+    }
+
+    const col = ev.accent ? 'var(--primary)' : 'currentColor';
+    if (ev.cls.stem) {
+      const sx = ev.x + 4.8;
+      svg += `<line x1="${sx.toFixed(1)}" y1="${lineY.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${stemTopY.toFixed(1)}" stroke="${col}" stroke-width="1.4" />`;
+      if (!ev.beamed && ev.cls.flags > 0) {
+        for (let f = 0; f < ev.cls.flags; f++) {
+          const fy = stemTopY + f * 5;
+          svg += `<path d="M ${sx.toFixed(1)} ${fy.toFixed(1)} C ${(sx + 7).toFixed(1)} ${(fy + 3).toFixed(1)}, ${(sx + 7).toFixed(1)} ${(fy + 9).toFixed(1)}, ${(sx + 2.5).toFixed(1)} ${(fy + 13).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.5" stroke-linecap="round" />`;
+        }
+      }
+    }
+
+    const fillAttr = ev.cls.hollow ? 'var(--card, #ffffff)' : col;
+    svg += `<ellipse cx="${ev.x.toFixed(1)}" cy="${lineY.toFixed(1)}" rx="5.1" ry="3.6" transform="rotate(-18 ${ev.x.toFixed(1)} ${lineY.toFixed(1)})" fill="${fillAttr}" stroke="${col}" stroke-width="${ev.cls.hollow ? '1.7' : '0.9'}" />`;
+
+    if (ev.cls.dots > 0) {
+      svg += `<circle cx="${(ev.x + 8.8).toFixed(1)}" cy="${(lineY - 2.5).toFixed(1)}" r="1.7" fill="${col}" />`;
+    }
+
+    if (ev.accent) {
+      svg += `<path d="M ${(ev.x - 4).toFixed(1)} ${(lineY + 8).toFixed(1)} L ${(ev.x + 4).toFixed(1)} ${(lineY + 11).toFixed(1)} L ${(ev.x - 4).toFixed(1)} ${(lineY + 14).toFixed(1)}" fill="none" stroke="var(--primary)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />`;
+    }
+
+    if (ev.tieToNext && idx + 1 < events.length && !events[idx + 1].isRest) {
+      const nx = events[idx + 1].x;
+      const midX = (ev.x + nx) / 2;
+      svg += `<path d="M ${(ev.x + 3).toFixed(1)} ${(lineY + 5.5).toFixed(1)} Q ${midX.toFixed(1)} ${(lineY + 14.5).toFixed(1)} ${(nx - 3).toFixed(1)} ${(lineY + 5.5).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />`;
+    }
+  }
+
+  svg += '</svg>';
+  return svg;
+}
+
 
 

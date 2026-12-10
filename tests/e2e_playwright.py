@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import base64
 import http.server
@@ -1033,9 +1034,374 @@ def run_tests():
         mobile_page.locator('.jam-sub-btn[data-jam-sub="wheel"]').click()
         ov["jam_wheel"] = assert_no_overflow(mobile_page, "Chord Wheel (390x844)")
 
+        # Round 3: Verify 6-tab 2x3 Mobile Nav Grid + all 6 Mobile Theory States (19 mobile views total)
+        mobile_tabs = mobile_page.locator(".main-tab-btn")
+        assert mobile_tabs.count() == 6, f"Expected 6 main nav tabs, got {mobile_tabs.count()}"
+        nav_xs, nav_ys = set(), set()
+        for idx in range(6):
+            tb = mobile_tabs.nth(idx)
+            assert_touch_target(tb, f"mobile main-tab-btn[{idx}]")
+            box = tb.bounding_box()
+            nav_xs.add(round(box["x"] / 10) * 10)
+            nav_ys.add(round(box["y"] / 10) * 10)
+        assert len(nav_xs) == 3 and len(nav_ys) == 2, f"Expected 2x3 mobile nav grid, got cols={len(nav_xs)}, rows={len(nav_ys)}"
+
+        # Mobile Theory View 14: theory_lessons
+        mobile_page.locator('.main-tab-btn[data-tab="theory"]').click()
+        assert mobile_page.locator("#view-theory").is_visible()
+        assert not mobile_page.locator("#pianoDock").is_visible(), "#pianoDock should auto-hide on Theory tab (mobile)"
+        assert_touch_target(mobile_page.locator('.theory-sub-btn[data-theory-sub="lessons"]'), "mobile theory-sub lessons")
+        assert_touch_target(mobile_page.locator('.theory-sub-btn[data-theory-sub="gym"]'), "mobile theory-sub gym")
+        assert_touch_target(mobile_page.locator("#theoryPeekPianoBtn"), "mobile #theoryPeekPianoBtn")
+        assert_touch_target(mobile_page.locator("#theoryHeroStartBtn"), "mobile #theoryHeroStartBtn")
+        ov["theory_lessons"] = assert_no_overflow(mobile_page, "Theory Lessons (390x844)")
+        mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_lessons_mobile.png", full_page=False)
+
+        # Mobile Theory View 15: theory_peek_piano
+        mobile_page.locator("#theoryPeekPianoBtn").click()
+        assert mobile_page.locator("#pianoDock").is_visible(), "Peek Piano should show #pianoDock on mobile"
+        ov["theory_peek_piano"] = assert_no_overflow(mobile_page, "Theory Peek Piano (390x844)")
+        mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_peek_piano_mobile.png", full_page=False)
+        mobile_page.locator("#theoryPeekPianoBtn").click()
+        assert not mobile_page.locator("#pianoDock").is_visible()
+
+        # Mobile Theory View 16: theory_studio (Focused Lesson Studio)
+        mobile_page.locator('#theoryModulesList button[data-theory-lesson="M1L1"]').click()
+        assert mobile_page.locator("#theoryConceptCard").is_visible()
+        assert not mobile_page.locator("#theoryBrowseBar").is_visible()
+        ov["theory_studio"] = assert_no_overflow(mobile_page, "Theory Studio (390x844)")
+        mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_studio_mobile.png", full_page=False)
+        mobile_page.locator("#theoryBackBtn").click()
+
+        # Mobile Theory View 17: theory_gym (Practice Gym + Anki Review Deck)
+        mobile_page.locator('.theory-sub-btn[data-theory-sub="gym"]').click()
+        assert mobile_page.locator("#theoryAnkiDeckCard").is_visible()
+        ov["theory_gym"] = assert_no_overflow(mobile_page, "Theory Practice Gym (390x844)")
+        mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_gym_mobile.png", full_page=False)
+
+        # Mobile Theory View 18: theory_anki_session (Feedback + Anki SM-2 Bar)
+        mobile_page.locator("#theoryStartDueReviewBtn").click()
+        assert mobile_page.locator("#theoryQuestionCard").is_visible()
+        if mobile_page.locator("#theoryChoiceGrid .theory-choice-btn").count() > 0:
+            mobile_page.locator("#theoryChoiceGrid .theory-choice-btn").first.click()
+        else:
+            mobile_page.locator("#theoryMiniKeysTrack button[data-mini-midi]").first.click()
+            mobile_page.locator("#theoryMiniSubmitBtn").click()
+        assert mobile_page.locator("#theoryFeedbackBox").is_visible()
+        fb_box = mobile_page.locator("#theoryFeedbackBox").bounding_box()
+        assert fb_box is not None and fb_box["y"] >= 0 and fb_box["y"] + fb_box["height"] <= 844 + 4, (
+            f"Mobile #theoryFeedbackBox must sit cleanly inside 390x844 viewport, got {fb_box}"
+        )
+        ov["theory_anki_session"] = assert_no_overflow(mobile_page, "Theory Anki Session Feedback (390x844)")
+        mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_anki_feedback_mobile.png", full_page=False)
+        mobile_page.locator("#theoryBackBtn").click()
+
+        # Mobile Theory View 19: theory_keyboard_builder (Adaptive Inline Mini-Keyboard)
+        mobile_page.locator("#theoryGymKeyboardBtn").click()
+        assert mobile_page.locator("#theoryMiniKeyboardWrap").is_visible()
+        mobile_page.locator("#theoryMiniKeysTrack button[data-mini-midi]").nth(0).click()
+        mobile_page.locator("#theoryMiniKeysTrack button[data-mini-midi]").nth(2).click()
+        ov["theory_keyboard_builder"] = assert_no_overflow(mobile_page, "Theory Mini-Keyboard Builder (390x844)")
+        mobile_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_keyboard_builder_mobile.png", full_page=False)
+        mobile_page.locator("#theoryBackBtn").click()
+
+        assert len(ov) == 19, f"Expected 19 mobile overflow checks, got {len(ov)}"
         ov_summary = ", ".join(f"{k}={v}px" for k, v in ov.items())
         print(f"  PASS  iPhone 16e mobile viewport (390x844) zero overflow across ALL {len(ov)} views ({ov_summary})")
         mobile_page.close()
+
+        # 11. Round 3: Dedicated Music Theory & Anki Spaced Repetition Tab (Desktop 1280x800 + Tablet 1180x820)
+        th_page = browser.new_page(viewport={"width": 1280, "height": 800})
+        th_page.on("pageerror", lambda err: errors.append(f"THEORY PAGEERROR: {err}"))
+        th_page.on("console", lambda msg: errors.append(f"THEORY CONSOLE ERROR: {msg.text}") if msg.type == "error" else None)
+        th_page.goto(url, wait_until="domcontentloaded")
+        th_page.wait_for_selector("#pianoKeys button")
+
+        # 11a. Top Nav order (6 tabs, Theory immediately after Course, single row on desktop)
+        nav_btns = th_page.locator(".main-tab-btn")
+        assert nav_btns.count() == 6
+        tab_order = [nav_btns.nth(i).get_attribute("data-tab") for i in range(6)]
+        assert tab_order == ["handel", "coach", "theory", "sheet", "audio", "jam"], f"Unexpected tab order: {tab_order}"
+        desktop_nav_ys = {round(nav_btns.nth(i).bounding_box()["y"] / 8) * 8 for i in range(6)}
+        assert len(desktop_nav_ys) == 1, f"Expected single-row desktop nav, got rows={len(desktop_nav_ys)}"
+
+        # 11b. Auto-hide #pianoDock on Theory, Peek Piano toggle + live touch audio, auto-restore on other tabs, zero Silent Mode clutter
+        th_page.locator('.main-tab-btn[data-tab="theory"]').click()
+        assert th_page.locator("#view-theory").is_visible()
+        assert not th_page.locator("#pianoDock").is_visible(), "#pianoDock must auto-hide on Theory tab"
+        theory_html_lower = th_page.locator("#view-theory").inner_text().lower()
+        assert "silent mode" not in theory_html_lower, "Silent Mode toggle must NOT exist in #view-theory"
+        assert_touch_target(th_page.locator('.theory-sub-btn[data-theory-sub="lessons"]'), "desktop theory-sub lessons")
+        assert_touch_target(th_page.locator('.theory-sub-btn[data-theory-sub="gym"]'), "desktop theory-sub gym")
+        assert_touch_target(th_page.locator("#theoryPeekPianoBtn"), "desktop #theoryPeekPianoBtn")
+        assert_touch_target(th_page.locator("#theoryHeroStartBtn"), "desktop #theoryHeroStartBtn")
+        assert_no_overflow(th_page, "Desktop Theory Lessons (1280x800)")
+        th_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_lessons_desktop.png", full_page=False)
+
+        # Toggle Peek Piano open, tap Middle C (MIDI 60), verify live chord readout, screenshot, then close
+        th_page.locator("#theoryPeekPianoBtn").click()
+        assert th_page.locator("#pianoDock").is_visible()
+        assert th_page.locator("#theoryPeekPianoBtn").get_attribute("aria-pressed") == "true"
+        th_page.locator('#pianoKeys button[data-midi="60"]').click()
+        assert "C" in th_page.locator("#liveChordName").inner_text()
+        th_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_peek_piano_desktop.png", full_page=False)
+        th_page.locator("#theoryPeekPianoBtn").click()
+        assert not th_page.locator("#pianoDock").is_visible()
+
+        # Auto-restore on Coach / Jam / Handel, then auto-hide again on Theory
+        for other_tab in ("coach", "jam", "handel"):
+            th_page.locator(f'.main-tab-btn[data-tab="{other_tab}"]').click()
+            assert th_page.locator("#pianoDock").is_visible(), f"#pianoDock must restore on {other_tab}"
+        th_page.locator('.main-tab-btn[data-tab="theory"]').click()
+        assert not th_page.locator("#pianoDock").is_visible()
+
+        # 11c. 7 open-access modules & 21 lessons (jump straight to M7L1 to prove open access, then run M1L1)
+        assert th_page.locator("#theoryModulesList [data-theory-module]").count() == 7
+        assert th_page.locator("#theoryModulesList .theory-lesson-open-btn").count() == 21
+        th_page.locator('#theoryModulesList button[data-theory-lesson="M7L1"]').click()
+        assert th_page.locator("#theorySessionStage").is_visible()
+        assert not th_page.locator("#theoryBrowseBar").is_visible()
+        assert "Secondary Dominants" in th_page.locator("#theorySessionTitle").inner_text()
+        th_page.locator("#theoryBackBtn").click()
+        assert th_page.locator("#theoryBrowseBar").is_visible()
+
+        # Open M1L1 in Focused Lesson Studio
+        th_page.locator('#theoryModulesList button[data-theory-lesson="M1L1"]').click()
+        assert th_page.locator("#theoryConceptCard").is_visible()
+        th_page.locator("#theoryConceptHearBtn").click()
+        th_page.locator("#theoryConceptCompareBtnA").click()
+        th_page.locator("#theoryConceptCompareBtnB").click()
+        th_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_studio_desktop.png", full_page=False)
+
+        # Advance through both Concept Cards into Interactive Checks (4 questions)
+        th_page.locator("#theoryConceptNextBtn").click()
+        assert "Concept 2 of 2" in th_page.locator("#theoryConceptKicker").inner_text()
+        th_page.locator("#theoryConceptNextBtn").click()
+        assert th_page.locator("#theoryQuestionCard").is_visible()
+        assert "1 / 4" in th_page.locator("#theorySessionStepText").inner_text()
+
+        # Intentionally miss Q1 (M1L1_q1 answer is G4 -> pick E4) -> verify A/B replay + explanation + Again -> re-queue!
+        th_page.locator('#theoryChoiceGrid button[data-choice-val="E4"]').click()
+        assert th_page.locator("#theoryFeedbackBox").is_visible()
+        assert th_page.locator("#theoryReplayPickBtn").is_visible()
+        assert th_page.locator("#theoryReplayCorrectBtn").is_visible()
+        assert th_page.locator("#theoryReplayCompareBtn").is_visible()
+        assert len(th_page.locator("#theoryFeedbackExplain").inner_text().strip()) > 10
+        assert th_page.locator("#theoryRateAgainBtn").is_visible()
+        assert_touch_target(th_page.locator("#theoryRateAgainBtn"), "desktop #theoryRateAgainBtn")
+        th_page.locator("#theoryReplayPickBtn").click()
+        th_page.locator("#theoryReplayCorrectBtn").click()
+        th_page.locator("#theoryReplayCompareBtn").click()
+        th_page.locator("#theoryRateAgainBtn").click()
+        assert th_page.locator("#theorySessionRequeueBadge").is_visible()
+        assert "1 re-queued" in th_page.locator("#theorySessionRequeueBadge").inner_text()
+        assert "2 / 5" in th_page.locator("#theorySessionStepText").inner_text()
+
+        # Pass Q2 (F3) -> verify right-answer SM-2 rating bar (Hard / Good ★ / Easy with interval previews)
+        th_page.locator('#theoryChoiceGrid button[data-choice-val="F3"]').click()
+        assert th_page.locator("#theoryAnkiRatingRow").is_visible()
+        for hint_id in ("#theoryRateHardHint", "#theoryRateGoodHint", "#theoryRateEasyHint"):
+            ht = th_page.locator(hint_id).inner_text().strip()
+            assert re.search(r"\d+(m|h|d|mo|y)", ht), f"Expected interval preview in {hint_id}, got {ht!r}"
+        assert_touch_target(th_page.locator("#theoryRateHardBtn"), "desktop #theoryRateHardBtn")
+        assert_touch_target(th_page.locator("#theoryRateGoodBtn"), "desktop #theoryRateGoodBtn")
+        assert_touch_target(th_page.locator("#theoryRateEasyBtn"), "desktop #theoryRateEasyBtn")
+        th_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_anki_feedback_desktop.png", full_page=False)
+        th_page.locator("#theoryRateGoodBtn").click()
+
+        # Pass Q3 (C4)
+        th_page.locator('#theoryChoiceGrid button[data-choice-val="C4"]').click()
+        th_page.locator("#theoryRateGoodBtn").click()
+
+        # Verify re-queued Q1 returned 2 cards later (right after Q2 & Q3)! Answer G4 cleanly and rate Good
+        assert "2nd line" in th_page.locator("#theoryQuestionPrompt").inner_text()
+        th_page.locator('#theoryChoiceGrid button[data-choice-val="G4"]').click()
+        th_page.locator("#theoryRateGoodBtn").click()
+
+        # Pass Q4 (Inline Mini-Keyboard: C4 [60] & G4 [67], rootMidi === null -> ZERO pre-highlighted .is-root keys!) -> Lesson Complete!
+        assert th_page.locator("#theoryMiniKeyboardWrap").is_visible()
+        assert th_page.locator("#theoryMiniKeysTrack .is-root").count() == 0, "rootMidi === null must not pre-highlight any key!"
+        th_page.locator('#theoryMiniKeysTrack button[data-mini-midi="60"]').click()
+        th_page.locator('#theoryMiniKeysTrack button[data-mini-midi="67"]').click()
+        th_page.locator("#theoryMiniSubmitBtn").click()
+        assert "Spot on" in th_page.locator("#theoryFeedbackHeadline").inner_text()
+        th_page.locator("#theoryRateGoodBtn").click()
+
+        assert th_page.locator("#theoryCompleteCard").is_visible()
+        assert "Lesson 1.1 Complete" in th_page.locator("#theoryCompleteBadge").inner_text()
+        assert "Enrolled 4 new flashcards" in th_page.locator("#theoryCompleteAnkiNote").inner_text()
+        assert "Anki Review Deck" in th_page.locator("#theoryCompleteAnkiNote").inner_text()
+        assert th_page.locator("#theoryTryOnPianoBtn").is_visible()
+
+        # Click "🎹 Try on Piano →" -> restores #pianoDock, opens linked Course Unit, shows "← Back to Theory"
+        th_page.locator("#theoryTryOnPianoBtn").click()
+        assert th_page.locator("#view-coach").is_visible()
+        assert th_page.locator("#pianoDock").is_visible(), "#pianoDock must restore when jumping Try on Piano"
+        assert th_page.locator("#returnToSourceBtn").is_visible()
+        assert "Back to Theory" in th_page.locator("#returnToSourceBtn").inner_text()
+        th_page.locator("#returnToSourceBtn").click()
+        assert th_page.locator("#view-theory").is_visible()
+        assert not th_page.locator("#pianoDock").is_visible()
+        th_page.locator("#theoryBackBtn").click()
+
+        # Verify completion checkmark & live hero progress on Lessons pane
+        assert "1/21 Lessons" in th_page.locator("#theoryProgressText").inner_text()
+        assert "4 Anki Cards" in th_page.locator("#theoryProgressText").inner_text()
+        assert "✓ Done" in th_page.locator('#theoryModulesList button[data-theory-lesson="M1L1"]').inner_text()
+
+        # 11d. Practice Gym: Anki Review Deck, simulated next-day due review with Again re-queue, reload persistence
+        th_page.locator('.theory-sub-btn[data-theory-sub="gym"]').click()
+        assert th_page.locator('.theory-sub-btn[data-theory-sub="gym"]').get_attribute("data-active") == "true"
+        assert th_page.locator("#theoryAnkiDeckCard").is_visible()
+        assert "Enrolled: 4/87" in th_page.locator("#theoryAnkiMetaText").inner_text()
+        assert_no_overflow(th_page, "Desktop Theory Gym (1280x800)")
+        th_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_gym_desktop.png", full_page=False)
+
+        # Advance clock past dueAt (simulate returning next day) and reload to verify real due deck scheduling
+        th_page.evaluate("""() => {
+          const store = JSON.parse(localStorage.getItem('keysense_coach_v1'));
+          const past = Date.now() - 3600 * 1000;
+          Object.values(store.theory.ankiCards).forEach(c => { c.dueAt = past; });
+          localStorage.setItem('keysense_coach_v1', JSON.stringify(store));
+        }""")
+        th_page.reload(wait_until="domcontentloaded")
+        th_page.wait_for_selector("#pianoKeys button")
+        th_page.locator('.main-tab-btn[data-tab="theory"]').click()
+        assert th_page.locator("#theoryHeroReviewBtn").is_visible()
+        assert "Review Due (4)" in th_page.locator("#theoryHeroReviewBtn").inner_text()
+        th_page.locator('.theory-sub-btn[data-theory-sub="gym"]').click()
+        assert th_page.locator("#theoryAnkiDueCount").inner_text().strip() == "4"
+
+        # Run Anki Due Review: miss Card 1 with Again -> verify re-queue -> pass all remaining with Good
+        th_page.locator("#theoryStartDueReviewBtn").click()
+        assert "1 / 4" in th_page.locator("#theorySessionStepText").inner_text()
+
+        # Helper to answer current M1L1 card (either wrong or right)
+        m1l1_answers = {
+            "2nd line": ("choice", "G4", "E4"),
+            "4th line": ("choice", "F3", "D3"),
+            "ledger line": ("choice", "C4", "D4"),
+            "two Treble landmark": ("keyboard", [60, 67], [62]),
+        }
+        def answer_m1l1_card(correct=True):
+            prompt_txt = th_page.locator("#theoryQuestionPrompt").inner_text()
+            for key, (kind, right_val, wrong_val) in m1l1_answers.items():
+                if key in prompt_txt:
+                    val = right_val if correct else wrong_val
+                    if kind == "choice":
+                        th_page.locator(f'#theoryChoiceGrid button[data-choice-val="{val}"]').click()
+                    else:
+                        for m in val:
+                            th_page.locator(f'#theoryMiniKeysTrack button[data-mini-midi="{m}"]').click()
+                        th_page.locator("#theoryMiniSubmitBtn").click()
+                    return
+            raise AssertionError(f"Unexpected M1L1 Anki prompt: {prompt_txt}")
+
+        answer_m1l1_card(correct=False)
+        assert th_page.locator("#theoryRateAgainBtn").is_visible()
+        th_page.locator("#theoryRateAgainBtn").click()
+        assert th_page.locator("#theorySessionRequeueBadge").is_visible()
+        assert "2 / 5" in th_page.locator("#theorySessionStepText").inner_text()
+
+        for _ in range(4):
+            answer_m1l1_card(correct=True)
+            th_page.locator("#theoryRateGoodBtn").click()
+        assert th_page.locator("#theoryCompleteCard").is_visible()
+        assert "Anki Review Complete" in th_page.locator("#theoryCompleteBadge").inner_text()
+        th_page.locator("#theoryCompleteBackBtn").click()
+        assert th_page.locator("#theoryAnkiDueCount").inner_text().strip() == "0"
+
+        # Reload persistence check
+        th_page.reload(wait_until="domcontentloaded")
+        th_page.wait_for_selector("#pianoKeys button")
+        th_page.locator('.main-tab-btn[data-tab="theory"]').click()
+        th_page.locator('.theory-sub-btn[data-theory-sub="gym"]').click()
+        assert th_page.locator("#theoryAnkiDueCount").inner_text().strip() == "0"
+        assert "Enrolled: 4/87" in th_page.locator("#theoryAnkiMetaText").inner_text()
+
+        # 11e. Launch ALL focused 10-question category drills & test Inline Mini-Keyboard Builder
+        for gym_sel in (
+            "#theoryGymEarBtn",
+            '.theory-gym-launch-btn[data-gym-cat="ear_intervals"]',
+            '.theory-gym-launch-btn[data-gym-cat="ear_chords"]',
+            '.theory-gym-launch-btn[data-gym-cat="ear_progressions"]',
+            "#theoryGymStaffBtn",
+            "#theoryGymRhythmBtn",
+            "#theoryGymKeyboardBtn",
+        ):
+            th_page.locator(gym_sel).click()
+            assert "1 / 10" in th_page.locator("#theorySessionStepText").inner_text(), f"Expected 1 / 10 for {gym_sel}"
+            assert len(th_page.locator("#theoryQuestionPrompt").inner_text().strip()) > 5
+            if gym_sel == "#theoryGymKeyboardBtn":
+                assert th_page.locator("#theoryMiniKeyboardWrap").is_visible()
+                assert th_page.locator("#theoryMiniKeysTrack .mini-key-white").count() >= 8
+                th_page.locator("#theoryMiniKeysTrack .mini-key-white").nth(0).click()
+                th_page.locator("#theoryMiniKeysTrack .mini-key-white").nth(2).click()
+                th_page.locator("#theoryMiniKeysTrack .mini-key-white").nth(4).click()
+                assert th_page.locator("#theoryMiniKeysTrack .is-selected").count() == 3
+                th_page.locator("#theoryMiniPlayMineBtn").click()
+                th_page.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_keyboard_builder_desktop.png", full_page=False)
+                th_page.locator("#theoryMiniSubmitBtn").click()
+                assert th_page.locator("#theoryFeedbackBox").is_visible()
+            th_page.locator("#theoryBackBtn").click()
+
+        # 11f. Offline Plane Audio Check: abort external Salamander CDN requests while playing Theory audio & A/B compare
+        th_page.route("**/salamander/**", lambda route: route.abort())
+        th_page.locator('.theory-gym-launch-btn[data-gym-cat="ear_intervals"]').click()
+        th_page.locator("#theoryQuestionPlayBtn").click()
+        if th_page.locator("#theoryQuestionSlowBtn").is_visible():
+            th_page.locator("#theoryQuestionSlowBtn").click()
+        th_page.locator("#theoryChoiceGrid .theory-choice-btn").first.click()
+        if th_page.locator("#theoryReplayCompareBtn").is_visible():
+            th_page.locator("#theoryReplayCompareBtn").click()
+        elif th_page.locator("#theoryReplayCorrectBtn").is_visible():
+            th_page.locator("#theoryReplayCorrectBtn").click()
+        th_page.wait_for_timeout(500)
+        th_page.unroute("**/salamander/**")
+        th_page.locator("#theoryBackBtn").click()
+
+        # 11g. Kid Profile Reset Isolation: resetting Kid must NOT wipe Adult Theory completed lessons or Anki cards
+        th_page.locator("#toggleToolsBarBtn").click()
+        th_page.locator("#profileToggleBtn").click()
+        assert "Profile: Kid" in th_page.locator("#profileToggleBtn").inner_text()
+        th_page.locator("#settingsBtn").click()
+        th_page.locator("#resetProgressBtn").click()
+        th_page.locator("#profileToggleBtn").click()
+        assert "Profile: Adult" in th_page.locator("#profileToggleBtn").inner_text()
+        th_page.locator('.main-tab-btn[data-tab="theory"]').click()
+        th_page.locator('.theory-sub-btn[data-theory-sub="lessons"]').click()
+        assert "1/21 Lessons" in th_page.locator("#theoryProgressText").inner_text(), "Kid reset must NOT clear Adult Theory lessons!"
+        assert "4 Anki Cards" in th_page.locator("#theoryProgressText").inner_text(), "Kid reset must NOT clear Adult Anki cards!"
+        th_page.close()
+
+        # 11h. Tablet Viewport (1180x820): Theory Lessons, Gym & Wrong-Answer A/B Feedback screenshots
+        th_tab = browser.new_page(viewport={"width": 1180, "height": 820})
+        th_tab.on("pageerror", lambda err: errors.append(f"THEORY TABLET PAGEERROR: {err}"))
+        th_tab.on("console", lambda msg: errors.append(f"THEORY TABLET CONSOLE ERROR: {msg.text}") if msg.type == "error" else None)
+        th_tab.goto(url, wait_until="domcontentloaded")
+        th_tab.wait_for_selector("#pianoKeys button")
+        tab_nav_ys = {round(th_tab.locator(".main-tab-btn").nth(i).bounding_box()["y"] / 8) * 8 for i in range(6)}
+        assert len(tab_nav_ys) == 1, f"Expected single-row tablet nav, got rows={len(tab_nav_ys)}"
+        th_tab.locator('.main-tab-btn[data-tab="theory"]').click()
+        assert not th_tab.locator("#pianoDock").is_visible()
+        assert_no_overflow(th_tab, "Tablet Theory Lessons (1180x820)")
+        th_tab.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_lessons_tablet.png", full_page=False)
+        th_tab.locator('.theory-sub-btn[data-theory-sub="gym"]').click()
+        assert_no_overflow(th_tab, "Tablet Theory Gym (1180x820)")
+        th_tab.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_gym_tablet.png", full_page=False)
+        # Capture wrong-answer Ear-First A/B replay + Anki Again bar on Tablet
+        th_tab.locator('.theory-sub-btn[data-theory-sub="lessons"]').click()
+        th_tab.locator('#theoryModulesList button[data-theory-lesson="M1L1"]').click()
+        th_tab.locator("#theoryConceptNextBtn").click()
+        th_tab.locator("#theoryConceptNextBtn").click()
+        th_tab.locator('#theoryChoiceGrid button[data-choice-val="E4"]').click()
+        assert th_tab.locator("#theoryReplayCompareBtn").is_visible()
+        assert th_tab.locator("#theoryRateAgainBtn").is_visible()
+        assert_no_overflow(th_tab, "Tablet Theory A/B Feedback (1180x820)")
+        th_tab.screenshot(path=f"{SCREENSHOT_DIR}/r3_theory_anki_feedback_tablet.png", full_page=False)
+        th_tab.close()
+
+        print("  PASS  Section 11: Dedicated Music Theory & Anki SM-2 Tab (Desktop/Tablet/Mobile, 15 r3_*.png screenshots, Offline Audio & Kid Isolation)")
 
         browser.close()
 
