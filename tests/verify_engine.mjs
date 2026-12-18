@@ -3787,6 +3787,10 @@ test('18.1 summarizeTakeForAiPrompt & buildTakeAiQuestionPrompt capture exact me
   assert.ok(defaultReviewPrompt.includes('External Focus of Attention'));
   assert.ok(defaultReviewPrompt.includes('Melodic Semitone Contour'));
   assert.ok(qPrompt.includes('[DEMO:'), 'Custom question prompt must teach Gemini the inline [DEMO: ...] playable section format');
+
+  const voicePrompt = buildTakeAiQuestionPrompt({ take: jpTake, rev, question: '', hasVoiceAudio: true });
+  assert.ok(voicePrompt.includes('attached voice audio clip'), 'Voice audio prompt must instruct Gemini to listen to the attached audio clip');
+  assert.ok(voicePrompt.includes('[DEMO:'), 'Voice audio prompt must still include playable [DEMO: ...] card guidance');
 });
 
 test('18.2 parseAiPlayableDemos parses inline playable melody+chord sections, rests & simultaneous voicings cleanly', () => {

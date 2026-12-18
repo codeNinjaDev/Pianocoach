@@ -419,6 +419,7 @@ export function initApp() {
     aiDemoActiveBtn: null,
     aiDemoActiveDefaultLabel: '',
     voiceRecognition: null,
+    voiceMediaSession: null,
     voiceActiveBtn: null,
     voiceActiveStatusEl: null,
 
@@ -7663,13 +7664,54 @@ ${baseChart}`,
   }
 
   // ==========================================================================
-  // VOICE PROMPT DICTATION (Web Speech API) & DEDICATED RECORD + ASK AI TAB
+  // VOICE CAPTURE (iOS MIDI Browser MediaRecorder / WAV → Gemini + Web Speech Fallback)
   // ==========================================================================
-  function stopVoiceDictation() {
-    if (state.voiceRecognition) {
-      try { state.voiceRecognition.abort(); } catch (_) {}
-      state.voiceRecognition = null;
+  function arrayBufferToBase64(buf) {
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
     }
+    return btoa(binary);
+  }
+
+  function blobToBase64(blob) {
+    if (blob && typeof blob.arrayBuffer === 'function') {
+      return blob.arrayBuffer().then(arrayBufferToBase64);
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const str = String(reader.result || '');
+        const idx = str.indexOf(',');
+        resolve(idx >= 0 ? str.slice(idx + 1) : str);
+      };
+      reader.onerror = () => reject(new Error('Could not read audio blob'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function downsampleFloatChunks(chunks, srcRate, targetRate = 16000) {
+    const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+    if (!totalLen) return new Float32Array(0);
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.length;
+    }
+    if (!srcRate || srcRate <= targetRate) return merged;
+    const ratio = srcRate / targetRate;
+    const outLen = Math.max(1, Math.floor(totalLen / ratio));
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      out[i] = merged[Math.min(totalLen - 1, Math.floor(i * ratio))];
+    }
+    return out;
+  }
+
+  function resetVoiceButtonUI(keepStatusText = false) {
     if (state.voiceActiveBtn) {
       state.voiceActiveBtn.textContent = '🎤 Speak';
       state.voiceActiveBtn.classList.remove('border-[var(--error)]', 'text-[var(--error)]');
@@ -7677,31 +7719,254 @@ ${baseChart}`,
       state.voiceActiveBtn = null;
     }
     if (state.voiceActiveStatusEl) {
-      state.voiceActiveStatusEl.classList.add('hidden');
-      state.voiceActiveStatusEl.textContent = '';
+      if (!keepStatusText) {
+        state.voiceActiveStatusEl.classList.add('hidden');
+        state.voiceActiveStatusEl.textContent = '';
+      }
       state.voiceActiveStatusEl = null;
     }
   }
 
-  function toggleVoiceDictation({ buttonEl, inputEl, statusEl, onFinalTranscript }) {
+  function stopVoiceDictation(keepStatusText = false) {
+    if (state.voiceMediaSession) {
+      const sess = state.voiceMediaSession;
+      state.voiceMediaSession = null;
+      try { sess.abort(); } catch (_) {}
+    }
+    if (state.voiceRecognition) {
+      const rec = state.voiceRecognition;
+      state.voiceRecognition = null;
+      try { rec.abort(); } catch (_) {}
+    }
+    resetVoiceButtonUI(keepStatusText);
+  }
+
+  function showVoiceStatus(statusEl, msg) {
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    statusEl.classList.remove('hidden');
+  }
+
+  async function toggleVoiceDictation({ buttonEl, inputEl, statusEl, onFinalTranscript, onAudioCaptured }) {
     if (!buttonEl || !inputEl) return;
+
+    // Second tap while actively recording -> stop & send!
+    if (state.voiceMediaSession && state.voiceActiveBtn === buttonEl) {
+      const sess = state.voiceMediaSession;
+      state.voiceMediaSession = null;
+      sess.stopAndSend();
+      return;
+    }
     if (state.voiceRecognition && state.voiceActiveBtn === buttonEl) {
       try { state.voiceRecognition.stop(); } catch (_) { stopVoiceDictation(); }
       return;
     }
     stopVoiceDictation();
 
+    const canSendAudioToGemini = !!(
+      state.aiKey &&
+      state.aiProvider !== 'openai' &&
+      typeof onAudioCaptured === 'function' &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.getUserMedia === 'function'
+    );
+
+    // Tier 1: Direct Mic Audio (MediaRecorder or 16kHz PCM WAV fallback) -> Gemini 4 Hydrogen
+    // Works reliably inside iOS MIDI Browser (WKWebView), iOS Safari, Android Chrome & Desktop!
+    if (canSendAudioToGemini) {
+      let stream = null;
+      try {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
+        } catch (_) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
+      } catch (err) {
+        const name = err?.name || '';
+        const SpeechRecFallback = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecFallback) {
+          const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+            ? 'Mic permission blocked — allow Microphone in iOS Settings for your MIDI browser, or tap the iOS keyboard 🎙️ dictation key.'
+            : `Could not open microphone (${err?.message || name || 'unavailable'}) — type your question or use your keyboard 🎙️ dictation key.`;
+          showVoiceStatus(statusEl, msg);
+          inputEl.focus();
+          return;
+        }
+        stream = null;
+      }
+
+      if (stream) {
+        const startMs = Date.now();
+        let stopped = false;
+        let tickTimer = null;
+        let maxTimer = null;
+
+        const updateRecLabel = () => {
+          const sec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+          const rem = String(sec % 60).padStart(2, '0');
+          buttonEl.textContent = `■ Send 0:${rem}`;
+        };
+        const cleanupStream = () => {
+          clearInterval(tickTimer);
+          clearTimeout(maxTimer);
+          try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+        };
+
+        state.voiceActiveBtn = buttonEl;
+        state.voiceActiveStatusEl = statusEl || null;
+        buttonEl.classList.remove('border-[var(--primary)]', 'text-[var(--primary)]');
+        buttonEl.classList.add('border-[var(--error)]', 'text-[var(--error)]');
+        updateRecLabel();
+        showVoiceStatus(statusEl, '🎙️ Recording your voice — tap ■ Send when finished speaking.');
+
+        // Prefer native MediaRecorder (audio/mp4 on iOS Safari/WKWebView, audio/webm on Chrome)
+        let startedMediaRecorder = false;
+        if (typeof window.MediaRecorder === 'function') {
+          try {
+            const preferred = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/aac'];
+            const chosenMime = typeof window.MediaRecorder.isTypeSupported === 'function'
+              ? (preferred.find(m => window.MediaRecorder.isTypeSupported(m)) || '')
+              : '';
+            const rec = chosenMime
+              ? new window.MediaRecorder(stream, { mimeType: chosenMime })
+              : new window.MediaRecorder(stream);
+            const chunks = [];
+            rec.ondataavailable = (ev) => {
+              if (ev && ev.data && ev.data.size > 0) chunks.push(ev.data);
+            };
+            let shouldSend = false;
+            rec.onstop = async () => {
+              cleanupStream();
+              if (!shouldSend) return;
+              const durationSec = Math.max(0.3, (Date.now() - startMs) / 1000);
+              const rawMime = (rec.mimeType || chosenMime || chunks[0]?.type || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
+              const blob = new Blob(chunks, { type: rawMime });
+              if (!blob.size) {
+                resetVoiceButtonUI(true);
+                showVoiceStatus(statusEl, 'No voice audio captured — tap 🎤 Speak and try again.');
+                return;
+              }
+              try {
+                const data = await blobToBase64(blob);
+                resetVoiceButtonUI(false);
+                onAudioCaptured({ mimeType: rawMime, data, durationSec });
+              } catch (readErr) {
+                resetVoiceButtonUI(true);
+                showVoiceStatus(statusEl, `Could not encode voice (${readErr?.message || 'error'}) — try typing instead.`);
+              }
+            };
+            rec.start();
+            startedMediaRecorder = true;
+
+            const stopAndSend = () => {
+              if (stopped) return;
+              stopped = true;
+              shouldSend = true;
+              buttonEl.textContent = 'Sending…';
+              try { rec.stop(); } catch (_) { cleanupStream(); resetVoiceButtonUI(false); }
+            };
+            const abort = () => {
+              if (stopped) return;
+              stopped = true;
+              shouldSend = false;
+              try { if (rec.state !== 'inactive') rec.stop(); } catch (_) {}
+              cleanupStream();
+            };
+
+            state.voiceMediaSession = { stopAndSend, abort };
+            tickTimer = setInterval(updateRecLabel, 500);
+            maxTimer = setTimeout(() => {
+              if (state.voiceMediaSession?.stopAndSend === stopAndSend) {
+                state.voiceMediaSession = null;
+                stopAndSend();
+              }
+            }, 30000);
+            return;
+          } catch (_) {
+            startedMediaRecorder = false;
+          }
+        }
+
+        // Sub-fallback inside getUserMedia (for older iOS WKWebView without MediaRecorder): 16kHz Mono WAV!
+        if (!startedMediaRecorder) {
+          try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            const ctx = new AC();
+            const src = ctx.createMediaStreamSource(stream);
+            const proc = ctx.createScriptProcessor(4096, 1, 1);
+            const pcmChunks = [];
+            proc.onaudioprocess = (ev) => {
+              if (stopped) return;
+              const ch = ev.inputBuffer.getChannelData(0);
+              pcmChunks.push(new Float32Array(ch));
+            };
+            src.connect(proc);
+            proc.connect(ctx.destination);
+
+            const cleanupPcm = () => {
+              try { proc.disconnect(); } catch (_) {}
+              try { src.disconnect(); } catch (_) {}
+              try { ctx.close(); } catch (_) {}
+              cleanupStream();
+            };
+            const stopAndSend = () => {
+              if (stopped) return;
+              stopped = true;
+              const sampleRate = ctx.sampleRate || 44100;
+              cleanupPcm();
+              const durationSec = Math.max(0.3, (Date.now() - startMs) / 1000);
+              const down = downsampleFloatChunks(pcmChunks, sampleRate, 16000);
+              if (down.length < 400) {
+                resetVoiceButtonUI(true);
+                showVoiceStatus(statusEl, 'No voice audio captured — tap 🎤 Speak and try again.');
+                return;
+              }
+              const wavBuf = encodePcmToWavBuffer(down, 16000);
+              const data = arrayBufferToBase64(wavBuf);
+              resetVoiceButtonUI(false);
+              onAudioCaptured({ mimeType: 'audio/wav', data, durationSec });
+            };
+            const abort = () => {
+              if (stopped) return;
+              stopped = true;
+              cleanupPcm();
+            };
+
+            state.voiceMediaSession = { stopAndSend, abort };
+            tickTimer = setInterval(updateRecLabel, 500);
+            maxTimer = setTimeout(() => {
+              if (state.voiceMediaSession?.stopAndSend === stopAndSend) {
+                state.voiceMediaSession = null;
+                stopAndSend();
+              }
+            }, 30000);
+            return;
+          } catch (err) {
+            cleanupStream();
+            resetVoiceButtonUI(true);
+            showVoiceStatus(statusEl, `Could not start voice recorder (${err?.message || 'error'}) — type your question or tap the iOS keyboard 🎙️ key.`);
+            inputEl.focus();
+            return;
+          }
+        }
+      }
+    }
+
+    // Tier 2: Browser Web Speech API fallback (when no Gemini key yet, OpenAI provider, or no getUserMedia)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      if (statusEl) {
-        statusEl.textContent = 'Voice dictation is not supported in this browser — type your question or use your keyboard microphone.';
-        statusEl.classList.remove('hidden');
-      }
+      const msg = !state.aiKey
+        ? 'Add your Gemini API key in Tools ▾ → AI Key to record voice questions directly on iOS MIDI browsers (or use your keyboard 🎙️ dictation key!).'
+        : 'Voice capture is unavailable in this browser — type your question or tap the iOS keyboard 🎙️ dictation key.';
+      showVoiceStatus(statusEl, msg);
       inputEl.focus();
       return;
     }
 
     let finalText = '';
+    let hadError = false;
     const rec = new SpeechRec();
     rec.lang = 'en-US';
     rec.interimResults = true;
@@ -7714,10 +7979,7 @@ ${baseChart}`,
     buttonEl.textContent = '🎙️ Listening…';
     buttonEl.classList.remove('border-[var(--primary)]', 'text-[var(--primary)]');
     buttonEl.classList.add('border-[var(--error)]', 'text-[var(--error)]');
-    if (statusEl) {
-      statusEl.textContent = 'Listening — speak your question clearly, then pause to send…';
-      statusEl.classList.remove('hidden');
-    }
+    showVoiceStatus(statusEl, 'Listening — speak your question clearly, then pause to send…');
 
     rec.onresult = (ev) => {
       let interim = '';
@@ -7733,20 +7995,21 @@ ${baseChart}`,
     };
 
     rec.onerror = (ev) => {
+      hadError = true;
       const code = ev?.error || 'unknown';
-      stopVoiceDictation();
-      if (statusEl && code !== 'aborted') {
-        statusEl.textContent = code === 'not-allowed'
+      stopVoiceDictation(true);
+      if (code !== 'aborted') {
+        const errMsg = code === 'not-allowed'
           ? 'Microphone permission denied — allow mic access or type your question.'
-          : `Could not hear voice (${code}) — try again or type your question.`;
-        statusEl.classList.remove('hidden');
+          : `Could not hear voice (${code}) — try again or use your keyboard 🎙️ dictation key.`;
+        showVoiceStatus(statusEl, errMsg);
       }
     };
 
     rec.onend = () => {
-      const captured = (finalText || inputEl.value || '').trim();
       const wasThis = state.voiceRecognition === rec;
-      if (wasThis) stopVoiceDictation();
+      const captured = !hadError ? finalText.trim() : '';
+      if (wasThis) stopVoiceDictation(hadError);
       if (captured && typeof onFinalTranscript === 'function') {
         onFinalTranscript(captured);
       }
@@ -7755,11 +8018,9 @@ ${baseChart}`,
     try {
       rec.start();
     } catch (err) {
-      stopVoiceDictation();
-      if (statusEl) {
-        statusEl.textContent = `Could not start microphone (${err.message || 'error'}) — type your question instead.`;
-        statusEl.classList.remove('hidden');
-      }
+      hadError = true;
+      stopVoiceDictation(true);
+      showVoiceStatus(statusEl, `Could not start microphone (${err.message || 'error'}) — type your question instead.`);
     }
   }
 
@@ -7996,11 +8257,12 @@ ${baseChart}`,
     }
   }
 
-  async function sendAskAiTabQuestion(questionOverride = '') {
+  async function sendAskAiTabQuestion(questionOverride = '', voiceAttachment = null) {
     if (state.askAiLoading) return;
     const input = $('askAiInput');
     const q = String(questionOverride || input?.value || '').trim();
-    if (!q) return;
+    const hasAudio = !!(voiceAttachment && voiceAttachment.data && voiceAttachment.mimeType);
+    if (!q && !hasAudio) return;
     if (input) input.value = '';
     stopVoiceDictation();
     stopAiDemoPlayback();
@@ -8016,8 +8278,15 @@ ${baseChart}`,
       state.coachReview = rev;
     }
 
-    state.askAiMessages.push({ role: 'user', text: q });
-    const pendingMsg = { role: 'ai', text: 'Listening to your recording and asking Gemini…', pending: true };
+    const userBubbleText = q || `🎙️ Voice question (${(voiceAttachment.durationSec || 1).toFixed(1)}s)`;
+    state.askAiMessages.push({ role: 'user', text: userBubbleText });
+    const pendingMsg = {
+      role: 'ai',
+      text: hasAudio
+        ? 'Listening to your voice question & piano take with Gemini…'
+        : 'Listening to your recording and asking Gemini…',
+      pending: true,
+    };
     state.askAiMessages.push(pendingMsg);
     state.askAiLoading = true;
     renderAskAiTab();
@@ -8048,6 +8317,7 @@ ${baseChart}`,
       take,
       rev,
       question: q,
+      hasVoiceAudio: hasAudio,
       coachingSong: getActiveCoachingSong(),
       kidMode: getEffectiveProfileId() === 'kid',
     });
@@ -8061,6 +8331,7 @@ ${baseChart}`,
         apiKey: state.aiKey,
         thinkingLevel: 'LOW',
         prompt: fullPrompt,
+        attachments: hasAudio ? [{ mimeType: voiceAttachment.mimeType, data: voiceAttachment.data }] : [],
       });
       finishReply(reply || 'Gemini returned an empty response — try asking again!');
     } catch (err) {
@@ -8068,19 +8339,20 @@ ${baseChart}`,
     }
   }
 
-  async function askAiAboutTake(customQuestion = '') {
+  async function askAiAboutTake(customQuestion = '', voiceAttachment = null) {
     const out = $('coachAiOutput');
     const rev = state.coachReview;
     if (!out || !rev || !rev.ready) return;
     const cleanQ = typeof customQuestion === 'string' ? customQuestion.trim() : '';
+    const hasAudio = !!(voiceAttachment && voiceAttachment.data && voiceAttachment.mimeType);
     if (!state.aiKey) {
       out.textContent = 'Tip: Local Coach already works 100% offline above! To ask Gemini custom questions or get AI coaching on your takes, add your Gemini 4 Hydrogen (or OpenAI) key in Tools ▾ → AI Key (tap Hide Keys ▾ to clear the piano while pasting!).';
       out.classList.remove('hidden');
       return;
     }
-    out.textContent = cleanQ
-      ? `Asking Gemini: “${cleanQ}”…`
-      : 'Listening to your take and thinking like a piano teacher…';
+    out.textContent = hasAudio
+      ? `Listening to your voice question (${(voiceAttachment.durationSec || 1).toFixed(1)}s) & take…`
+      : (cleanQ ? `Asking Gemini: “${cleanQ}”…` : 'Listening to your take and thinking like a piano teacher…');
     out.classList.remove('hidden');
 
     const takePid = rev._profileId || recorder.lastTake?._profileId || getEffectiveProfileId();
@@ -8088,6 +8360,7 @@ ${baseChart}`,
       take: recorder.lastTake,
       rev,
       question: cleanQ,
+      hasVoiceAudio: hasAudio,
       coachingSong: getActiveCoachingSong(),
       kidMode: takePid === 'kid',
     });
@@ -8097,6 +8370,7 @@ ${baseChart}`,
         apiKey: state.aiKey,
         thinkingLevel: 'LOW',
         prompt: fullPrompt,
+        attachments: hasAudio ? [{ mimeType: voiceAttachment.mimeType, data: voiceAttachment.data }] : [],
       });
       renderAiRichReply(out, reply || 'Coach had nothing extra to add right now — keep playing!');
     } catch (err) {
@@ -8493,6 +8767,7 @@ ${baseChart}`,
       inputEl: $('askAiInput'),
       statusEl: $('askAiMicStatus'),
       onFinalTranscript: (transcript) => sendAskAiTabQuestion(transcript),
+      onAudioCaptured: (att) => sendAskAiTabQuestion('', att),
     });
   });
   document.querySelectorAll('.ask-ai-quick-chip').forEach(btn => {
@@ -8592,8 +8867,9 @@ ${baseChart}`,
     toggleVoiceDictation({
       buttonEl: $('coachAiMicBtn'),
       inputEl: $('coachAiQuestionInput'),
-      statusEl: null,
+      statusEl: $('coachAiMicStatus'),
       onFinalTranscript: (transcript) => askAiAboutTake(transcript),
+      onAudioCaptured: (att) => askAiAboutTake('', att),
     });
   });
   $('coachHearYoursBtn').addEventListener('click', () => {

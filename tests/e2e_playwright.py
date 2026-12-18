@@ -1413,8 +1413,10 @@ def run_tests():
         ask_captured = []
         def mock_ask_gemini(route):
             body = json.loads(route.request.post_data or "{}")
-            prompt_txt = body.get("contents", [{}])[0].get("parts", [{}])[0].get("text", "")
-            ask_captured.append(prompt_txt)
+            parts = body.get("contents", [{}])[0].get("parts", [])
+            prompt_txt = next((p.get("text", "") for p in parts if "text" in p), "")
+            inline_att = next((p.get("inline_data") for p in parts if "inline_data" in p), None)
+            ask_captured.append({"text": prompt_txt, "inline": inline_att})
             reply = (
                 "That melody is the Jurassic Park main theme in Bb Major! Here is the full opening phrase with warm left-hand chords:\n"
                 "[DEMO: Jurassic Park Opening (Bb Major) | bpm=84 | notes=Bb4:1, A4:0.5, Bb4:1.5, F4:1, Eb4:1 | chords=Bb:2, Eb:2, F7:1]\n"
@@ -1424,19 +1426,30 @@ def run_tests():
             route.fulfill(status=200, content_type="application/json", body=json.dumps(resp))
 
         ask_page.route("**/generativelanguage.googleapis.com/**", mock_ask_gemini)
-        # Inject mock SpeechRecognition for headless voice dictation verification
+        # Simulate iOS MIDI Browser (WKWebView): NO SpeechRecognition, YES getUserMedia + MediaRecorder (audio/mp4)
         ask_page.add_init_script("""
-          window.SpeechRecognition = class MockSpeechRecognition {
-            start() {
-              setTimeout(() => {
-                if (this.onresult) {
-                  this.onresult({ results: [{ 0: { transcript: 'What song is this melody from and play the section for me?' }, isFinal: true }] });
-                }
-                if (this.onend) this.onend();
-              }, 60);
+          delete window.SpeechRecognition;
+          delete window.webkitSpeechRecognition;
+          if (!navigator.mediaDevices) {
+            Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
+          }
+          navigator.mediaDevices.getUserMedia = async () => ({
+            getTracks: () => [{ stop: () => {} }],
+          });
+          window.MediaRecorder = class MockIosMediaRecorder {
+            static isTypeSupported(t) { return t === 'audio/mp4'; }
+            constructor(stream, opts) {
+              this.mimeType = (opts && opts.mimeType) || 'audio/mp4';
+              this.state = 'inactive';
             }
-            stop() { if (this.onend) this.onend(); }
-            abort() {}
+            start() { this.state = 'recording'; }
+            stop() {
+              this.state = 'inactive';
+              if (this.ondataavailable) {
+                this.ondataavailable({ data: new Blob(['fake-ios-m4a-voice-question'], { type: this.mimeType }) });
+              }
+              if (this.onstop) this.onstop();
+            }
           };
         """)
         ask_page.goto(url, wait_until="domcontentloaded")
@@ -1476,12 +1489,16 @@ def run_tests():
         assert ask_page.locator("#askAiTakeNotesPreview").is_visible()
         assert "-1, +1, -5, -2" in ask_page.locator("#askAiTakeMetaLine").inner_text()
 
-        # Test Voice Dictation via #askAiMicBtn -> auto-submits to Gemini with melody notes & contour!
+        # Test iOS-compatible Voice Capture via #askAiMicBtn (Tap Speak -> Tap Send -> inline_data audio/mp4 to Gemini!)
+        ask_page.locator("#askAiMicBtn").click()
+        ask_page.wait_for_function("() => document.getElementById('askAiMicBtn').textContent.includes('Send')", timeout=3000)
         ask_page.locator("#askAiMicBtn").click()
         ask_page.wait_for_selector("#askAiThread .ai-demo-card button[data-ai-demo-play]", timeout=5000)
         assert len(ask_captured) == 1
-        assert "What song is this melody from and play the section for me?" in ask_captured[0]
-        assert "-1, +1, -5, -2" in ask_captured[0]
+        assert ask_captured[0]["inline"] is not None, "iOS MIDI Browser mic must send inline_data audio attachment to Gemini"
+        assert ask_captured[0]["inline"]["mime_type"] == "audio/mp4"
+        assert "-1, +1, -5, -2" in ask_captured[0]["text"]
+        assert "Voice question" in ask_page.locator("#askAiThread").inner_text()
         assert "Jurassic Park Opening (Bb Major)" in ask_page.locator("#askAiThread .ai-demo-card").first.inner_text()
         # Click ▶ Play Section and verify live Stop state, then stop cleanly
         play_sec_btn = ask_page.locator("#askAiThread .ai-demo-card button[data-ai-demo-play]").first
@@ -1499,7 +1516,7 @@ def run_tests():
         ask_page.locator("#askAiInput").press("Enter")
         ask_page.wait_for_function("() => document.querySelectorAll('#askAiThread > div').length >= 4", timeout=5000)
         assert len(ask_captured) == 2
-        assert "What chords go with that?" in ask_captured[1]
+        assert "What chords go with that?" in ask_captured[1]["text"]
         ask_page.screenshot(path=f"{SCREENSHOT_DIR}/14_ask_ai_collapsed_keys.png", full_page=False)
 
         # Mobile 390x844 overflow check on Ask AI tab
@@ -1508,7 +1525,7 @@ def run_tests():
         ask_mobile_ov = assert_no_overflow(ask_page, "Mobile Ask AI (390x844)")
         ask_page.screenshot(path=f"{SCREENSHOT_DIR}/15_ask_ai_mobile.png", full_page=False)
         ask_page.close()
-        print(f"  PASS  Section 12: Dedicated Ask AI Tab + Playable Section Cards + Voice Dictation + Collapsible Piano Keys (mobile={ask_mobile_ov}px)")
+        print(f"  PASS  Section 12: Dedicated Ask AI Tab + iOS Multimodal Voice Mic + Playable Section Cards + Collapsible Piano Keys (mobile={ask_mobile_ov}px)")
 
         browser.close()
 

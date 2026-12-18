@@ -1986,7 +1986,7 @@ export function summarizeTakeForAiPrompt(take, rev = null) {
  * user question (spoken via 🎤 mic or typed: "What song is this?", "What's the
  * next note?", "What chords fit?") AND the default 1-click Coach review.
  */
-export function buildTakeAiQuestionPrompt({ take = null, rev = null, question = '', coachingSong = null, kidMode = false } = {}) {
+export function buildTakeAiQuestionPrompt({ take = null, rev = null, question = '', hasVoiceAudio = false, coachingSong = null, kidMode = false } = {}) {
   const cleanQuestion = String(question || '')
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -2022,12 +2022,13 @@ export function buildTakeAiQuestionPrompt({ take = null, rev = null, question = 
     rev?.scores ? `- Scores: Groove ${rev.scores.groove}%, Smooth Hands ${rev.scores.smooth}%, Balance ${rev.scores.balance}%, Pedal ${rev.scores.pedal}%` : '',
   ].filter(Boolean).join('\n');
 
-  if (cleanQuestion) {
+  if (cleanQuestion || hasVoiceAudio) {
     const role = kidMode
       ? 'You are a warm, playful piano teacher helping a 7-year-old inspect what they just recorded on the piano. Answer their exact question clearly in 3-4 short sentences.'
       : 'You are an expert pianist, musicologist, and warm piano coach. The user just recorded themselves playing on their digital piano and asked you a specific question about their recording.';
     const guidance = [
       'Answer their exact question directly and concisely (3-5 clear sentences, plain English, no fluff):',
+      hasVoiceAudio ? '- Listen closely to the attached voice audio clip containing the user\'s spoken question, briefly echo what they asked in the first sentence, and answer it directly.' : '',
       '- If they ask what song it is or what it sounds like, match the Top Melody Line, Melodic Semitone Contour (even if transposed to another key!), rhythm, and chords to the most likely song(s) and mention the key.',
       '- If they ask for the next note(s) in the melody, give the exact playable next notes with octave numbers (e.g. E5, D#5, C5, A4) so the app turns them into tap-to-hear piano pills.',
       '- If they ask what chords go along with it, suggest concrete playable chord symbols and left-hand voicings (e.g. Am, F, C4–E4–G4, G7) lined up with their melody notes or timestamps (e.g. 0:02).',
@@ -2035,9 +2036,13 @@ export function buildTakeAiQuestionPrompt({ take = null, rev = null, question = 
       '- Whenever demonstrating how a melody, missing notes, continuation, or chord section sounds (or when asked to play it), include 1 or 2 inline playable section cards on their own line using this exact syntax:',
       '  [DEMO: Section Title | bpm=84 | notes=Bb4:1, A4:0.5, Bb4:1.5, F4:1, Eb4:1 | chords=Bb:2, Eb:2, F7:1]',
       '  Rules for [DEMO: ...]: use note:beats (e.g. Bb4:1, E5:0.5, R:0.5 for rest, or C4+E4+G4:2 for simultaneous notes) and optional chords=Symbol:beats (e.g. Bb:2, Gm7:2, F7:2). Keep each section concise (4-16 notes) and musically accurate so the user can tap Play Section right on screen!',
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 
-    return `${role}\n${guidance}\n\nUser's Question: "${cleanQuestion}"\n\n${takeDataBlock}`;
+    const qBlock = cleanQuestion
+      ? `User's Question: "${cleanQuestion}"${hasVoiceAudio ? ' (also see attached voice audio clip)' : ''}`
+      : "User's Question: [Spoken in the attached voice audio clip — listen carefully and answer their spoken question!]";
+
+    return `${role}\n${guidance}\n\n${qBlock}\n\n${takeDataBlock}`;
   }
 
   const rolePrompt = kidMode
