@@ -1875,4 +1875,319 @@ export function matchTargetNotes(activeNotes, targetChordSym, targetExactNotes =
   return { matched: false, reason: 'no_target' };
 }
 
+// ----------------------------------------------------------------------------
+// 7. RECORDED TAKE NOTE-BY-NOTE & MELODY CONTOUR SERIALIZER FOR GEMINI Q&A
+// ----------------------------------------------------------------------------
+
+/**
+ * Serialize a recorded MIDI take into exact chronological notes/chords, timing,
+ * top-voice melody notes, and transposition-invariant semitone contour so Gemini
+ * can recognize songs, predict next melody notes, and suggest matching chords.
+ */
+export function summarizeTakeForAiPrompt(take, rev = null) {
+  const events = Array.isArray(take?.events) ? take.events : [];
+  const noteOns = events
+    .filter(e => e && e.type === 'noteOn' && Number.isFinite(e.midi) && Number.isFinite(e.t))
+    .sort((a, b) => (a.t - b.t) || (a.midi - b.midi));
+  const noteOffs = events
+    .filter(e => e && e.type === 'noteOff' && Number.isFinite(e.midi) && Number.isFinite(e.t))
+    .sort((a, b) => a.t - b.t);
+
+  if (!noteOns.length) {
+    return {
+      stepCount: 0,
+      playingStyle: 'empty',
+      pitchRange: '',
+      noteTimelineText: '',
+      melodyNotesText: '',
+      melodyIntervalsText: '',
+    };
+  }
+
+  const keyEst = rev?.telemetry?.keyEstimate || { root: 0, mode: 'maj' };
+  const flat = useFlats(keyEst.root ?? 0, keyEst.mode || 'maj');
+
+  // Pair each noteOn with its matching noteOff (or next onset fallback)
+  const usedOff = new Set();
+  const paired = noteOns.map((on, idx) => {
+    let endMs = null;
+    for (let j = 0; j < noteOffs.length; j++) {
+      if (usedOff.has(j)) continue;
+      if (noteOffs[j].midi === on.midi && noteOffs[j].t >= on.t) {
+        usedOff.add(j);
+        endMs = noteOffs[j].t;
+        break;
+      }
+    }
+    if (endMs === null) {
+      const nextOn = noteOns[idx + 1];
+      endMs = nextOn ? Math.max(on.t + 120, Math.min(on.t + 1200, nextOn.t)) : (on.t + 500);
+    }
+    const durSec = Math.max(0.08, Math.min(4.0, (endMs - on.t) / 1000));
+    return { midi: Math.round(on.midi), tMs: Math.max(0, on.t), durSec };
+  });
+
+  // Group simultaneous attacks within 65ms into chronological steps
+  const steps = [];
+  for (const n of paired) {
+    const last = steps[steps.length - 1];
+    if (last && (n.tMs - last.tMs) <= 65 && !last.midis.includes(n.midi)) {
+      last.midis.push(n.midi);
+      last.durSec = Math.max(last.durSec, n.durSec);
+    } else {
+      steps.push({ tMs: n.tMs, durSec: n.durSec, midis: [n.midi] });
+    }
+  }
+  steps.forEach(s => s.midis.sort((a, b) => a - b));
+
+  const capped = steps.slice(0, 64);
+  const singleSteps = capped.filter(s => s.midis.length === 1).length;
+  const chordSteps = capped.filter(s => s.midis.length >= 3).length;
+  const playingStyle = singleSteps >= capped.length * 0.72
+    ? 'single-note melody'
+    : (chordSteps >= capped.length * 0.6 ? 'chord progression' : 'melody + chords / two-hand');
+
+  const allMidis = paired.map(n => n.midi);
+  const minMidi = Math.min(...allMidis);
+  const maxMidi = Math.max(...allMidis);
+  const pitchRange = `${midiName(minMidi, flat)}–${midiName(maxMidi, flat)}`;
+
+  const noteTimelineText = capped
+    .map(s => {
+      const tSec = (s.tMs / 1000).toFixed(2);
+      const dur = s.durSec.toFixed(1);
+      const label = s.midis.length === 1
+        ? midiName(s.midis[0], flat)
+        : `[${s.midis.map(m => midiName(m, flat)).join('+')}]`;
+      return `${tSec}s: ${label} (${dur}s)`;
+    })
+    .join(' → ');
+
+  const topMidis = capped.map(s => s.midis[s.midis.length - 1]);
+  const melodyNotesText = topMidis.map(m => midiName(m, flat)).join(', ');
+  const intervals = [];
+  for (let i = 1; i < topMidis.length; i++) {
+    const diff = topMidis[i] - topMidis[i - 1];
+    intervals.push(diff > 0 ? `+${diff}` : `${diff}`);
+  }
+
+  return {
+    stepCount: capped.length,
+    playingStyle,
+    pitchRange,
+    noteTimelineText,
+    melodyNotesText,
+    melodyIntervalsText: intervals.join(', '),
+  };
+}
+
+/**
+ * Build the Gemini prompt for a recorded MIDI take — supports BOTH a specific
+ * user question (spoken via 🎤 mic or typed: "What song is this?", "What's the
+ * next note?", "What chords fit?") AND the default 1-click Coach review.
+ */
+export function buildTakeAiQuestionPrompt({ take = null, rev = null, question = '', coachingSong = null, kidMode = false } = {}) {
+  const cleanQuestion = String(question || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 320);
+
+  const summary = summarizeTakeForAiPrompt(take, rev);
+  const spotSummary = (rev?.sections || [])
+    .filter(s => s.kind !== 'good')
+    .map(s => `- ${s.label}: ${s.caption}`)
+    .join('\n') || '- No major stumbles detected';
+
+  const songCtx = coachingSong
+    ? `${coachingSong.title}${coachingSong.keyLabel ? ` (${coachingSong.keyLabel}, ~${coachingSong.bpm} BPM)` : ''}`
+    : 'Not specified';
+  const expectedLine = coachingSong?.bars?.length
+    ? `\n- Expected Song Progression: ${coachingSong.bars.slice(0, 32).map(b => b.symbol).join(' | ')}`
+    : '';
+  const timelineLine = rev?.chordTimelineText || rev?.chordTrail || 'n/a (melody / single notes)';
+  const keyLabel = rev?.telemetry?.keyEstimate?.label || 'Unknown';
+  const bpm = rev?.bpm || 90;
+  const noteCount = rev?.noteCount || take?.noteCount || summary.stepCount;
+
+  const takeDataBlock = [
+    'Recorded Piano Take Data:',
+    `- Playing Style Detected: ${summary.playingStyle} (${noteCount} notes, range ${summary.pitchRange || 'n/a'})`,
+    `- Exact Chronological Notes & Timing: ${summary.noteTimelineText || 'n/a'}`,
+    `- Top Melody Line: ${summary.melodyNotesText || 'n/a'}`,
+    `- Melodic Semitone Contour (transposition-invariant): ${summary.melodyIntervalsText || 'n/a'}`,
+    `- Detected Key Estimate: ${keyLabel} (~${bpm} BPM)`,
+    `- Detected Chords Timeline: ${timelineLine}`,
+    `- Song Context: ${songCtx}${expectedLine}`,
+    rev?.scores ? `- Scores: Groove ${rev.scores.groove}%, Smooth Hands ${rev.scores.smooth}%, Balance ${rev.scores.balance}%, Pedal ${rev.scores.pedal}%` : '',
+  ].filter(Boolean).join('\n');
+
+  if (cleanQuestion) {
+    const role = kidMode
+      ? 'You are a warm, playful piano teacher helping a 7-year-old inspect what they just recorded on the piano. Answer their exact question clearly in 3-4 short sentences.'
+      : 'You are an expert pianist, musicologist, and warm piano coach. The user just recorded themselves playing on their digital piano and asked you a specific question about their recording.';
+    const guidance = [
+      'Answer their exact question directly and concisely (3-5 clear sentences, plain English, no fluff):',
+      '- If they ask what song it is or what it sounds like, match the Top Melody Line, Melodic Semitone Contour (even if transposed to another key!), rhythm, and chords to the most likely song(s) and mention the key.',
+      '- If they ask for the next note(s) in the melody, give the exact playable next notes with octave numbers (e.g. E5, D#5, C5, A4) so the app turns them into tap-to-hear piano pills.',
+      '- If they ask what chords go along with it, suggest concrete playable chord symbols and left-hand voicings (e.g. Am, F, C4–E4–G4, G7) lined up with their melody notes or timestamps (e.g. 0:02).',
+      '- Format all note names with octaves (like E5), chord symbols (like Am7), voicings (like C4–E4–G4), and timestamps (like 0:03) cleanly so they become interactive clickable pills.',
+      '- Whenever demonstrating how a melody, missing notes, continuation, or chord section sounds (or when asked to play it), include 1 or 2 inline playable section cards on their own line using this exact syntax:',
+      '  [DEMO: Section Title | bpm=84 | notes=Bb4:1, A4:0.5, Bb4:1.5, F4:1, Eb4:1 | chords=Bb:2, Eb:2, F7:1]',
+      '  Rules for [DEMO: ...]: use note:beats (e.g. Bb4:1, E5:0.5, R:0.5 for rest, or C4+E4+G4:2 for simultaneous notes) and optional chords=Symbol:beats (e.g. Bb:2, Gm7:2, F7:2). Keep each section concise (4-16 notes) and musically accurate so the user can tap Play Section right on screen!',
+    ].join('\n');
+
+    return `${role}\n${guidance}\n\nUser's Question: "${cleanQuestion}"\n\n${takeDataBlock}`;
+  }
+
+  const rolePrompt = kidMode
+    ? 'You are a warm, playful piano teacher coaching a 7-year-old. Use High/Low instead of Left/Right, celebrate one specific win first, and give one fun 3-try mission in 3 short sentences.'
+    : 'You are a warm, encouraging piano teacher using External Focus of Attention (focus on desired sound, resonance, and phrase shape, not finger anatomy). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
+
+  return `${rolePrompt}\n\n${takeDataBlock}\n- Local Coach Win: ${rev?.win || ''}\n- Primary Focus: ${rev?.primaryFocus?.title || 'None'} — ${rev?.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
+}
+
+const AI_DEMO_PC_MAP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+function parseDemoNoteTokenToMidi(rawTok) {
+  const s = String(rawTok || '').trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+  const m = s.match(/^([A-Ga-g])([#b]?)(-?\d)$/);
+  if (!m) return null;
+  let pc = AI_DEMO_PC_MAP[m[1].toUpperCase()];
+  if (m[2] === '#') pc += 1;
+  else if (m[2] === 'b') pc -= 1;
+  const oct = Number(m[3]);
+  const midi = (oct + 1) * 12 + pc;
+  if (!Number.isFinite(midi) || midi < 21 || midi > 108) return null;
+  return midi;
+}
+
+/**
+ * Parse inline `[DEMO: Title | bpm=84 | notes=Bb4:1, A4:0.5, ... | chords=Bb:2, Eb:2]`
+ * blocks from a Gemini reply into ordered text + playable musical section cards.
+ */
+export function parseAiPlayableDemos(rawText) {
+  const text = String(rawText || '');
+  if (!text) return [];
+  const segments = [];
+  const regex = /\[DEMO:\s*([^\]]+)\]/gi;
+  let lastIdx = 0;
+  let match;
+
+  while ((match = regex.exec(text)) !== null) {
+    const before = text.slice(lastIdx, match.index).trim();
+    if (before) segments.push({ type: 'text', text: before });
+
+    const body = match[1].trim();
+    const parts = body.split('|').map(p => p.trim()).filter(Boolean);
+    let title = 'Playable Section';
+    let bpm = 86;
+    let notesSpec = '';
+    let chordsSpec = '';
+
+    parts.forEach((part, idx) => {
+      const bpmMatch = part.match(/^bpm\s*[:=]\s*(\d+(?:\.\d+)?)$/i);
+      const notesMatch = part.match(/^(?:notes|melody)\s*[:=]\s*(.+)$/i);
+      const chordsMatch = part.match(/^chords\s*[:=]\s*(.+)$/i);
+      if (bpmMatch) {
+        bpm = Math.max(45, Math.min(160, Math.round(Number(bpmMatch[1]) || 86)));
+      } else if (notesMatch) {
+        notesSpec = notesMatch[1].trim();
+      } else if (chordsMatch) {
+        chordsSpec = chordsMatch[1].trim();
+      } else if (idx === 0) {
+        title = part.replace(/^["']|["']$/g, '').replace(/[<>]/g, '').slice(0, 72) || 'Playable Section';
+      }
+    });
+
+    const events = [];
+    const noteLabels = [];
+    const chordLabels = [];
+    let melodyBeat = 0;
+    let chordBeat = 0;
+
+    if (notesSpec) {
+      const tokens = notesSpec.split(/[,;]+|\s+(?=[A-Ga-gR])/).map(t => t.trim()).filter(Boolean);
+      for (const tok of tokens) {
+        if (events.length >= 64) break;
+        const cleaned = tok.replace(/^\[|\]$/g, '');
+        const [pitchPart, durPart] = cleaned.split(':');
+        const dur = Math.max(0.25, Math.min(8, Number(durPart) || 1));
+        const pTrim = String(pitchPart || '').trim();
+        if (/^(r|rest)$/i.test(pTrim)) {
+          melodyBeat += dur;
+          continue;
+        }
+        const midis = pTrim
+          .split(/[+\-–]/)
+          .map(parseDemoNoteTokenToMidi)
+          .filter(m => m !== null);
+        if (midis.length) {
+          events.push({
+            beat: Number(melodyBeat.toFixed(4)),
+            dur: Number(dur.toFixed(4)),
+            midis: [...new Set(midis)].sort((a, b) => a - b),
+            hand: 'rh',
+            label: pTrim,
+          });
+          noteLabels.push(pTrim);
+          melodyBeat += dur;
+        }
+      }
+    }
+
+    if (chordsSpec) {
+      const cTokens = chordsSpec.split(/[,;]+/).map(t => t.trim()).filter(Boolean);
+      for (const tok of cTokens) {
+        if (chordLabels.length >= 24) break;
+        const [symRaw, durPart] = tok.split(':');
+        const dur = Math.max(0.5, Math.min(8, Number(durPart) || 2));
+        const sym = String(symRaw || '').trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+        const parsed = parseChordSymbol(sym);
+        if (parsed) {
+          const voiced = buildVoicing(parsed.root, parsed.q, 0, 48);
+          const bassMidi = parsed.bass !== undefined && parsed.bass !== parsed.root
+            ? (36 + ((parsed.bass + 12) % 12))
+            : null;
+          const midis = bassMidi !== null && !voiced.includes(bassMidi)
+            ? [bassMidi, ...voiced].sort((a, b) => a - b)
+            : voiced;
+          events.push({
+            beat: Number(chordBeat.toFixed(4)),
+            dur: Number(dur.toFixed(4)),
+            midis,
+            hand: 'lh',
+            label: sym,
+          });
+          chordLabels.push(sym);
+          chordBeat += dur;
+        }
+      }
+    }
+
+    if (events.length > 0) {
+      events.sort((a, b) => (a.beat - b.beat) || (a.hand === 'lh' ? -1 : 1));
+      const totalBeats = Math.max(melodyBeat, chordBeat, 1);
+      segments.push({
+        type: 'demo',
+        title,
+        bpm,
+        notesLabel: noteLabels.join(' → '),
+        chordsLabel: chordLabels.join(' · '),
+        events,
+        totalBeats: Number(totalBeats.toFixed(4)),
+      });
+    } else {
+      // Fall back to keeping raw text if the tag had no parseable notes/chords
+      segments.push({ type: 'text', text: match[0] });
+    }
+
+    lastIdx = regex.lastIndex;
+  }
+
+  const after = text.slice(lastIdx).trim();
+  if (after) segments.push({ type: 'text', text: after });
+  return segments;
+}
+
 

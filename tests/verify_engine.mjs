@@ -1472,6 +1472,9 @@ import {
   parseAndValidateAiEtude,
   simplifySongForLevel,
   matchTargetNotes,
+  summarizeTakeForAiPrompt,
+  buildTakeAiQuestionPrompt,
+  parseAiPlayableDemos,
 } from '../src/coach.js';
 
 console.log('\n13. Phase 3: Gemini 4 Hydrogen JSON Mode, 4-Bar Micro-Etude & Song Simplifier');
@@ -3747,6 +3750,66 @@ test('17.14 SoundEngine stopScheduledVoices cancelAndHoldAtTime & hammerSrc trac
   const voice = se.buildGrandPianoVoice(mockCtx, 60, 0.85, 1.0, 1.0, false);
   assert.equal(voice.oscs.length, 5, 'Grand piano voice must track all 4 oscillators plus hammerSrc');
   assert.equal(voice.oscs[4]._isHammer, true, '5th tracked source must be hammerSrc');
+});
+
+console.log('\n18. Dedicated Record & Ask AI Tab (Melody Contour Serializer & Custom Gemini Q&A Prompt)');
+
+test('18.1 summarizeTakeForAiPrompt & buildTakeAiQuestionPrompt capture exact melody notes, transposition-invariant contour & custom user questions', () => {
+  // Jurassic Park opening motif in Bb Major: Bb4 (70) -> A4 (69) -> Bb4 (70) -> F4 (65) -> Eb4 (63)
+  const jpTake = {
+    durationMs: 3200,
+    noteCount: 5,
+    events: [
+      { t: 0, type: 'noteOn', midi: 70, vel: 88 }, { t: 450, type: 'noteOff', midi: 70 },
+      { t: 500, type: 'noteOn', midi: 69, vel: 82 }, { t: 950, type: 'noteOff', midi: 69 },
+      { t: 1000, type: 'noteOn', midi: 70, vel: 90 }, { t: 1900, type: 'noteOff', midi: 70 },
+      { t: 2000, type: 'noteOn', midi: 65, vel: 85 }, { t: 2450, type: 'noteOff', midi: 65 },
+      { t: 2500, type: 'noteOn', midi: 63, vel: 84 }, { t: 3100, type: 'noteOff', midi: 63 },
+    ],
+  };
+  const rev = analyzeMidiTake(jpTake);
+  const sum = summarizeTakeForAiPrompt(jpTake, rev);
+  assert.equal(sum.playingStyle, 'single-note melody');
+  assert.equal(sum.stepCount, 5);
+  assert.equal(sum.melodyIntervalsText, '-1, +1, -5, -2', 'Must emit exact transposition-invariant semitone contour');
+  assert.ok(sum.noteTimelineText.includes('0.00s:') && sum.noteTimelineText.includes('2.50s:'));
+
+  const qPrompt = buildTakeAiQuestionPrompt({
+    take: jpTake,
+    rev,
+    question: 'What song is this melody from and what chords go with it?',
+  });
+  assert.ok(qPrompt.includes('User\'s Question: "What song is this melody from and what chords go with it?"'));
+  assert.ok(qPrompt.includes('-1, +1, -5, -2'));
+  assert.ok(qPrompt.includes('single-note melody'));
+
+  const defaultReviewPrompt = buildTakeAiQuestionPrompt({ take: jpTake, rev, question: '' });
+  assert.ok(defaultReviewPrompt.includes('External Focus of Attention'));
+  assert.ok(defaultReviewPrompt.includes('Melodic Semitone Contour'));
+  assert.ok(qPrompt.includes('[DEMO:'), 'Custom question prompt must teach Gemini the inline [DEMO: ...] playable section format');
+});
+
+test('18.2 parseAiPlayableDemos parses inline playable melody+chord sections, rests & simultaneous voicings cleanly', () => {
+  const reply = [
+    'This is the Jurassic Park main theme in Bb Major!',
+    '[DEMO: Jurassic Park Theme (Bb Major) | bpm=84 | notes=Bb4:1, A4:0.5, Bb4:1.5, R:0.5, F4:1, Eb4:1 | chords=Bb:2, Eb:2, F7:1.5]',
+    'Notice how Bb4 drops a half step to A4 and leaps down to F4.',
+    '[DEMO: Two-Note Harmony | bpm=90 | notes=D4+F4:2, C4+Eb4:2]',
+  ].join('\n');
+  const segs = parseAiPlayableDemos(reply);
+  assert.equal(segs.length, 4, 'Should preserve alternating text and playable demo sections');
+  assert.equal(segs[0].type, 'text');
+  assert.equal(segs[1].type, 'demo');
+  assert.equal(segs[1].title, 'Jurassic Park Theme (Bb Major)');
+  assert.equal(segs[1].bpm, 84);
+  const rhEvents = segs[1].events.filter(e => e.hand === 'rh');
+  const lhEvents = segs[1].events.filter(e => e.hand === 'lh');
+  assert.equal(rhEvents.length, 5, 'Should parse 5 melody notes and skip the R:0.5 rest while advancing beat');
+  assert.equal(rhEvents[0].midis[0], 70); // Bb4
+  assert.equal(rhEvents[3].beat, 3.5, 'Rest R:0.5 must shift F4 beat from 3.0 to 3.5');
+  assert.equal(lhEvents.length, 3, 'Should voice all 3 LH chords (Bb, Eb, F7)');
+  assert.equal(segs[3].type, 'demo');
+  assert.deepEqual(segs[3].events[0].midis, [62, 65], 'Simultaneous notes D4+F4 must parse as a 2-note chord');
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);

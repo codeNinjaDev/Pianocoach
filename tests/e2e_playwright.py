@@ -1034,17 +1034,17 @@ def run_tests():
         mobile_page.locator('.jam-sub-btn[data-jam-sub="wheel"]').click()
         ov["jam_wheel"] = assert_no_overflow(mobile_page, "Chord Wheel (390x844)")
 
-        # Round 3: Verify 6-tab 2x3 Mobile Nav Grid + all 6 Mobile Theory States (19 mobile views total)
+        # Verify 7-tab Mobile Nav Grid (2x3 + full-width Ask AI bar) + Mobile Theory States
         mobile_tabs = mobile_page.locator(".main-tab-btn")
-        assert mobile_tabs.count() == 6, f"Expected 6 main nav tabs, got {mobile_tabs.count()}"
+        assert mobile_tabs.count() == 7, f"Expected 7 main nav tabs, got {mobile_tabs.count()}"
         nav_xs, nav_ys = set(), set()
-        for idx in range(6):
+        for idx in range(7):
             tb = mobile_tabs.nth(idx)
             assert_touch_target(tb, f"mobile main-tab-btn[{idx}]")
             box = tb.bounding_box()
             nav_xs.add(round(box["x"] / 10) * 10)
             nav_ys.add(round(box["y"] / 10) * 10)
-        assert len(nav_xs) == 3 and len(nav_ys) == 2, f"Expected 2x3 mobile nav grid, got cols={len(nav_xs)}, rows={len(nav_ys)}"
+        assert len(nav_xs) == 3 and len(nav_ys) == 3, f"Expected 3-col x 3-row mobile nav grid, got cols={len(nav_xs)}, rows={len(nav_ys)}"
 
         # Mobile Theory View 14: theory_lessons
         mobile_page.locator('.main-tab-btn[data-tab="theory"]').click()
@@ -1117,12 +1117,12 @@ def run_tests():
         th_page.goto(url, wait_until="domcontentloaded")
         th_page.wait_for_selector("#pianoKeys button")
 
-        # 11a. Top Nav order (6 tabs, Theory immediately after Course, single row on desktop)
+        # 11a. Top Nav order (7 tabs, single row on desktop)
         nav_btns = th_page.locator(".main-tab-btn")
-        assert nav_btns.count() == 6
-        tab_order = [nav_btns.nth(i).get_attribute("data-tab") for i in range(6)]
-        assert tab_order == ["handel", "coach", "theory", "sheet", "audio", "jam"], f"Unexpected tab order: {tab_order}"
-        desktop_nav_ys = {round(nav_btns.nth(i).bounding_box()["y"] / 8) * 8 for i in range(6)}
+        assert nav_btns.count() == 7
+        tab_order = [nav_btns.nth(i).get_attribute("data-tab") for i in range(7)]
+        assert tab_order == ["handel", "coach", "theory", "sheet", "audio", "jam", "ask"], f"Unexpected tab order: {tab_order}"
+        desktop_nav_ys = {round(nav_btns.nth(i).bounding_box()["y"] / 8) * 8 for i in range(7)}
         assert len(desktop_nav_ys) == 1, f"Expected single-row desktop nav, got rows={len(desktop_nav_ys)}"
 
         # 11b. Auto-hide #pianoDock on Theory, Peek Piano toggle + live touch audio, auto-restore on other tabs, zero Silent Mode clutter
@@ -1380,7 +1380,7 @@ def run_tests():
         th_tab.on("console", lambda msg: errors.append(f"THEORY TABLET CONSOLE ERROR: {msg.text}") if msg.type == "error" else None)
         th_tab.goto(url, wait_until="domcontentloaded")
         th_tab.wait_for_selector("#pianoKeys button")
-        tab_nav_ys = {round(th_tab.locator(".main-tab-btn").nth(i).bounding_box()["y"] / 8) * 8 for i in range(6)}
+        tab_nav_ys = {round(th_tab.locator(".main-tab-btn").nth(i).bounding_box()["y"] / 8) * 8 for i in range(7)}
         assert len(tab_nav_ys) == 1, f"Expected single-row tablet nav, got rows={len(tab_nav_ys)}"
         th_tab.locator('.main-tab-btn[data-tab="theory"]').click()
         assert not th_tab.locator("#pianoDock").is_visible()
@@ -1402,6 +1402,113 @@ def run_tests():
         th_tab.close()
 
         print("  PASS  Section 11: Dedicated Music Theory & Anki SM-2 Tab (Desktop/Tablet/Mobile, 15 r3_*.png screenshots, Offline Audio & Kid Isolation)")
+
+        # =====================================================================
+        # 12. Dedicated Record & Ask AI Tab + Voice Dictation + Collapsible Piano Keys
+        # =====================================================================
+        ask_page = browser.new_page(viewport={"width": 1180, "height": 820})
+        ask_page.on("pageerror", lambda err: errors.append(f"ASK AI PAGEERROR: {err}"))
+        ask_page.on("console", lambda msg: errors.append(f"ASK AI CONSOLE ERROR: {msg.text}") if msg.type == "error" else None)
+
+        ask_captured = []
+        def mock_ask_gemini(route):
+            body = json.loads(route.request.post_data or "{}")
+            prompt_txt = body.get("contents", [{}])[0].get("parts", [{}])[0].get("text", "")
+            ask_captured.append(prompt_txt)
+            reply = (
+                "That melody is the Jurassic Park main theme in Bb Major! Here is the full opening phrase with warm left-hand chords:\n"
+                "[DEMO: Jurassic Park Opening (Bb Major) | bpm=84 | notes=Bb4:1, A4:0.5, Bb4:1.5, F4:1, Eb4:1 | chords=Bb:2, Eb:2, F7:1]\n"
+                "The next notes continue with F4, G4, and A4 over Bb and F7 (try Bb2–F3–D4)."
+            )
+            resp = {"candidates": [{"content": {"parts": [{"text": reply}]}}]}
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(resp))
+
+        ask_page.route("**/generativelanguage.googleapis.com/**", mock_ask_gemini)
+        # Inject mock SpeechRecognition for headless voice dictation verification
+        ask_page.add_init_script("""
+          window.SpeechRecognition = class MockSpeechRecognition {
+            start() {
+              setTimeout(() => {
+                if (this.onresult) {
+                  this.onresult({ results: [{ 0: { transcript: 'What song is this melody from and play the section for me?' }, isFinal: true }] });
+                }
+                if (this.onend) this.onend();
+              }, 60);
+            }
+            stop() { if (this.onend) this.onend(); }
+            abort() {}
+          };
+        """)
+        ask_page.goto(url, wait_until="domcontentloaded")
+        ask_page.wait_for_selector("#pianoKeys button")
+
+        # Test collapsible piano dock (Hide Keys / Show Keys) before opening Settings!
+        dock_expanded_h = ask_page.locator("#pianoDock").bounding_box()["height"]
+        assert ask_page.locator("#pianoStage").is_visible()
+        ask_page.locator("#pianoCollapseBtn").click()
+        assert ask_page.locator("#pianoStage").is_hidden(), "#pianoStage must collapse when Hide Keys is clicked"
+        assert ask_page.locator("#waterfallBtn").is_hidden(), "Key-specific dock controls should also hide when keys are minimized"
+        assert "Show Keys" in ask_page.locator("#pianoCollapseBtn").inner_text()
+        dock_collapsed_h = ask_page.locator("#pianoDock").bounding_box()["height"]
+        assert dock_collapsed_h < dock_expanded_h - 80, f"Collapsed dock ({dock_collapsed_h}px) must shrink significantly vs expanded ({dock_expanded_h}px)"
+
+        # Open Settings cleanly while keys are collapsed and save Gemini API key
+        ask_page.locator("#toggleToolsBarBtn").click()
+        ask_page.locator("#settingsBtn").click()
+        assert ask_page.locator("#aiKeyInput").is_visible()
+        ask_page.locator("#aiKeyInput").fill("test-gemini-key")
+        ask_page.locator("#saveSettingsBtn").click()
+
+        # Expand keys back and switch to Ask AI tab
+        ask_page.locator("#pianoCollapseBtn").click()
+        assert ask_page.locator("#pianoStage").is_visible()
+        ask_page.locator('.main-tab-btn[data-tab="ask"]').click()
+        assert ask_page.locator("#view-ask").is_visible()
+
+        # Record Jurassic Park opening motif: Bb4 (70) -> A4 (69) -> Bb4 (70) -> F4 (65) -> Eb4 (63)
+        ask_page.locator("#askAiRecBtn").click()
+        for midi in (70, 69, 70, 65, 63):
+            ask_page.locator(f'#pianoKeys button[data-midi="{midi}"]').click()
+            ask_page.wait_for_timeout(120)
+            ask_page.locator("#clearBtn").click()
+        ask_page.locator("#askAiRecBtn").click()
+        assert ask_page.locator("#coachReviewCard").is_hidden(), "Coach Review popup must stay hidden on Ask AI tab"
+        assert ask_page.locator("#askAiTakeNotesPreview").is_visible()
+        assert "-1, +1, -5, -2" in ask_page.locator("#askAiTakeMetaLine").inner_text()
+
+        # Test Voice Dictation via #askAiMicBtn -> auto-submits to Gemini with melody notes & contour!
+        ask_page.locator("#askAiMicBtn").click()
+        ask_page.wait_for_selector("#askAiThread .ai-demo-card button[data-ai-demo-play]", timeout=5000)
+        assert len(ask_captured) == 1
+        assert "What song is this melody from and play the section for me?" in ask_captured[0]
+        assert "-1, +1, -5, -2" in ask_captured[0]
+        assert "Jurassic Park Opening (Bb Major)" in ask_page.locator("#askAiThread .ai-demo-card").first.inner_text()
+        # Click ▶ Play Section and verify live Stop state, then stop cleanly
+        play_sec_btn = ask_page.locator("#askAiThread .ai-demo-card button[data-ai-demo-play]").first
+        play_sec_btn.click()
+        assert "Stop" in play_sec_btn.inner_text()
+        ask_page.wait_for_timeout(120)
+        play_sec_btn.click()
+        assert "Play Section" in play_sec_btn.inner_text()
+        ask_page.screenshot(path=f"{SCREENSHOT_DIR}/13_ask_ai_tablet.png", full_page=False)
+
+        # Test collapsing piano keys right from Ask AI tab + typing a follow-up question
+        ask_page.locator("#askAiToggleKeysBtn").click()
+        assert ask_page.locator("#pianoStage").is_hidden()
+        ask_page.locator("#askAiInput").fill("What chords go with that?")
+        ask_page.locator("#askAiInput").press("Enter")
+        ask_page.wait_for_function("() => document.querySelectorAll('#askAiThread > div').length >= 4", timeout=5000)
+        assert len(ask_captured) == 2
+        assert "What chords go with that?" in ask_captured[1]
+        ask_page.screenshot(path=f"{SCREENSHOT_DIR}/14_ask_ai_collapsed_keys.png", full_page=False)
+
+        # Mobile 390x844 overflow check on Ask AI tab
+        ask_page.set_viewport_size({"width": 390, "height": 844})
+        ask_page.wait_for_timeout(100)
+        ask_mobile_ov = assert_no_overflow(ask_page, "Mobile Ask AI (390x844)")
+        ask_page.screenshot(path=f"{SCREENSHOT_DIR}/15_ask_ai_mobile.png", full_page=False)
+        ask_page.close()
+        print(f"  PASS  Section 12: Dedicated Ask AI Tab + Playable Section Cards + Voice Dictation + Collapsible Piano Keys (mobile={ask_mobile_ov}px)")
 
         browser.close()
 

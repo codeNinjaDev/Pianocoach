@@ -66,6 +66,9 @@ import {
   parseAndValidateAiEtude,
   simplifySongForLevel,
   matchTargetNotes,
+  summarizeTakeForAiPrompt,
+  buildTakeAiQuestionPrompt,
+  parseAiPlayableDemos,
 } from './coach.js';
 import {
   SKILL_PILLARS,
@@ -407,6 +410,17 @@ export function initApp() {
     waterfallOpen: false,
     waterfallTall: false,
     waterfallFull: false,
+    pianoKeysMinimized: false,
+
+    // Dedicated Record & Ask Gemini tab + Voice Dictation state
+    askAiMessages: [],
+    askAiLoading: false,
+    aiDemoTimers: [],
+    aiDemoActiveBtn: null,
+    aiDemoActiveDefaultLabel: '',
+    voiceRecognition: null,
+    voiceActiveBtn: null,
+    voiceActiveStatusEl: null,
 
     // Dedicated Music Theory & Anki Spaced Repetition state (Adult-owned, isolated from Kid/Handel)
     theory: sanitizeTheoryState(saved.theory),
@@ -555,6 +569,10 @@ export function initApp() {
     const fullBtn = $('waterfallFullBtn');
     const isFull = state.waterfallOpen && state.waterfallFull;
 
+    if (state.waterfallOpen && state.pianoKeysMinimized) {
+      state.pianoKeysMinimized = false;
+      syncPianoDockVisibility();
+    }
     if (dock) dock.classList.toggle('is-waterfall-full', isFull);
     document.body.style.overflow = isFull ? 'hidden' : '';
 
@@ -6164,14 +6182,48 @@ ${baseChart}`,
     const hideDock = state.tab === 'theory' && !state.theoryPeekPiano;
     if (hideDock && state.waterfallFull) setWaterfallFull(false);
     dock.classList.toggle('hidden', hideDock);
+
+    const stage = $('pianoStage');
+    const minimized = !!state.pianoKeysMinimized && !state.waterfallOpen;
+    if (stage) stage.classList.toggle('hidden', minimized);
+    ['waterfallBtn', 'keyRangeBtn', 'latchBtn', 'octGroup', 'clearBtn'].forEach(id => {
+      $(id)?.classList.toggle('hidden', minimized);
+    });
+
+    const collapseBtn = $('pianoCollapseBtn');
+    if (collapseBtn) {
+      collapseBtn.textContent = minimized ? 'Show Keys ▴' : 'Hide Keys ▾';
+      collapseBtn.setAttribute('aria-expanded', minimized ? 'false' : 'true');
+      collapseBtn.classList.toggle('border-[var(--primary)]', minimized);
+      collapseBtn.classList.toggle('text-[var(--primary)]', minimized);
+      collapseBtn.classList.toggle('border-[var(--card-border)]', !minimized);
+      collapseBtn.classList.toggle('text-[var(--foreground)]', !minimized);
+    }
+    const askKeysBtn = $('askAiToggleKeysBtn');
+    if (askKeysBtn) {
+      askKeysBtn.textContent = minimized ? 'Show Keys ▴' : 'Hide Keys ▾';
+      askKeysBtn.classList.toggle('border-[var(--primary)]', minimized);
+      askKeysBtn.classList.toggle('text-[var(--primary)]', minimized);
+    }
+
     document.querySelectorAll('.theory-peek-btn').forEach(btn => {
       btn.dataset.active = state.theoryPeekPiano ? 'true' : 'false';
       btn.setAttribute('aria-pressed', state.theoryPeekPiano ? 'true' : 'false');
       btn.textContent = state.theoryPeekPiano ? '🎹 Hide Piano' : '🎹 Peek Piano';
     });
-    if (!hideDock && state.waterfallOpen) {
+    if (!hideDock && !minimized && state.waterfallOpen) {
       requestAnimationFrame(() => waterfall.resize());
     }
+  }
+
+  function togglePianoKeysMinimized() {
+    state.pianoKeysMinimized = !state.pianoKeysMinimized;
+    if (state.pianoKeysMinimized && state.waterfallOpen) {
+      state.waterfallOpen = false;
+      state.waterfallFull = false;
+      updateWaterfallUI();
+    }
+    syncPianoDockVisibility();
   }
 
   function toggleTheoryPeekPiano() {
@@ -7237,6 +7289,8 @@ ${baseChart}`,
     stopMidiPlayback();
     stopJamLoop();
     stopTheoryAudio();
+    stopVoiceDictation();
+    stopAiDemoPlayback();
     state.tab = tabName;
     sound.stopMetronome();
     sound.cancelSequences();
@@ -7250,7 +7304,7 @@ ${baseChart}`,
     document.querySelectorAll('.main-tab-btn').forEach(b => {
       b.dataset.active = b.dataset.tab === tabName ? 'true' : 'false';
     });
-    ['handel', 'coach', 'theory', 'sheet', 'audio', 'jam'].forEach(t => {
+    ['handel', 'coach', 'theory', 'sheet', 'audio', 'jam', 'ask'].forEach(t => {
       $(`view-${t}`).classList.toggle('hidden', t !== tabName);
     });
 
@@ -7264,6 +7318,13 @@ ${baseChart}`,
     if (tabName === 'theory') renderTheoryTab();
     if (tabName === 'sheet') renderSongTab();
     if (tabName === 'audio') drawWaveformCanvas();
+    if (tabName === 'ask') {
+      if (state.coachOpen) {
+        state.coachOpen = false;
+        renderCoachReview();
+      }
+      renderAskAiTab();
+    }
     if (tabName === 'jam') {
       onNotesChanged(false);
       renderJamStudio();
@@ -7601,34 +7662,399 @@ ${baseChart}`,
     }
   }
 
-  async function askAiAboutTake() {
-    const out = $('coachAiOutput');
-    const rev = state.coachReview;
-    if (!out || !rev || !rev.ready) return;
-    if (!state.aiKey) {
-      out.textContent = 'Tip: Local Coach already works 100% offline above! To unlock optional AI musicality & style coaching on your takes, add your Gemini 4 Hydrogen (or OpenAI) key in Tools ▾ → AI Key (saved locally on your device only).';
-      out.classList.remove('hidden');
+  // ==========================================================================
+  // VOICE PROMPT DICTATION (Web Speech API) & DEDICATED RECORD + ASK AI TAB
+  // ==========================================================================
+  function stopVoiceDictation() {
+    if (state.voiceRecognition) {
+      try { state.voiceRecognition.abort(); } catch (_) {}
+      state.voiceRecognition = null;
+    }
+    if (state.voiceActiveBtn) {
+      state.voiceActiveBtn.textContent = '🎤 Speak';
+      state.voiceActiveBtn.classList.remove('border-[var(--error)]', 'text-[var(--error)]');
+      state.voiceActiveBtn.classList.add('border-[var(--primary)]', 'text-[var(--primary)]');
+      state.voiceActiveBtn = null;
+    }
+    if (state.voiceActiveStatusEl) {
+      state.voiceActiveStatusEl.classList.add('hidden');
+      state.voiceActiveStatusEl.textContent = '';
+      state.voiceActiveStatusEl = null;
+    }
+  }
+
+  function toggleVoiceDictation({ buttonEl, inputEl, statusEl, onFinalTranscript }) {
+    if (!buttonEl || !inputEl) return;
+    if (state.voiceRecognition && state.voiceActiveBtn === buttonEl) {
+      try { state.voiceRecognition.stop(); } catch (_) { stopVoiceDictation(); }
       return;
     }
-    out.textContent = 'Listening to your take and thinking like a piano teacher…';
-    out.classList.remove('hidden');
-    const spotSummary = (rev.sections || [])
-      .filter(s => s.kind !== 'good')
-      .map(s => `- ${s.label}: ${s.caption}`)
-      .join('\n') || '- No major stumbles detected';
-    const coachingSong = getActiveCoachingSong();
-    const songCtx = coachingSong
-      ? `${coachingSong.title}${coachingSong.keyLabel ? ` (${coachingSong.keyLabel}, ~${coachingSong.bpm} BPM)` : ''}`
-      : 'Not specified (if the chord timeline clearly matches a well-known song, briefly name it and coach specifically for that song; otherwise coach as free play)';
-    const expectedLine = coachingSong?.bars?.length
-      ? `\n- Expected Song Progression: ${coachingSong.bars.slice(0, 32).map(b => b.symbol).join(' | ')}`
-      : '';
-    const timelineLine = rev.chordTimelineText || rev.chordTrail || 'n/a';
-    const takePid = rev._profileId || recorder.lastTake?._profileId || getEffectiveProfileId();
-    const rolePrompt = takePid === 'kid'
-      ? 'You are a warm, playful piano teacher coaching a 7-year-old. Use High/Low instead of Left/Right, celebrate one specific win first, and give one fun 3-try mission in 3 short sentences.'
-      : 'You are a warm, encouraging piano teacher using External Focus of Attention (focus on desired sound, resonance, and phrase shape, not finger anatomy). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
-    const fullPrompt = `${rolePrompt}\n\nRecorded Piano Take Summary:\n- Song Being Practiced: ${songCtx}${expectedLine}\n- Detected Tempo: ~${rev.bpm} BPM (${rev.noteCount} notes)\n- Timestamped Chords Played: ${timelineLine}\n- Scores: Groove ${rev.scores.groove}%, Smooth Hands ${rev.scores.smooth}%, Balance ${rev.scores.balance}%, Pedal ${rev.scores.pedal}%\n- Local Coach Win: ${rev.win}\n- Primary Focus: ${rev.primaryFocus?.title || 'None'} — ${rev.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
+    stopVoiceDictation();
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      if (statusEl) {
+        statusEl.textContent = 'Voice dictation is not supported in this browser — type your question or use your keyboard microphone.';
+        statusEl.classList.remove('hidden');
+      }
+      inputEl.focus();
+      return;
+    }
+
+    let finalText = '';
+    const rec = new SpeechRec();
+    rec.lang = 'en-US';
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+
+    state.voiceRecognition = rec;
+    state.voiceActiveBtn = buttonEl;
+    state.voiceActiveStatusEl = statusEl || null;
+    buttonEl.textContent = '🎙️ Listening…';
+    buttonEl.classList.remove('border-[var(--primary)]', 'text-[var(--primary)]');
+    buttonEl.classList.add('border-[var(--error)]', 'text-[var(--error)]');
+    if (statusEl) {
+      statusEl.textContent = 'Listening — speak your question clearly, then pause to send…';
+      statusEl.classList.remove('hidden');
+    }
+
+    rec.onresult = (ev) => {
+      let interim = '';
+      let finals = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        const res = ev.results[i];
+        const txt = res[0]?.transcript || '';
+        if (res.isFinal) finals += txt;
+        else interim += txt;
+      }
+      finalText = (finals || interim).trim();
+      if (finalText) inputEl.value = finalText;
+    };
+
+    rec.onerror = (ev) => {
+      const code = ev?.error || 'unknown';
+      stopVoiceDictation();
+      if (statusEl && code !== 'aborted') {
+        statusEl.textContent = code === 'not-allowed'
+          ? 'Microphone permission denied — allow mic access or type your question.'
+          : `Could not hear voice (${code}) — try again or type your question.`;
+        statusEl.classList.remove('hidden');
+      }
+    };
+
+    rec.onend = () => {
+      const captured = (finalText || inputEl.value || '').trim();
+      const wasThis = state.voiceRecognition === rec;
+      if (wasThis) stopVoiceDictation();
+      if (captured && typeof onFinalTranscript === 'function') {
+        onFinalTranscript(captured);
+      }
+    };
+
+    try {
+      rec.start();
+    } catch (err) {
+      stopVoiceDictation();
+      if (statusEl) {
+        statusEl.textContent = `Could not start microphone (${err.message || 'error'}) — type your question instead.`;
+        statusEl.classList.remove('hidden');
+      }
+    }
+  }
+
+  function stopAiDemoPlayback() {
+    (state.aiDemoTimers || []).forEach(tid => clearTimeout(tid));
+    state.aiDemoTimers = [];
+    if (state.aiDemoActiveBtn) {
+      state.aiDemoActiveBtn.textContent = state.aiDemoActiveDefaultLabel || '▶ Play Section';
+      state.aiDemoActiveBtn = null;
+      state.aiDemoActiveDefaultLabel = '';
+    }
+    sound.allNotesOff();
+    setHints([], []);
+  }
+
+  function playAiDemoSection(demo, speed = 1.0, triggerBtn = null) {
+    if (!demo || !Array.isArray(demo.events) || !demo.events.length) return;
+    const isSameBtn = triggerBtn && state.aiDemoActiveBtn === triggerBtn;
+    stopAiDemoPlayback();
+    if (isSameBtn) return;
+
+    stopPiecePlayback();
+    stopArrangedSong();
+    stopMidiPlayback();
+    stopJamLoop();
+
+    const safeSpeed = Math.max(0.5, Math.min(1.25, Number(speed) || 1.0));
+    const beatMs = (60000 / (demo.bpm || 86)) / safeSpeed;
+    if (triggerBtn) {
+      state.aiDemoActiveDefaultLabel = triggerBtn.dataset.defaultLabel || triggerBtn.textContent || '▶ Play Section';
+      state.aiDemoActiveBtn = triggerBtn;
+      triggerBtn.textContent = '■ Stop';
+    }
+
+    demo.events.forEach(ev => {
+      const delayMs = Math.max(0, Math.round((ev.beat || 0) * beatMs));
+      const durSec = Math.max(0.18, ((ev.dur || 1) * beatMs * 0.92) / 1000);
+      const tid = setTimeout(() => {
+        const midis = ev.midis || [];
+        if (ev.hand === 'lh') {
+          sound.playChord(midis, 0.015, durSec, 0.64);
+          setHints(midis, state.hintMove || []);
+        } else if (midis.length > 1) {
+          sound.playChord(midis, 0.012, durSec, 0.88);
+          setHints(state.hintCommon || [], midis);
+        } else if (midis.length === 1) {
+          sound.playNote(midis[0], 0.9, 0, durSec);
+          setHints(state.hintCommon || [], midis);
+        }
+        midis.forEach(m => waterfall.pulseNote(m, Math.max(220, Math.round(durSec * 1000)), ev.hand === 'lh' ? 0.65 : 0.9));
+      }, delayMs);
+      state.aiDemoTimers.push(tid);
+    });
+
+    const totalMs = Math.round((demo.totalBeats || 4) * beatMs) + 380;
+    const endTid = setTimeout(() => stopAiDemoPlayback(), totalMs);
+    state.aiDemoTimers.push(endTid);
+  }
+
+  function renderAiRichReply(container, rawText) {
+    if (!container) return;
+    const segments = parseAiPlayableDemos(rawText);
+    container.innerHTML = '';
+    if (!segments.length) return;
+
+    segments.forEach(seg => {
+      if (seg.type === 'text') {
+        const p = document.createElement('div');
+        p.className = 'leading-relaxed whitespace-pre-line';
+        appendInteractiveMusicText(p, seg.text);
+        container.appendChild(p);
+        return;
+      }
+
+      if (seg.type === 'demo') {
+        const card = document.createElement('div');
+        card.className = 'ai-demo-card my-2 p-2.5 rounded-xl bg-[var(--card)] border border-[var(--primary)] space-y-2';
+
+        const header = document.createElement('div');
+        header.className = 'flex flex-wrap items-center justify-between gap-1.5';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'font-bold text-[var(--foreground)] text-xs';
+        titleEl.textContent = `🎵 ${seg.title}`;
+        const bpmEl = document.createElement('span');
+        bpmEl.className = 'px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono text-[10px] text-[var(--muted-foreground)]';
+        bpmEl.textContent = `${seg.bpm} BPM`;
+        header.appendChild(titleEl);
+        header.appendChild(bpmEl);
+        card.appendChild(header);
+
+        if (seg.notesLabel || seg.chordsLabel) {
+          const meta = document.createElement('div');
+          meta.className = 'text-[11px] font-mono text-[var(--muted-foreground)] space-y-0.5 break-words';
+          if (seg.notesLabel) {
+            const nRow = document.createElement('div');
+            nRow.textContent = `Melody: ${seg.notesLabel}`;
+            meta.appendChild(nRow);
+          }
+          if (seg.chordsLabel) {
+            const cRow = document.createElement('div');
+            cRow.textContent = `Chords: ${seg.chordsLabel}`;
+            meta.appendChild(cRow);
+          }
+          card.appendChild(meta);
+        }
+
+        const btnRow = document.createElement('div');
+        btnRow.className = 'flex flex-wrap items-center gap-1.5';
+
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.dataset.aiDemoPlay = '1';
+        playBtn.dataset.defaultLabel = '▶ Play Section';
+        playBtn.className = 'min-h-[36px] px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-xs cursor-pointer';
+        playBtn.textContent = '▶ Play Section';
+        playBtn.addEventListener('click', () => playAiDemoSection(seg, 1.0, playBtn));
+
+        const slowBtn = document.createElement('button');
+        slowBtn.type = 'button';
+        slowBtn.dataset.aiDemoSlow = '1';
+        slowBtn.dataset.defaultLabel = '🐢 Slow (75%)';
+        slowBtn.className = 'min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold text-xs cursor-pointer';
+        slowBtn.textContent = '🐢 Slow (75%)';
+        slowBtn.addEventListener('click', () => playAiDemoSection(seg, 0.75, slowBtn));
+
+        btnRow.appendChild(playBtn);
+        btnRow.appendChild(slowBtn);
+        card.appendChild(btnRow);
+        container.appendChild(card);
+      }
+    });
+  }
+
+  function renderAskAiTab() {
+    const badge = $('askAiTakeBadge');
+    const recBtn = $('askAiRecBtn');
+    const playBtn = $('askAiPlayBtn');
+    const clearTakeBtn = $('askAiClearTakeBtn');
+    const previewBox = $('askAiTakeNotesPreview');
+    const melodyLine = $('askAiTakeMelodyLine');
+    const metaLine = $('askAiTakeMetaLine');
+    const thread = $('askAiThread');
+    const clearChatBtn = $('askAiClearChatBtn');
+
+    const take = recorder.lastTake;
+    const rev = state.coachReview;
+
+    if (recBtn) {
+      if (recorder.recording) {
+        const sec = Math.floor((Date.now() - recorder.startMs) / 1000);
+        const mins = Math.floor(sec / 60);
+        const rem = String(sec % 60).padStart(2, '0');
+        const count = recorder.events.filter(e => e.type === 'noteOn').length;
+        recBtn.textContent = `■ Stop Recording ${mins}:${rem}${count ? ` (${count})` : ''}`;
+        recBtn.classList.remove('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+        recBtn.classList.add('bg-[var(--error)]', 'text-white');
+      } else {
+        recBtn.textContent = take?.noteCount ? '● Record New Take' : '● Record Take';
+        recBtn.classList.remove('bg-[var(--error)]', 'text-white');
+        recBtn.classList.add('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+      }
+    }
+
+    const hasTake = !!(take && take.noteCount > 0 && !recorder.recording);
+    if (playBtn) {
+      playBtn.classList.toggle('hidden', !hasTake);
+      if (hasTake) playBtn.textContent = state.recPlaying ? '■ Stop' : `▶ Play Take (${take.noteCount})`;
+    }
+    if (clearTakeBtn) clearTakeBtn.classList.toggle('hidden', !hasTake);
+
+    if (hasTake) {
+      const summary = summarizeTakeForAiPrompt(take, rev);
+      const durSec = ((take.durationMs || 0) / 1000).toFixed(1);
+      if (badge) {
+        badge.textContent = `${take.noteCount} notes · ${summary.playingStyle} · ${durSec}s`;
+        badge.classList.add('border-[var(--primary)]', 'text-[var(--primary)]');
+        badge.classList.remove('border-[var(--card-border)]', 'text-[var(--muted-foreground)]');
+      }
+      if (previewBox && melodyLine && metaLine) {
+        previewBox.classList.remove('hidden');
+        melodyLine.textContent = summary.melodyNotesText
+          ? `Notes: ${summary.melodyNotesText}`
+          : `Captured ${take.noteCount} notes`;
+        const parts = [];
+        if (summary.melodyIntervalsText) parts.push(`Contour: ${summary.melodyIntervalsText}`);
+        if (rev?.chordTimelineText) parts.push(`Chords: ${rev.chordTimelineText}`);
+        else if (rev?.telemetry?.keyEstimate?.label) parts.push(`Est. Key: ${rev.telemetry.keyEstimate.label}`);
+        metaLine.textContent = parts.join('  ·  ') || `Range: ${summary.pitchRange}`;
+      }
+    } else {
+      if (badge) {
+        badge.textContent = recorder.recording ? 'Recording your piano…' : 'No take recorded yet';
+        badge.classList.remove('border-[var(--primary)]', 'text-[var(--primary)]');
+        badge.classList.add('border-[var(--card-border)]', 'text-[var(--muted-foreground)]');
+      }
+      if (previewBox) previewBox.classList.add('hidden');
+    }
+
+    if (clearChatBtn) clearChatBtn.classList.toggle('hidden', state.askAiMessages.length === 0);
+
+    if (thread) {
+      const emptyEl = $('askAiEmptyState');
+      if (!state.askAiMessages.length) {
+        thread.innerHTML = '';
+        if (emptyEl) {
+          emptyEl.classList.remove('hidden');
+          thread.appendChild(emptyEl);
+        } else {
+          const box = document.createElement('div');
+          box.id = 'askAiEmptyState';
+          box.className = 'p-3.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--card-border)] text-[var(--muted-foreground)] leading-relaxed space-y-1.5';
+          box.innerHTML = '<div class="font-semibold text-[var(--foreground)]">Try playing a few melody notes or chords, then ask:</div><div>• “What song is this melody from?”</div><div>• “Play the corrected melody section and explain what I missed.”</div><div>• “What left-hand chords go along with what I just played?”</div><div class="text-[11px] pt-0.5">Gemini can play full melody &amp; chord sections right inline, plus clickable note &amp; chord pills.</div>';
+          thread.appendChild(box);
+        }
+      } else {
+        thread.innerHTML = '';
+        state.askAiMessages.forEach(msg => {
+          const wrap = document.createElement('div');
+          wrap.className = msg.role === 'user'
+            ? 'ml-6 p-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium leading-relaxed'
+            : 'mr-2 p-3 rounded-xl bg-[var(--background)] border border-[var(--card-border)] text-[var(--foreground)] leading-relaxed space-y-1.5';
+          if (msg.role === 'user') {
+            wrap.textContent = msg.text;
+          } else if (msg.pending) {
+            wrap.textContent = msg.text;
+            wrap.classList.add('text-[var(--muted-foreground)]', 'italic');
+          } else {
+            renderAiRichReply(wrap, msg.text);
+          }
+          thread.appendChild(wrap);
+        });
+        thread.scrollTop = thread.scrollHeight;
+      }
+    }
+  }
+
+  async function sendAskAiTabQuestion(questionOverride = '') {
+    if (state.askAiLoading) return;
+    const input = $('askAiInput');
+    const q = String(questionOverride || input?.value || '').trim();
+    if (!q) return;
+    if (input) input.value = '';
+    stopVoiceDictation();
+    stopAiDemoPlayback();
+
+    if (recorder.recording) toggleMidiRecording();
+
+    const take = recorder.lastTake;
+    let rev = state.coachReview;
+    if (take && take.noteCount >= 2 && (!rev || !rev.ready)) {
+      const pid = take._profileId || getEffectiveProfileId();
+      rev = analyzeMidiTake(take, { kidMode: pid === 'kid', expectedSong: getActiveCoachingSong() });
+      rev._profileId = pid;
+      state.coachReview = rev;
+    }
+
+    state.askAiMessages.push({ role: 'user', text: q });
+    const pendingMsg = { role: 'ai', text: 'Listening to your recording and asking Gemini…', pending: true };
+    state.askAiMessages.push(pendingMsg);
+    state.askAiLoading = true;
+    renderAskAiTab();
+
+    const finishReply = (text) => {
+      pendingMsg.text = text;
+      pendingMsg.pending = false;
+      state.askAiLoading = false;
+      renderAskAiTab();
+    };
+
+    if (!state.aiKey) {
+      const summary = take?.noteCount ? summarizeTakeForAiPrompt(take, rev) : null;
+      const takeInfo = summary?.melodyNotesText
+        ? `Captured notes: ${summary.melodyNotesText}${summary.melodyIntervalsText ? ` (intervals: ${summary.melodyIntervalsText})` : ''}. `
+        : 'No recording captured yet — tap ● Record Take and play a melody or chords. ';
+      finishReply(`${takeInfo}Add your Gemini API key in Tools ▾ → AI Key (you can tap Hide Keys ▾ on the piano bar to clear the screen while pasting!) to ask Gemini custom questions about your takes.`);
+      return;
+    }
+
+    const priorTurns = state.askAiMessages
+      .slice(0, -2)
+      .slice(-6)
+      .map(m => `${m.role === 'user' ? 'Student' : 'Gemini'}: ${m.text}`)
+      .join('\n');
+
+    const basePrompt = buildTakeAiQuestionPrompt({
+      take,
+      rev,
+      question: q,
+      coachingSong: getActiveCoachingSong(),
+      kidMode: getEffectiveProfileId() === 'kid',
+    });
+    const fullPrompt = priorTurns
+      ? `${basePrompt}\n\nRecent Conversation About This Take:\n${priorTurns}`
+      : basePrompt;
+
     try {
       const reply = await callOptionalAiTutor({
         provider: state.aiProvider,
@@ -7636,7 +8062,43 @@ ${baseChart}`,
         thinkingLevel: 'LOW',
         prompt: fullPrompt,
       });
-      setInteractiveMusicText(out, reply || 'Coach had nothing extra to add right now — keep playing!');
+      finishReply(reply || 'Gemini returned an empty response — try asking again!');
+    } catch (err) {
+      finishReply(`Could not reach Gemini (${err.message || 'network error'}). Check your API key in Tools ▾ → AI Key and try again.`);
+    }
+  }
+
+  async function askAiAboutTake(customQuestion = '') {
+    const out = $('coachAiOutput');
+    const rev = state.coachReview;
+    if (!out || !rev || !rev.ready) return;
+    const cleanQ = typeof customQuestion === 'string' ? customQuestion.trim() : '';
+    if (!state.aiKey) {
+      out.textContent = 'Tip: Local Coach already works 100% offline above! To ask Gemini custom questions or get AI coaching on your takes, add your Gemini 4 Hydrogen (or OpenAI) key in Tools ▾ → AI Key (tap Hide Keys ▾ to clear the piano while pasting!).';
+      out.classList.remove('hidden');
+      return;
+    }
+    out.textContent = cleanQ
+      ? `Asking Gemini: “${cleanQ}”…`
+      : 'Listening to your take and thinking like a piano teacher…';
+    out.classList.remove('hidden');
+
+    const takePid = rev._profileId || recorder.lastTake?._profileId || getEffectiveProfileId();
+    const fullPrompt = buildTakeAiQuestionPrompt({
+      take: recorder.lastTake,
+      rev,
+      question: cleanQ,
+      coachingSong: getActiveCoachingSong(),
+      kidMode: takePid === 'kid',
+    });
+    try {
+      const reply = await callOptionalAiTutor({
+        provider: state.aiProvider,
+        apiKey: state.aiKey,
+        thinkingLevel: 'LOW',
+        prompt: fullPrompt,
+      });
+      renderAiRichReply(out, reply || 'Coach had nothing extra to add right now — keep playing!');
     } catch (err) {
       out.textContent = `Could not reach AI Coach (${err.message || 'network error'}). Local Coach analysis above is always ready offline.`;
     }
@@ -7655,6 +8117,7 @@ ${baseChart}`,
       recBtn.classList.add('border-[var(--error)]', 'text-[var(--error)]');
       recBtn.classList.remove('border-[var(--card-border)]', 'text-[var(--foreground)]');
       actions.classList.add('hidden');
+      if (state.tab === 'ask') renderAskAiTab();
       return;
     }
 
@@ -7676,6 +8139,7 @@ ${baseChart}`,
       actions.classList.add('hidden');
       if (playMelBtn) playMelBtn.classList.add('hidden');
     }
+    if (state.tab === 'ask') renderAskAiTab();
   }
 
   function toggleMidiRecording() {
@@ -7683,6 +8147,8 @@ ${baseChart}`,
       finishPlacementCheck();
       return;
     }
+    stopVoiceDictation();
+    stopAiDemoPlayback();
     stopPiecePlayback();
     stopMidiPlayback();
     stopArrangedSong();
@@ -7706,7 +8172,7 @@ ${baseChart}`,
         state.prevCoachReviewByProfile[pid] = prev;
         state.latestReviewByProfile[pid] = review;
         state.coachReview = review;
-        state.coachOpen = true;
+        state.coachOpen = state.tab !== 'ask';
         state.coachDetailsOpen = false;
         state.activeGutFeel = null;
         state.gutFeedback = '';
@@ -7720,6 +8186,7 @@ ${baseChart}`,
         state.gutFeedback = '';
         renderCoachReview();
       }
+      if (state.tab === 'ask') renderAskAiTab();
       return;
     }
     state.coachReview = null;
@@ -7909,6 +8376,7 @@ ${baseChart}`,
   }
 
   function clearRecordedMidi() {
+    stopVoiceDictation();
     stopMidiPlayback();
     clearInterval(state.recTickTimer);
     state.recTickTimer = null;
@@ -7919,6 +8387,7 @@ ${baseChart}`,
     renderCoachReview();
     updateRecUI();
     if (state.tab === 'jam' && state.jamSubTab === 'studio') renderJamStudio();
+    if (state.tab === 'ask') renderAskAiTab();
   }
 
   function updateTopBadges() {
@@ -8000,7 +8469,39 @@ ${baseChart}`,
     buildPiano();
   });
 
-  // MIDI Recorder & Positive Coach Buttons
+  // MIDI Recorder, Collapsible Piano Keys, Ask AI Tab & Positive Coach Buttons
+  $('pianoCollapseBtn').addEventListener('click', togglePianoKeysMinimized);
+  $('askAiToggleKeysBtn').addEventListener('click', togglePianoKeysMinimized);
+  $('askAiRecBtn').addEventListener('click', toggleMidiRecording);
+  $('askAiPlayBtn').addEventListener('click', toggleMidiPlayback);
+  $('askAiClearTakeBtn').addEventListener('click', clearRecordedMidi);
+  $('askAiClearChatBtn').addEventListener('click', () => {
+    stopVoiceDictation();
+    state.askAiMessages = [];
+    renderAskAiTab();
+  });
+  $('askAiSendBtn').addEventListener('click', () => sendAskAiTabQuestion());
+  $('askAiInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      sendAskAiTabQuestion();
+    }
+  });
+  $('askAiMicBtn').addEventListener('click', () => {
+    toggleVoiceDictation({
+      buttonEl: $('askAiMicBtn'),
+      inputEl: $('askAiInput'),
+      statusEl: $('askAiMicStatus'),
+      onFinalTranscript: (transcript) => sendAskAiTabQuestion(transcript),
+    });
+  });
+  document.querySelectorAll('.ask-ai-quick-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const q = btn.dataset.q || '';
+      if (q) sendAskAiTabQuestion(q);
+    });
+  });
+
   $('recBtn').addEventListener('click', toggleMidiRecording);
   $('recPlayBtn').addEventListener('click', toggleMidiPlayback);
   $('recMelodyBtn').addEventListener('click', () => generateRecordingMelody({ autoPlay: true }));
@@ -8059,6 +8560,7 @@ ${baseChart}`,
   });
 
   $('coachCloseBtn').addEventListener('click', () => {
+    stopVoiceDictation();
     state.coachOpen = false;
     renderCoachReview();
   });
@@ -8069,7 +8571,31 @@ ${baseChart}`,
   $('coachWatchBtn').addEventListener('click', () => {
     playRecordedRange(0, null, 1.0, true);
   });
-  $('coachAiBtn').addEventListener('click', askAiAboutTake);
+  $('coachAiBtn').addEventListener('click', () => askAiAboutTake(''));
+  $('coachOpenAskTabBtn').addEventListener('click', () => {
+    state.coachOpen = false;
+    renderCoachReview();
+    switchTab('ask');
+  });
+  $('coachAiAskBtn').addEventListener('click', () => {
+    const inp = $('coachAiQuestionInput');
+    const q = (inp?.value || '').trim();
+    askAiAboutTake(q);
+  });
+  $('coachAiQuestionInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      askAiAboutTake((e.target.value || '').trim());
+    }
+  });
+  $('coachAiMicBtn').addEventListener('click', () => {
+    toggleVoiceDictation({
+      buttonEl: $('coachAiMicBtn'),
+      inputEl: $('coachAiQuestionInput'),
+      statusEl: null,
+      onFinalTranscript: (transcript) => askAiAboutTake(transcript),
+    });
+  });
   $('coachHearYoursBtn').addEventListener('click', () => {
     const f = state.coachReview?.primaryFocus;
     if (!f || !f.yoursNotes) return;
