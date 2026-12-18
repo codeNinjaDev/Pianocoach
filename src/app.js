@@ -7785,16 +7785,12 @@ ${baseChart}`,
         }
       } catch (err) {
         const name = err?.name || '';
-        const SpeechRecFallback = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecFallback) {
-          const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
-            ? 'Mic permission blocked — allow Microphone in iOS Settings for your MIDI browser, or tap the iOS keyboard 🎙️ dictation key.'
-            : `Could not open microphone (${err?.message || name || 'unavailable'}) — type your question or use your keyboard 🎙️ dictation key.`;
-          showVoiceStatus(statusEl, msg);
-          inputEl.focus();
-          return;
-        }
-        stream = null;
+        const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+          ? 'Microphone permission blocked — allow Microphone for your MIDI browser in iOS Settings, or tap the 🎙️ mic on your iOS keyboard.'
+          : `Microphone unavailable (${name || err?.message || 'blocked'}) — tap the 🎙️ mic on your iOS keyboard to dictate right into this box.`;
+        showVoiceStatus(statusEl, msg);
+        inputEl.focus();
+        return;
       }
 
       if (stream) {
@@ -7954,12 +7950,25 @@ ${baseChart}`,
       }
     }
 
-    // Tier 2: Browser Web Speech API fallback (when no Gemini key yet, OpenAI provider, or no getUserMedia)
+    // If no Gemini key yet on iOS or getUserMedia is absent on iOS WKWebView, don't hit broken webkitSpeechRecognition
+    const isIosDevice = /iPad|iPhone|iPod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    const hasGetUserMedia = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+    if (isIosDevice && (!hasGetUserMedia || !state.aiKey)) {
+      const msg = !state.aiKey
+        ? 'Add your Gemini API key in Tools ▾ → AI Key to record voice directly, or tap the 🎙️ mic button on your iOS keyboard!'
+        : 'This iOS MIDI browser does not expose web microphone access — tap the 🎙️ mic button on your iOS keyboard to speak directly into this box!';
+      showVoiceStatus(statusEl, msg);
+      inputEl.focus();
+      return;
+    }
+
+    // Tier 2: Browser Web Speech API fallback (desktop/Android when no Gemini key yet or OpenAI provider)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       const msg = !state.aiKey
-        ? 'Add your Gemini API key in Tools ▾ → AI Key to record voice questions directly on iOS MIDI browsers (or use your keyboard 🎙️ dictation key!).'
-        : 'Voice capture is unavailable in this browser — type your question or tap the iOS keyboard 🎙️ dictation key.';
+        ? 'Add your Gemini API key in Tools ▾ → AI Key to record voice questions directly (or use your keyboard 🎙️ dictation key!).'
+        : 'Voice capture is unavailable in this browser — type your question or tap your keyboard 🎙️ dictation key.';
       showVoiceStatus(statusEl, msg);
       inputEl.focus();
       return;
@@ -7999,10 +8008,13 @@ ${baseChart}`,
       const code = ev?.error || 'unknown';
       stopVoiceDictation(true);
       if (code !== 'aborted') {
-        const errMsg = code === 'not-allowed'
-          ? 'Microphone permission denied — allow mic access or type your question.'
+        const errMsg = code === 'service-not-allowed'
+          ? 'This browser blocks web speech recognition — tap the 🎙️ mic button on your keyboard to dictate directly into this box!'
+          : code === 'not-allowed'
+          ? 'Microphone permission denied — allow mic access or tap the 🎙️ mic button on your keyboard.'
           : `Could not hear voice (${code}) — try again or use your keyboard 🎙️ dictation key.`;
         showVoiceStatus(statusEl, errMsg);
+        if (code === 'service-not-allowed' || code === 'not-allowed') inputEl.focus();
       }
     };
 

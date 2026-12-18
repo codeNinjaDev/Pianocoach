@@ -1,4 +1,4 @@
-const CACHE_NAME = 'keysense-v5';
+const CACHE_NAME = 'keysense-v6';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 const TAILWIND_CDN = 'https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js';
 
