@@ -324,6 +324,7 @@ test('Generates Musical Stairs, Copycat 2-voice canon, Loud/Whisper echo, and 4-
 import {
   SoundEngine,
   MidiRecorder,
+  resolveRecordedTakeNotes,
   encodeStandardMidiFile,
   formatMidiTakeForCopy,
 } from '../src/audio_midi.js';
@@ -3814,6 +3815,40 @@ test('18.2 parseAiPlayableDemos parses inline playable melody+chord sections, re
   assert.equal(lhEvents.length, 3, 'Should voice all 3 LH chords (Bb, Eb, F7)');
   assert.equal(segs[3].type, 'demo');
   assert.deepEqual(segs[3].events[0].midis, [62, 65], 'Simultaneous notes D4+F4 must parse as a 2-note chord');
+});
+
+test('18.3 MidiRecorder burst sorting & resolveRecordedTakeNotes preserve exact two-hand chord alignment and sustain pedal holds', () => {
+  const rec = new MidiRecorder();
+  rec.start(1000);
+  // Two-hand C Major chord arriving slightly out-of-order in a USB-C MIDI packet burst:
+  // RH (60, 64, 67) at 1500ms, LH (48, 55) at 1498ms -> must sort cleanly & trim to t=0..2ms!
+  rec.recordNoteOn(60, 96, 1500);
+  rec.recordNoteOn(64, 92, 1500);
+  rec.recordNoteOn(67, 94, 1500);
+  rec.recordNoteOn(48, 80, 1498);
+  rec.recordNoteOn(55, 78, 1498);
+  rec.recordSustain(127, 1510);
+  // Fingers lift at 1900ms while sustain pedal is held until 2700ms!
+  rec.recordNoteOff(48, 1900);
+  rec.recordNoteOff(55, 1900);
+  rec.recordNoteOff(60, 1900);
+  rec.recordNoteOff(64, 1900);
+  rec.recordNoteOff(67, 1900);
+  rec.recordSustain(0, 2700);
+  const take = rec.stop(2800);
+
+  assert.equal(take.events[0].t, 0, 'Earliest sorted event must trim to t=0');
+  assert.equal(take.events[0].midi, 48, 'Burst-sorted earliest LH note must come first');
+
+  const resolved = resolveRecordedTakeNotes(take.events, take.durationMs);
+  assert.equal(resolved.length, 5, 'Should resolve all 5 notes of the two-hand chord');
+  const lhC = resolved.find(n => n.midi === 48);
+  const rhC = resolved.find(n => n.midi === 60);
+  assert.equal(lhC.startMs, 0);
+  assert.equal(rhC.startMs, 2, 'LH and RH onsets must stay locked within exact 2ms recorded offset');
+  // Pedal lifted at 2700 - 1498 = 1202ms, so durMs must extend past finger release (402ms) to ~1202ms!
+  assert.ok(lhC.durMs >= 1190 && lhC.durMs <= 1215, `Expected sustain-extended LH duration ~1202ms, got ${lhC.durMs}ms`);
+  assert.ok(rhC.durMs >= 1190 && rhC.durMs <= 1215, `Expected sustain-extended RH duration ~1200ms, got ${rhC.durMs}ms`);
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);

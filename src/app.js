@@ -47,6 +47,7 @@ import {
 import {
   SoundEngine,
   MidiRecorder,
+  resolveRecordedTakeNotes,
   encodeStandardMidiFile,
   formatMidiTakeForCopy,
   callOptionalAiTutor,
@@ -372,6 +373,7 @@ export function initApp() {
     // MIDI Recorder & Positive Live Coach state
     recPlaying: false,
     recPlayTimers: [],
+    recPlayInterval: null,
     recTickTimer: null,
     coachReview: null,
     prevCoachReviewByProfile: { adult: null, kid: null },
@@ -782,6 +784,10 @@ export function initApp() {
     const [statusByte, d1, d2] = ev.data;
     const cmd = statusByte & 0xf0;
     const pianoHandlesLocalSound = !!(sound.midiOut && sound.useMidiOut);
+    const perfNow = performance.now();
+    const midiTs = (Number.isFinite(ev.timeStamp) && Math.abs(ev.timeStamp - perfNow) < 5000)
+      ? ev.timeStamp
+      : perfNow;
 
     if (cmd === 0x90 && d2 > 0) {
       if ($('handsFreeChk')?.checked && d1 < 48 && !state.pieceActive && !state.repDemoPlaying) {
@@ -790,7 +796,7 @@ export function initApp() {
       }
       // Expressive piano velocity curve (avoids harsh jump at soft playing)
       const vel = 0.08 + 0.92 * Math.pow(d2 / 127, 1.35);
-      recorder.recordNoteOn(d1, d2);
+      recorder.recordNoteOn(d1, d2, midiTs);
       waterfall.noteOn(d1, d2);
       state.sustainedNotes.delete(d1);
       state.activeNotes.add(d1);
@@ -802,7 +808,7 @@ export function initApp() {
       }
       scheduleMidiUiUpdate(true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
-      recorder.recordNoteOff(d1);
+      recorder.recordNoteOff(d1, midiTs);
       waterfall.noteOff(d1);
       if (!pianoHandlesLocalSound) sound.noteOff(d1);
       if (state.sustainPedal) {
@@ -820,7 +826,7 @@ export function initApp() {
       state.sustainPedal = isDown;
       if (prevDown && !isDown) state.lastPedalLiftMs = Date.now();
       if (!prevDown && isDown) state.lastPedalDownMs = Date.now();
-      recorder.recordSustain(d2);
+      recorder.recordSustain(d2, midiTs);
       waterfall.setSustain(d2 / 127);
       if (state.pieceActive && state.repSession && state.repMode === 'flow') {
         state.repSession.recordFlowPedal(d2);
@@ -7348,12 +7354,17 @@ ${baseChart}`,
   // MIDI RECORDER: RECORD, PLAY BACK, COPY MIDI & DOWNLOAD .MID
   // ==========================================================================
   function stopMidiPlayback() {
+    if (state.recPlayInterval) {
+      clearInterval(state.recPlayInterval);
+      state.recPlayInterval = null;
+    }
     state.recPlayTimers.forEach(t => clearTimeout(t));
     state.recPlayTimers = [];
     waterfall.clearFalling();
     if (state.recPlaying) {
       state.recPlaying = false;
       sound.setSustain(false);
+      sound.stopScheduledVoices(0.025);
       sound.allNotesOff();
       waterfall.setSustain(0);
       waterfall.releaseAllLive();
@@ -8182,7 +8193,7 @@ ${baseChart}`,
 
     if (recBtn) {
       if (recorder.recording) {
-        const sec = Math.floor((Date.now() - recorder.startMs) / 1000);
+        const sec = Math.max(0, Math.floor((performance.now() - recorder.startMs) / 1000));
         const mins = Math.floor(sec / 60);
         const rem = String(sec % 60).padStart(2, '0');
         const count = recorder.events.filter(e => e.type === 'noteOn').length;
@@ -8395,7 +8406,7 @@ ${baseChart}`,
     const actions = $('recActions');
     const playBtn = $('recPlayBtn');
     if (recorder.recording) {
-      const sec = Math.floor((Date.now() - recorder.startMs) / 1000);
+      const sec = Math.max(0, Math.floor((performance.now() - recorder.startMs) / 1000));
       const mins = Math.floor(sec / 60);
       const rem = String(sec % 60).padStart(2, '0');
       const count = recorder.events.filter(e => e.type === 'noteOn').length;
@@ -8522,6 +8533,7 @@ ${baseChart}`,
     state.recPlaying = true;
     state.activeNotes.clear();
     state.sustainedNotes.clear();
+    sound.stopScheduledVoices(0.02);
     sound.allNotesOff();
     updateRecUI();
 
@@ -8536,6 +8548,10 @@ ${baseChart}`,
       : [];
 
     const leadIn = (state.waterfallOpen && state.waterfallFull) ? 1400 : (state.waterfallOpen ? 900 : 0);
+    // Small 45ms hardware-clock pre-roll guarantees the very first LH+RH chord fires on the exact same audio sample!
+    const audioPreRollMs = 45;
+    const totalLeadInMs = leadIn + audioPreRollMs;
+
     if (state.waterfallOpen) {
       const blocks = pairMidiEventsToNotes(sliced, sliceDurMs);
       melNotes.forEach(n => {
@@ -8548,65 +8564,118 @@ ${baseChart}`,
           tMs: Math.max(0, Math.round((mk.tMs - start) / spd)),
           endMs: Math.max(200, Math.round((mk.endMs - start) / spd)),
         }));
-      waterfall.scheduleFallingNotes(blocks, leadIn, performance.now(), markers);
+      waterfall.scheduleFallingNotes(blocks, totalLeadInMs, performance.now(), markers);
     }
 
     const toYamaha = !!(sound.midiOut && sound.useMidiOut);
-    sliced.forEach(ev => {
-      const tid = setTimeout(() => {
-        if (!state.recPlaying) return;
+    const ctx = !toYamaha ? sound.ensureContext() : null;
+    if (ctx && ctx.state === 'suspended') {
+      try { ctx.resume(); } catch (_) {}
+    }
+
+    // Build exact sustain-aware audio schedule for sample-accurate Web Audio playback (0.0ms inter-hand jitter!)
+    const audioQueue = [];
+    if (!toYamaha) {
+      resolveRecordedTakeNotes(sliced, sliceDurMs).forEach(n => {
+        audioQueue.push({ startMs: n.startMs, durMs: n.durMs, midi: n.midi, velNorm: n.velNorm, isMelody: false });
+      });
+    }
+    melNotes.forEach(n => {
+      audioQueue.push({
+        startMs: n.tScaled,
+        durMs: n.durScaled,
+        midi: n.midi,
+        velNorm: Math.max(0.55, Math.min(0.95, (n.vel || 90) / 115)),
+        isMelody: true,
+      });
+    });
+    audioQueue.sort((a, b) => (a.startMs - b.startMs) || (a.midi - b.midi));
+
+    const LOOKAHEAD_MS = 160;
+    const perfOriginMs = performance.now() + totalLeadInMs;
+    const audioOriginSec = ctx ? (ctx.currentTime + totalLeadInMs / 1000) : null;
+    let nextAudioIdx = 0;
+    let nextMidiOutIdx = 0;
+    let nextUiIdx = 0;
+    let nextMelUiIdx = 0;
+
+    const pumpPlayback = () => {
+      if (!state.recPlaying) return;
+      const nowPerf = performance.now();
+      const elapsedPerfMs = nowPerf - perfOriginMs;
+
+      // 1) Sample-accurate Web Audio scheduling anchored to AudioContext.currentTime (immune to UI/DOM jitter!)
+      if (ctx && audioOriginSec !== null) {
+        const nowAudio = ctx.currentTime;
+        const elapsedAudioMs = (nowAudio - audioOriginSec) * 1000;
+        while (nextAudioIdx < audioQueue.length && audioQueue[nextAudioIdx].startMs <= elapsedAudioMs + LOOKAHEAD_MS) {
+          const item = audioQueue[nextAudioIdx++];
+          const delaySec = Math.max(0, audioOriginSec + item.startMs / 1000 - nowAudio);
+          sound.playNote(item.midi, item.velNorm, delaySec, Math.max(0.06, item.durMs / 1000));
+        }
+      } else if (!toYamaha) {
+        while (nextAudioIdx < audioQueue.length && audioQueue[nextAudioIdx].startMs <= elapsedPerfMs + 15) {
+          const item = audioQueue[nextAudioIdx++];
+          sound.playNote(item.midi, item.velNorm, 0, Math.max(0.06, item.durMs / 1000));
+        }
+      }
+
+      // 2) Hardware-timestamped Web MIDI Out scheduling (toYamaha)
+      if (toYamaha) {
+        while (nextMidiOutIdx < sliced.length && sliced[nextMidiOutIdx].t <= elapsedPerfMs + LOOKAHEAD_MS) {
+          const ev = sliced[nextMidiOutIdx++];
+          const ts = Math.max(nowPerf, perfOriginMs + ev.t);
+          if (ev.type === 'noteOn') {
+            sound.sendMidiNoteOn(ev.midi, ev.vel || 96, ts);
+          } else if (ev.type === 'noteOff') {
+            sound.sendMidiNoteOff(ev.midi, null, ts);
+          } else if (ev.type === 'cc' && ev.controller === 64) {
+            sound.sendMidiSustainCC(ev.value, ts);
+          }
+        }
+      }
+
+      // 3) Lightweight, rAF-batched visual piano highlights & pedal indicator (NEVER blocks audio!)
+      let uiDirty = false;
+      while (nextUiIdx < sliced.length && sliced[nextUiIdx].t <= elapsedPerfMs + 12) {
+        const ev = sliced[nextUiIdx++];
         if (ev.type === 'noteOn') {
           state.sustainedNotes.delete(ev.midi);
           state.activeNotes.add(ev.midi);
-          if (toYamaha) {
-            sound.sendMidiNoteOn(ev.midi, ev.vel || 96);
-          } else {
-            sound.noteOn(ev.midi, Math.max(0.25, (ev.vel || 96) / 127));
-          }
-          onNotesChanged(false);
+          uiDirty = true;
         } else if (ev.type === 'noteOff') {
-          if (toYamaha) sound.sendMidiNoteOff(ev.midi);
-          else sound.noteOff(ev.midi);
           if (state.sustainPedal) {
             state.sustainedNotes.add(ev.midi);
           } else {
             state.activeNotes.delete(ev.midi);
-            onNotesChanged(false);
+            uiDirty = true;
           }
         } else if (ev.type === 'cc' && ev.controller === 64) {
           const prevDown = state.sustainPedal;
-          if (toYamaha) {
-            sound.sendMidiSustainCC(ev.value);
-            state.sustainPedal = prevDown ? ev.value >= 26 : ev.value >= 38;
-          } else {
-            state.sustainPedal = sound.setSustainCC(ev.value);
-          }
+          state.sustainPedal = prevDown ? ev.value >= 26 : ev.value >= 38;
           waterfall.setSustain(ev.value / 127);
           updatePedalBadge(ev.value, state.sustainPedal);
           if (prevDown && !state.sustainPedal && state.sustainedNotes.size) {
             state.sustainedNotes.forEach(n => state.activeNotes.delete(n));
             state.sustainedNotes.clear();
-            onNotesChanged(false);
+            uiDirty = true;
           }
         }
-      }, leadIn + ev.t);
-      state.recPlayTimers.push(tid);
-    });
+      }
+      while (nextMelUiIdx < melNotes.length && melNotes[nextMelUiIdx].tScaled <= elapsedPerfMs + 12) {
+        const mn = melNotes[nextMelUiIdx++];
+        waterfall.pulseNote(mn.midi, mn.durScaled, 0.92);
+      }
+      if (uiDirty) scheduleMidiUiUpdate(false);
+    };
 
-    // Layer generated AI/offline melody cleanly alongside the user's exact MIDI recording!
-    melNotes.forEach(n => {
-      const tid = setTimeout(() => {
-        if (!state.recPlaying) return;
-        sound.playNote(n.midi, Math.max(0.55, Math.min(0.95, (n.vel || 90) / 115)), 0, Math.max(0.18, n.durScaled / 1000));
-        waterfall.pulseNote(n.midi, n.durScaled, 0.92);
-      }, leadIn + n.tScaled);
-      state.recPlayTimers.push(tid);
-    });
+    pumpPlayback();
+    state.recPlayInterval = setInterval(pumpPlayback, 25);
 
     const endTid = setTimeout(() => {
       stopMidiPlayback();
       if (state.tab === 'jam' && state.jamSubTab === 'studio') renderJamStudio();
-    }, leadIn + sliceDurMs + 500);
+    }, totalLeadInMs + sliceDurMs + 500);
     state.recPlayTimers.push(endTid);
   }
 

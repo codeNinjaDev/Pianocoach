@@ -576,17 +576,20 @@ export class SoundEngine {
     }
   }
 
-  sendMidiNoteOn(midi, velocity = 0.82) {
+  sendMidiNoteOn(midi, velocity = 0.82, timestamp = undefined) {
     if (!this.midiOut || !this.useMidiOut) return false;
     const note = midi & 0x7f;
     const vel7 = Math.max(1, Math.min(127, Math.round(velocity <= 1 ? velocity * 127 : velocity)));
     const nextGen = (this._midiOutNoteGen.get(note) || 0) + 1;
     this._midiOutNoteGen.set(note, nextGen);
+    const hasTs = Number.isFinite(timestamp);
     try {
       if (this.midiOutActiveNotes.has(note)) {
-        this.midiOut.send([0x80, note, 0]);
+        if (hasTs) this.midiOut.send([0x80, note, 0], Math.max(0, timestamp - 1));
+        else this.midiOut.send([0x80, note, 0]);
       }
-      this.midiOut.send([0x90, note, vel7]);
+      if (hasTs) this.midiOut.send([0x90, note, vel7], timestamp);
+      else this.midiOut.send([0x90, note, vel7]);
       this.midiOutActiveNotes.add(note);
       return nextGen;
     } catch (_) {
@@ -594,7 +597,7 @@ export class SoundEngine {
     }
   }
 
-  sendMidiNoteOff(midi, expectedGen = null) {
+  sendMidiNoteOff(midi, expectedGen = null, timestamp = undefined) {
     if (!this.midiOut) return false;
     const note = midi & 0x7f;
     if (expectedGen !== null && this._midiOutNoteGen.get(note) !== expectedGen) {
@@ -602,17 +605,20 @@ export class SoundEngine {
     }
     this.midiOutActiveNotes.delete(note);
     try {
-      this.midiOut.send([0x80, note, 0]);
+      if (Number.isFinite(timestamp)) this.midiOut.send([0x80, note, 0], timestamp);
+      else this.midiOut.send([0x80, note, 0]);
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  sendMidiSustainCC(ccValue) {
+  sendMidiSustainCC(ccValue, timestamp = undefined) {
     if (!this.midiOut || !this.useMidiOut) return false;
+    const msg = [0xb0, 64, Math.max(0, Math.min(127, Math.round(ccValue)))];
     try {
-      this.midiOut.send([0xb0, 64, Math.max(0, Math.min(127, Math.round(ccValue)))]);
+      if (Number.isFinite(timestamp)) this.midiOut.send(msg, timestamp);
+      else this.midiOut.send(msg);
       return true;
     } catch (_) {
       return false;
@@ -1481,6 +1487,12 @@ export async function callOptionalAiTutor({
 // ============================================================================
 // Real-Time MIDI Recorder, Playback Engine & Standard MIDI File (.mid) Encoder
 // ============================================================================
+function recMonotonicMs() {
+  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    ? performance.now()
+    : Date.now();
+}
+
 export class MidiRecorder {
   constructor() {
     this.recording = false;
@@ -1490,14 +1502,14 @@ export class MidiRecorder {
     this.lastTake = null;  // { events, durationMs, noteCount }
   }
 
-  start(nowMs = Date.now()) {
+  start(nowMs = recMonotonicMs()) {
     this.recording = true;
     this.startMs = nowMs;
     this.events = [];
     this.activeNotes.clear();
   }
 
-  recordNoteOn(midi, velocity = 0.82, nowMs = Date.now()) {
+  recordNoteOn(midi, velocity = 0.82, nowMs = recMonotonicMs()) {
     if (!this.recording) return;
     const t = Math.max(0, Math.round(nowMs - this.startMs));
     const vel = Math.max(1, Math.min(127, Math.round(velocity <= 1 ? velocity * 127 : velocity)));
@@ -1505,21 +1517,21 @@ export class MidiRecorder {
     this.events.push({ t, type: 'noteOn', midi, vel });
   }
 
-  recordNoteOff(midi, nowMs = Date.now()) {
+  recordNoteOff(midi, nowMs = recMonotonicMs()) {
     if (!this.recording) return;
     const t = Math.max(0, Math.round(nowMs - this.startMs));
     this.activeNotes.delete(midi);
     this.events.push({ t, type: 'noteOff', midi, vel: 0 });
   }
 
-  recordSustain(val, nowMs = Date.now()) {
+  recordSustain(val, nowMs = recMonotonicMs()) {
     if (!this.recording) return;
     const t = Math.max(0, Math.round(nowMs - this.startMs));
     const value = typeof val === 'number' ? Math.max(0, Math.min(127, Math.round(val))) : (val ? 127 : 0);
     this.events.push({ t, type: 'cc', controller: 64, value });
   }
 
-  stop(nowMs = Date.now()) {
+  stop(nowMs = recMonotonicMs()) {
     if (!this.recording) return this.lastTake;
     this.recording = false;
     const endT = Math.max(0, Math.round(nowMs - this.startMs));
@@ -1534,9 +1546,15 @@ export class MidiRecorder {
       return null;
     }
 
-    // Trim leading silence so playback starts immediately on note 1
-    const firstT = this.events[0].t;
-    const trimmed = this.events.map(e => ({ ...e, t: Math.max(0, e.t - firstT) }));
+    // Stable chronological sort in case hardware MIDI timestamps arrived in bursts
+    const ordered = this.events
+      .map((e, idx) => ({ e, idx }))
+      .sort((a, b) => (a.e.t - b.e.t) || (a.idx - b.idx))
+      .map(x => x.e);
+
+    // Trim leading silence so playback starts immediately on event 1
+    const firstT = ordered[0].t;
+    const trimmed = ordered.map(e => ({ ...e, t: Math.max(0, e.t - firstT) }));
     const durationMs = trimmed.length ? trimmed[trimmed.length - 1].t : 0;
     const noteCount = trimmed.filter(e => e.type === 'noteOn').length;
     this.lastTake = { events: trimmed, durationMs, noteCount };
@@ -1549,6 +1567,82 @@ export class MidiRecorder {
     this.activeNotes.clear();
     this.lastTake = null;
   }
+}
+
+/**
+ * Resolve raw recorded MIDI events (`noteOn`, `noteOff`, `cc` 64 sustain pedal)
+ * into exact sounding notes `{ midi, startMs, durMs, vel, velNorm }` so the
+ * Web Audio hardware clock scheduler plays simultaneous LH + RH chords with
+ * 0.0ms inter-hand jitter while faithfully honoring sustain pedal holds!
+ */
+export function resolveRecordedTakeNotes(events, totalDurMs = 4000) {
+  const ordered = (Array.isArray(events) ? events : [])
+    .map((e, idx) => ({ e, idx }))
+    .sort((a, b) => ((a.e.t || 0) - (b.e.t || 0)) || (a.idx - b.idx))
+    .map(x => x.e);
+
+  const safeEnd = Math.max(
+    300,
+    Math.round(Number(totalDurMs) || (ordered.length ? (ordered[ordered.length - 1].t || 0) + 400 : 1000))
+  );
+
+  const notes = [];
+  const activeHeld = new Map();     // midi -> noteObj currently held by finger
+  const sustained = new Map();      // midi -> noteObj released by finger while pedal down
+  let pedalDown = false;
+
+  const finishNote = (noteObj, endMs) => {
+    noteObj.durMs = Math.max(60, Math.min(8000, Math.round(endMs - noteObj.startMs)));
+  };
+
+  for (const ev of ordered) {
+    const t = Math.max(0, Number(ev.t) || 0);
+    if (ev.type === 'noteOn' && Number.isFinite(ev.midi)) {
+      const midi = Math.round(ev.midi);
+      // Re-striking a ringing note cleanly ends the prior instance at the exact onset
+      if (activeHeld.has(midi)) {
+        finishNote(activeHeld.get(midi), t);
+        activeHeld.delete(midi);
+      }
+      if (sustained.has(midi)) {
+        finishNote(sustained.get(midi), t);
+        sustained.delete(midi);
+      }
+      const vel = Math.max(1, Math.min(127, Math.round(Number(ev.vel) || 96)));
+      const velNorm = Math.max(0.14, Math.min(1.0, 0.08 + 0.92 * Math.pow(vel / 127, 1.35)));
+      const noteObj = { midi, startMs: t, durMs: 500, vel, velNorm };
+      notes.push(noteObj);
+      activeHeld.set(midi, noteObj);
+    } else if (ev.type === 'noteOff' && Number.isFinite(ev.midi)) {
+      const midi = Math.round(ev.midi);
+      const held = activeHeld.get(midi);
+      if (held) {
+        activeHeld.delete(midi);
+        if (pedalDown) {
+          sustained.set(midi, held);
+        } else {
+          finishNote(held, t);
+        }
+      }
+    } else if (ev.type === 'cc' && ev.controller === 64) {
+      const val = Number(ev.value) || 0;
+      const nextDown = pedalDown ? val >= 26 : val >= 38;
+      if (pedalDown && !nextDown) {
+        for (const n of sustained.values()) {
+          finishNote(n, t);
+        }
+        sustained.clear();
+      }
+      pedalDown = nextDown;
+    }
+  }
+
+  // Close any notes still ringing at end of slice
+  for (const n of activeHeld.values()) finishNote(n, safeEnd);
+  for (const n of sustained.values()) finishNote(n, safeEnd);
+
+  notes.sort((a, b) => (a.startMs - b.startMs) || (a.midi - b.midi));
+  return notes;
 }
 
 function writeVlq(val) {
