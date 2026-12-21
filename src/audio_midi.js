@@ -51,7 +51,11 @@ export class SoundEngine {
   configureAudioSession() {
     try {
       if ('audioSession' in navigator && navigator.audioSession) {
-        navigator.audioSession.type = 'playback';
+        // Never overwrite an active 'play-and-record' session back to 'playback',
+        // because iOS Safari rejects getUserMedia with InvalidStateError in 'playback' mode!
+        if (navigator.audioSession.type !== 'play-and-record') {
+          navigator.audioSession.type = 'playback';
+        }
       }
     } catch (_) {}
   }
@@ -1742,4 +1746,73 @@ export function formatMidiTakeForCopy(take, flat = false) {
   ];
   return lines.join('\n');
 }
+
+// ============================================================================
+// iOS Safari AudioSession-Safe Microphone Acquisition Helper
+// ============================================================================
+export function restorePlaybackAudioSession() {
+  try {
+    if (typeof navigator !== 'undefined' && 'audioSession' in navigator && navigator.audioSession) {
+      navigator.audioSession.type = 'playback';
+    }
+  } catch (_) {}
+}
+
+export async function requestMicrophoneStream({ rawInstrument = false } = {}) {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    const err = new Error('Microphone access is unavailable in this browser');
+    err.name = 'NotSupportedError';
+    throw err;
+  }
+
+  const setSession = (type) => {
+    try {
+      if ('audioSession' in navigator && navigator.audioSession) {
+        navigator.audioSession.type = type;
+      }
+    } catch (_) {}
+  };
+
+  // Switch iOS Safari AudioSession from 'playback' -> 'play-and-record' BEFORE getUserMedia!
+  // On iOS Safari, calling getUserMedia while audioSession.type === 'playback' throws InvalidStateError.
+  setSession('play-and-record');
+
+  const preferredConstraints = rawInstrument
+    ? { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }
+    : { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+
+  try {
+    return await navigator.mediaDevices.getUserMedia(preferredConstraints);
+  } catch (firstErr) {
+    if (firstErr?.name === 'NotAllowedError' || firstErr?.name === 'PermissionDeniedError') {
+      setSession('playback');
+      throw firstErr;
+    }
+    if (firstErr?.name === 'InvalidStateError') {
+      setSession('auto');
+      await new Promise(r => setTimeout(r, 40));
+      setSession('play-and-record');
+    }
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (secondErr) {
+      if (secondErr?.name === 'InvalidStateError') {
+        // Final iOS fallback: let WebKit auto-select its native recording route, then upgrade to play-and-record
+        setSession('auto');
+        await new Promise(r => setTimeout(r, 40));
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          setSession('play-and-record');
+          return stream;
+        } catch (thirdErr) {
+          setSession('playback');
+          throw thirdErr;
+        }
+      }
+      setSession('playback');
+      throw secondErr;
+    }
+  }
+}
+
 

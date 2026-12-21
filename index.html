@@ -7078,7 +7078,11 @@ class SoundEngine {
   configureAudioSession() {
     try {
       if ('audioSession' in navigator && navigator.audioSession) {
-        navigator.audioSession.type = 'playback';
+        // Never overwrite an active 'play-and-record' session back to 'playback',
+        // because iOS Safari rejects getUserMedia with InvalidStateError in 'playback' mode!
+        if (navigator.audioSession.type !== 'play-and-record') {
+          navigator.audioSession.type = 'playback';
+        }
       }
     } catch (_) {}
   }
@@ -8769,6 +8773,75 @@ function formatMidiTakeForCopy(take, flat = false) {
   ];
   return lines.join('\n');
 }
+
+// ============================================================================
+// iOS Safari AudioSession-Safe Microphone Acquisition Helper
+// ============================================================================
+function restorePlaybackAudioSession() {
+  try {
+    if (typeof navigator !== 'undefined' && 'audioSession' in navigator && navigator.audioSession) {
+      navigator.audioSession.type = 'playback';
+    }
+  } catch (_) {}
+}
+
+async function requestMicrophoneStream({ rawInstrument = false } = {}) {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    const err = new Error('Microphone access is unavailable in this browser');
+    err.name = 'NotSupportedError';
+    throw err;
+  }
+
+  const setSession = (type) => {
+    try {
+      if ('audioSession' in navigator && navigator.audioSession) {
+        navigator.audioSession.type = type;
+      }
+    } catch (_) {}
+  };
+
+  // Switch iOS Safari AudioSession from 'playback' -> 'play-and-record' BEFORE getUserMedia!
+  // On iOS Safari, calling getUserMedia while audioSession.type === 'playback' throws InvalidStateError.
+  setSession('play-and-record');
+
+  const preferredConstraints = rawInstrument
+    ? { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }
+    : { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+
+  try {
+    return await navigator.mediaDevices.getUserMedia(preferredConstraints);
+  } catch (firstErr) {
+    if (firstErr?.name === 'NotAllowedError' || firstErr?.name === 'PermissionDeniedError') {
+      setSession('playback');
+      throw firstErr;
+    }
+    if (firstErr?.name === 'InvalidStateError') {
+      setSession('auto');
+      await new Promise(r => setTimeout(r, 40));
+      setSession('play-and-record');
+    }
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (secondErr) {
+      if (secondErr?.name === 'InvalidStateError') {
+        // Final iOS fallback: let WebKit auto-select its native recording route, then upgrade to play-and-record
+        setSession('auto');
+        await new Promise(r => setTimeout(r, 40));
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          setSession('play-and-record');
+          return stream;
+        } catch (thirdErr) {
+          setSession('playback');
+          throw thirdErr;
+        }
+      }
+      setSession('playback');
+      throw secondErr;
+    }
+  }
+}
+
 
 
 
@@ -25690,6 +25763,12 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
   }
 
+  function restoreAudioSessionIfNoMic() {
+    if (!state.acousticMicRunning && !state.micRunning && !state.voiceMediaSession && !state.askAiAcousticRecording) {
+      restorePlaybackAudioSession();
+    }
+  }
+
   function stopAcousticPianoMic(clearDetectedNotes = true) {
     if (!state.acousticMicRunning && !state.acousticMicStream && !state.acousticMicCtx) return;
     state.acousticMicRunning = false;
@@ -25706,6 +25785,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       state.acousticMicCtx.close().catch(() => {});
       state.acousticMicCtx = null;
     }
+    restoreAudioSessionIfNoMic();
     updateAcousticMicButtonUI();
     const statusEl = $('pianoStatus');
     const statusBar = $('pianoStatusBar');
@@ -25753,14 +25833,8 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
 
     let stream = null;
     try {
-      // Disable voice-call DSP so phones/tablets don't suppress sustained acoustic piano chords
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        });
-      } catch (_) {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      }
+      // Switches iOS Safari AudioSession -> 'play-and-record' and disables voice-call DSP
+      stream = await requestMicrophoneStream({ rawInstrument: true });
     } catch (err) {
       const name = err?.name || '';
       const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
@@ -25892,6 +25966,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
         state.micCtx.close().catch(() => {});
         state.micCtx = null;
       }
+      restoreAudioSessionIfNoMic();
       liveBar.classList.add('hidden');
       levelFillEl.style.width = '0%';
       btn.textContent = 'Start Mic Listener';
@@ -25925,15 +26000,8 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
 
     try {
-      // Disable voice-call DSP filters so Android/iOS mics don't suppress sustained chords
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-        });
-      } catch (_) {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      }
+      // Switches iOS Safari AudioSession -> 'play-and-record' and disables voice-call DSP
+      const stream = await requestMicrophoneStream({ rawInstrument: true });
       const AC = window.AudioContext || window.webkitAudioContext;
       const ctx = new AC();
       if (ctx.state === 'suspended') await ctx.resume();
@@ -29118,17 +29186,11 @@ ${baseChart}`,
     if (canSendAudioToGemini) {
       let stream = null;
       try {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          });
-        } catch (_) {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        }
+        stream = await requestMicrophoneStream({ rawInstrument: false });
       } catch (err) {
         const name = err?.name || '';
         const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
-          ? 'Microphone permission blocked — allow Microphone for your MIDI browser in iOS Settings, or tap the 🎙️ mic on your iOS keyboard.'
+          ? 'Microphone permission blocked — allow Microphone for your browser in iOS Settings, or tap the 🎙️ mic on your iOS keyboard.'
           : `Microphone unavailable (${name || err?.message || 'blocked'}) — tap the 🎙️ mic on your iOS keyboard to dictate right into this box.`;
         showVoiceStatus(statusEl, msg);
         inputEl.focus();
@@ -29150,6 +29212,7 @@ ${baseChart}`,
           clearInterval(tickTimer);
           clearTimeout(maxTimer);
           try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+          restoreAudioSessionIfNoMic();
         };
 
         state.voiceActiveBtn = buttonEl;
@@ -29622,14 +29685,8 @@ ${baseChart}`,
 
     let stream = null;
     try {
-      // Disable voice-call DSP so phones/tablets capture rich, sustained acoustic piano resonance!
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        });
-      } catch (_) {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      }
+      // Switches iOS Safari AudioSession -> 'play-and-record' and disables voice-call DSP
+      stream = await requestMicrophoneStream({ rawInstrument: true });
     } catch (err) {
       const name = err?.name || '';
       const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
@@ -29657,6 +29714,8 @@ ${baseChart}`,
       clearInterval(tickTimer);
       clearTimeout(maxTimer);
       try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      state.askAiAcousticRecording = false;
+      restoreAudioSessionIfNoMic();
     };
 
     const commitAcousticTake = ({ mimeType, data, durationSec, blob }) => {

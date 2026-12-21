@@ -1431,14 +1431,24 @@ def run_tests():
             route.fulfill(status=200, content_type="application/json", body=json.dumps(resp))
 
         ask_page.route("**/generativelanguage.googleapis.com/**", mock_ask_gemini)
-        # Simulate iOS Safari/MIDI Browser: NO SpeechRecognition, YES getUserMedia + MediaRecorder (audio/mp4)
+        # Simulate iOS Safari (17+): strict navigator.audioSession throws InvalidStateError if type==='playback' during getUserMedia!
         ask_page.add_init_script("""
           delete window.SpeechRecognition;
           delete window.webkitSpeechRecognition;
+          const iosAudioSession = { type: 'auto' };
+          Object.defineProperty(navigator, 'audioSession', {
+            value: iosAudioSession,
+            configurable: true,
+          });
           if (!navigator.mediaDevices) {
             Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
           }
           navigator.mediaDevices.getUserMedia = async () => {
+            if (navigator.audioSession && navigator.audioSession.type === 'playback') {
+              const e = new Error('Microphone blocked while audioSession.type is playback');
+              e.name = 'InvalidStateError';
+              throw e;
+            }
             try {
               const AC = window.AudioContext || window.webkitAudioContext;
               const ctx = new AC();
@@ -1467,14 +1477,24 @@ def run_tests():
         ask_page.goto(url, wait_until="domcontentloaded")
         ask_page.wait_for_selector("#pianoKeys button")
 
-        # Verify Global Acoustic Piano Mic toggle in top header (#acousticMicBtn)
+        # Tap a piano key FIRST (just like user's iOS Safari screenshot!) so SoundEngine sets audioSession.type = 'playback'
+        ask_page.locator('#pianoKeys button[data-midi="60"]').click()
+        assert ask_page.evaluate("navigator.audioSession.type") == "playback"
+
+        # Verify Global Acoustic Piano Mic toggle switches iOS audioSession 'playback' -> 'play-and-record' -> 'playback' cleanly (NO InvalidStateError!)
         assert "Mic" in ask_page.locator("#acousticMicBtn").inner_text()
         ask_page.locator("#acousticMicBtn").click()
         ask_page.wait_for_function("() => document.getElementById('acousticMicBtn').textContent.includes('Live')", timeout=3000)
         assert ask_page.locator("#acousticMicBtn").get_attribute("aria-pressed") == "true"
+        assert ask_page.evaluate("navigator.audioSession.type") == "play-and-record"
+        # Playing a note while mic is live MUST keep audioSession.type === 'play-and-record'
+        ask_page.locator('#pianoKeys button[data-midi="64"]').click()
+        assert ask_page.evaluate("navigator.audioSession.type") == "play-and-record"
         ask_page.locator("#acousticMicBtn").click()
         ask_page.wait_for_function("() => document.getElementById('acousticMicBtn').textContent.includes('Mic')", timeout=3000)
         assert ask_page.locator("#acousticMicBtn").get_attribute("aria-pressed") == "false"
+        assert ask_page.evaluate("navigator.audioSession.type") == "playback"
+        ask_page.locator("#clearBtn").click()
 
         # Test collapsible piano dock (Hide Keys / Show Keys) before opening Settings!
         dock_expanded_h = ask_page.locator("#pianoDock").bounding_box()["height"]

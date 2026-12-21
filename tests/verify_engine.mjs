@@ -43,6 +43,8 @@ import {
   extractGeminiResponseText,
   extractGeminiGroundingSources,
   callOptionalAiTutor,
+  requestMicrophoneStream,
+  restorePlaybackAudioSession,
 } from '../src/audio_midi.js';
 
 let passed = 0;
@@ -3876,6 +3878,50 @@ test('18.4 buildAcousticTakeAiPrompt builds clean single & dual-clip Gemini Heli
   assert.ok(dualPrompt.includes('Audio Clip 1 (~8.2s)'), 'Dual-audio prompt must label Audio Clip 1 as the acoustic piano recording');
   assert.ok(dualPrompt.includes('Audio Clip 2'), 'Dual-audio prompt must label Audio Clip 2 as the spoken voice question');
   assert.ok(dualPrompt.includes('Let It Be'), 'Should include active song context when provided');
+});
+
+await testAsync('18.5 iOS Safari AudioSession switches playback -> play-and-record before getUserMedia (zero InvalidStateError)', async () => {
+  const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const mockSession = { type: 'playback' };
+  const fakeStream = { getTracks: () => [{ stop: () => {} }] };
+  let seenSessionDuringGum = null;
+  let seenConstraints = null;
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      audioSession: mockSession,
+      mediaDevices: {
+        getUserMedia: async (constraints) => {
+          seenSessionDuringGum = mockSession.type;
+          seenConstraints = constraints;
+          if (mockSession.type === 'playback') {
+            const err = new Error('blocked in playback');
+            err.name = 'InvalidStateError';
+            throw err;
+          }
+          return fakeStream;
+        },
+      },
+    },
+    configurable: true,
+  });
+  try {
+    const stream = await requestMicrophoneStream({ rawInstrument: true });
+    assert.equal(stream, fakeStream);
+    assert.equal(seenSessionDuringGum, 'play-and-record', 'Must switch iOS audioSession to play-and-record BEFORE calling getUserMedia');
+    assert.equal(seenConstraints.audio.echoCancellation, false, 'Raw instrument mic must disable echoCancellation');
+
+    // SoundEngine.configureAudioSession() must preserve play-and-record while mic is active!
+    const se = new SoundEngine();
+    se.configureAudioSession();
+    assert.equal(mockSession.type, 'play-and-record', 'SoundEngine must NOT clobber active play-and-record back to playback');
+
+    // Restoring playback restores 'playback' cleanly
+    restorePlaybackAudioSession();
+    assert.equal(mockSession.type, 'playback');
+  } finally {
+    if (origNavDesc) Object.defineProperty(globalThis, 'navigator', origNavDesc);
+    else delete globalThis.navigator;
+  }
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);
