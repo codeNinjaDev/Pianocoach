@@ -305,31 +305,32 @@
   <!-- TOP NAVIGATION BAR (Clean single row; extra utility bar hidden behind Tools) -->
   <header class="sm:sticky top-0 z-30 bg-[var(--background)] border-b border-[var(--border)] px-3 sm:px-4 py-2">
     <div class="max-w-5xl mx-auto space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <div class="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight">KS</div>
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight shrink-0">KS</div>
           <div>
             <h1 class="text-sm font-bold tracking-tight leading-none">KeySense Coach</h1>
-            <div class="text-xs text-[var(--muted-foreground)] leading-tight">Handel Studio &amp; Adaptive Course</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] leading-tight">Piano &amp; Theory Coach</div>
           </div>
-          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold">0/24 Units</span>
+          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-1.5 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold whitespace-nowrap">0/24 Units</span>
         </div>
 
-        <nav class="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-1 bg-[var(--card)] p-1 sm:p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="handel" data-active="true">Handel</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="coach" data-active="false">Course</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="theory" data-active="false">Theory</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="sheet" data-active="false">Songs</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="audio" data-active="false">MP3</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="jam" data-active="false">Jam</button>
-          <button type="button" class="main-tab-btn col-span-3 sm:col-span-1 min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="ask" data-active="false">Ask AI</button>
+        <nav class="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-0.5 sm:gap-1 bg-[var(--card)] p-1 sm:p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="handel" data-active="true">Handel</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="coach" data-active="false">Course</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="theory" data-active="false">Theory</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="sheet" data-active="false">Songs</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="audio" data-active="false">MP3</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="jam" data-active="false">Jam</button>
+          <button type="button" class="main-tab-btn col-span-3 sm:col-span-1 min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98] whitespace-nowrap" data-tab="ask" data-active="false">Ask AI</button>
         </nav>
 
-        <div class="flex items-center gap-1.5 text-xs">
-          <button id="midiBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer font-medium">MIDI</button>
-          <button id="midiOutBtn" type="button" class="hidden px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] cursor-pointer font-medium">Out: Piano</button>
-          <button id="soundBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Sound: Ready</button>
-          <button id="toggleToolsBarBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Tools ▾</button>
+        <div class="flex items-center gap-1 text-xs shrink-0">
+          <button id="midiBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer font-medium whitespace-nowrap">MIDI</button>
+          <button id="acousticMicBtn" type="button" title="Listen to a real acoustic piano via microphone (no MIDI cable needed)" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer font-medium whitespace-nowrap">🎤 Mic</button>
+          <button id="midiOutBtn" type="button" class="hidden px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] cursor-pointer font-medium whitespace-nowrap">Out: Piano</button>
+          <button id="soundBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer whitespace-nowrap">Sound: Ready</button>
+          <button id="toggleToolsBarBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer whitespace-nowrap">Tools ▾</button>
         </div>
       </div>
 
@@ -386,11 +387,12 @@
         <span class="text-[var(--muted-foreground)]">Stored only in your browser’s localStorage</span>
       </div>
       <p class="text-[var(--muted-foreground)] leading-relaxed">
-        Everything works 100% offline with the built-in music engine. Adding a personal Gemini API key (Gemini 4 Hydrogen) unlocks Ask AI take coaching, Google-grounded song chord lookup, and Photo/PDF chord sheet scanning.
+        Everything works 100% offline with the built-in music engine. Adding a personal Gemini API key (Gemini Helium) unlocks Ask AI MIDI &amp; acoustic piano coaching, Google-grounded song chord lookup, and Photo/PDF chord sheet scanning.
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <select id="aiProviderSelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs">
-          <option value="gemini">Google Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
+          <option value="gemini">Google Gemini Helium (gemini-helium — Recommended)</option>
+          <option value="gemini-4-hydrogen">Google Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
           <option value="openai">OpenAI (gpt-4o-mini)</option>
         </select>
         <input id="aiKeyInput" type="password" placeholder="Paste API key (optional)" class="flex-1 min-w-[200px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
@@ -798,12 +800,12 @@
             <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
           </div>
 
-          <!-- Gemini 4 Hydrogen AI Practice Coach & Saved 4-Bar Drills -->
+          <!-- Gemini Helium AI Practice Coach & Saved 4-Bar Drills -->
           <div id="aiCoachToolsCard" class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 min-w-0 max-w-full">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <h3 class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">✨ AI Practice Coach</h3>
-                <p class="text-xs text-[var(--muted-foreground)]">Custom 15-min plan or playable 4-bar drill for your weak spots (Gemini 4 Hydrogen).</p>
+                <p class="text-xs text-[var(--muted-foreground)]">Custom 15-min plan or playable 4-bar drill for your weak spots (Gemini Helium).</p>
               </div>
               <div class="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
                 <button id="aiSessionPlanBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">✨ AI Custom Plan</button>
@@ -812,7 +814,7 @@
             </div>
             <div id="aiSessionPlanBox" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--primary)] space-y-2 min-w-0 max-w-full">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-[var(--primary)]">✨ Gemini 4 Hydrogen Coach</span>
+                <span class="text-xs font-bold text-[var(--primary)]">✨ Gemini Helium Coach</span>
                 <button id="aiSessionPlanCloseBtn" type="button" class="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
               </div>
               <div id="aiSessionPlanText" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed whitespace-pre-line break-words min-w-0 max-w-full"></div>
@@ -1449,7 +1451,7 @@
         <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-bold text-[var(--foreground)]">Song Title Lookup &amp; Photo / PDF Scanner</h3>
-            <span class="text-[11px] font-mono text-[var(--primary)]">Gemini 4 Hydrogen</span>
+            <span class="text-[11px] font-mono text-[var(--primary)]">Gemini Helium</span>
           </div>
           <p class="text-xs text-[var(--muted-foreground)]">Type any song &amp; artist (e.g. "Hey Jude Beatles", "Clocks Coldplay") to match our offline library or look up real chords with Google Search grounding — or snap a photo / upload a PDF of any piano book or chord chart.</p>
           <div class="flex gap-2">
@@ -1749,7 +1751,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
             <h2 class="text-sm sm:text-base font-extrabold tracking-tight text-[var(--foreground)]">Record &amp; Ask Gemini</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Record a melody or chords on your piano, then speak or type any question.</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Record MIDI or real acoustic piano audio via mic, then speak or type any question for Gemini Helium.</p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <span id="askAiTakeBadge" class="px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-mono text-[11px] text-[var(--muted-foreground)]">No take recorded yet</span>
@@ -1758,10 +1760,13 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
-          <button id="askAiRecBtn" type="button" class="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">● Record Take</button>
+          <button id="askAiRecBtn" type="button" class="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">● Record MIDI</button>
+          <button id="askAiAcousticRecBtn" type="button" class="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">🎙️ Record Acoustic</button>
           <button id="askAiPlayBtn" type="button" class="hidden min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">▶ Play Take</button>
           <button id="askAiClearTakeBtn" type="button" class="hidden min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] font-medium cursor-pointer">Clear Take</button>
         </div>
+
+        <div id="askAiAcousticStatus" class="hidden text-[11px] font-medium text-[var(--primary)]"></div>
 
         <div id="askAiTakeNotesPreview" class="hidden p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1 text-xs">
           <div id="askAiTakeMelodyLine" class="font-mono text-[var(--foreground)] break-words"></div>
@@ -1772,17 +1777,17 @@
       <!-- Spacious Multi-Turn Conversation + Voice/Text Prompt Bar -->
       <div class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-bold text-[var(--foreground)]">Gemini Piano Conversation</span>
+          <span class="text-xs font-bold text-[var(--foreground)]">Gemini Helium Piano Conversation</span>
           <button id="askAiClearChatBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[11px] font-medium text-[var(--muted-foreground)] cursor-pointer">New Chat</button>
         </div>
 
         <div id="askAiThread" class="space-y-2.5 min-h-[140px] max-h-[380px] overflow-y-auto pr-0.5 text-xs">
           <div id="askAiEmptyState" class="p-3.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--card-border)] text-[var(--muted-foreground)] leading-relaxed space-y-1.5">
-            <div class="font-semibold text-[var(--foreground)]">Try playing a few melody notes or chords, then ask:</div>
-            <div>• “What song is this melody from?”</div>
-            <div>• “What are the next notes in the melody?”</div>
+            <div class="font-semibold text-[var(--foreground)]">Play on a MIDI keyboard or tap 🎙️ Record Acoustic on a real piano, then ask:</div>
+            <div>• “What song is this melody from and what key is it in?”</div>
+            <div>• “Play the corrected melody section and explain what I missed.”</div>
             <div>• “What left-hand chords go along with what I just played?”</div>
-            <div class="text-[11px] pt-0.5">Every note, chord, voicing, and timestamp in Gemini’s reply becomes a clickable tap-to-hear pill.</div>
+            <div class="text-[11px] pt-0.5">Gemini Helium listens directly to acoustic piano audio or MIDI takes and replies with playable section cards &amp; tap-to-hear pills.</div>
           </div>
         </div>
 

@@ -1266,7 +1266,7 @@ export function tokenizeMusicText(rawText) {
 }
 
 // ----------------------------------------------------------------------------
-// 4. GEMINI 4 HYDROGEN 4-BAR PLAYABLE MICRO-ETUDE VALIDATOR (F15)
+// 4. GEMINI HELIUM 4-BAR PLAYABLE MICRO-ETUDE VALIDATOR (F15)
 // ----------------------------------------------------------------------------
 
 function coachFiniteNum(val) {
@@ -1562,7 +1562,7 @@ export function parseAndValidateAiEtude(rawText) {
     isAiDrill: true,
     source: 'ai-drill',
     title,
-    composer: 'Gemini 4 Hydrogen Coach',
+    composer: 'Gemini Helium Coach',
     goal,
     audiateCue: goal,
     key,
@@ -2050,6 +2050,62 @@ export function buildTakeAiQuestionPrompt({ take = null, rev = null, question = 
     : 'You are a warm, encouraging piano teacher using External Focus of Attention (focus on desired sound, resonance, and phrase shape, not finger anatomy). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
 
   return `${rolePrompt}\n\n${takeDataBlock}\n- Local Coach Win: ${rev?.win || ''}\n- Primary Focus: ${rev?.primaryFocus?.title || 'None'} — ${rev?.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
+}
+
+/**
+ * Build the Gemini Helium multimodal prompt for a REAL ACOUSTIC PIANO audio
+ * recording captured via phone/tablet microphone (no MIDI piano required!).
+ * Supports single attachment (acoustic piano audio) or dual attachments
+ * (Audio Clip 1 = acoustic piano recording, Audio Clip 2 = spoken voice question).
+ */
+export function buildAcousticTakeAiPrompt({ durationSec = 0, question = '', hasVoiceAudio = false, coachingSong = null, kidMode = false } = {}) {
+  const cleanQuestion = String(question || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 320);
+
+  const safeDur = Number.isFinite(Number(durationSec)) && Number(durationSec) > 0
+    ? Number(durationSec).toFixed(1)
+    : 'a few';
+
+  const songCtx = coachingSong
+    ? `${coachingSong.title}${coachingSong.keyLabel ? ` (${coachingSong.keyLabel}, ~${coachingSong.bpm} BPM)` : ''}`
+    : 'Not specified';
+  const expectedLine = coachingSong?.bars?.length
+    ? `\n- Expected Song Progression: ${coachingSong.bars.slice(0, 32).map(b => b.symbol).join(' | ')}`
+    : '';
+
+  const role = kidMode
+    ? 'You are a warm, playful piano teacher listening to a 7-year-old play a real acoustic piano via microphone. Answer their question clearly in 3-4 short sentences.'
+    : 'You are an expert pianist, musicologist, and warm piano coach listening directly to a real acoustic piano recorded through a device microphone (no MIDI cable).';
+
+  const clipLayout = hasVoiceAudio
+    ? [
+        'Attached Audio Clips (in exact order):',
+        `- Audio Clip 1 (~${safeDur}s): Real acoustic piano performance recorded by the user.`,
+        '- Audio Clip 2: The user\'s spoken voice question about Audio Clip 1. Listen closely, briefly echo what they asked in the first sentence, and answer it directly.',
+      ].join('\n')
+    : `Attached Audio Clip (~${safeDur}s): Real acoustic piano performance recorded live via microphone.`;
+
+  const guidance = [
+    'Listen carefully to the actual pitches, melody contour, harmony, key center, timing, and any missed/hesitant notes in the acoustic piano recording, then answer concisely (3-5 clear sentences, plain English, no fluff):',
+    '- If they ask what song it is or what key it is in, identify the most likely song(s), exact musical key, and the melody/chord pattern you heard.',
+    '- If they ask for the next note(s) or missed notes, give exact playable note names with octave numbers (e.g. Bb4, A4, F4, Eb4) so the app turns them into tap-to-hear pills.',
+    '- If they ask what chords go along with it, suggest concrete playable chord symbols and left-hand voicings (e.g. Bb, Eb, F7, C4–E4–G4) lined up with timestamps (e.g. 0:03).',
+    '- Format all note names with octaves (like E5), chord symbols (like Am7), voicings (like C4–E4–G4), and timestamps (like 0:03) cleanly so they become interactive clickable pills.',
+    '- Whenever demonstrating how a melody, missing notes, continuation, or chord section sounds (or when asked to play it), include 1 or 2 inline playable section cards on their own line using this exact syntax:',
+    '  [DEMO: Section Title | bpm=84 | notes=Bb4:1, A4:0.5, Bb4:1.5, F4:1, Eb4:1 | chords=Bb:2, Eb:2, F7:1]',
+    '  Rules for [DEMO: ...]: use note:beats (e.g. Bb4:1, E5:0.5, R:0.5 for rest, or C4+E4+G4:2 for simultaneous notes) and optional chords=Symbol:beats (e.g. Bb:2, Gm7:2, F7:2). Keep each section concise (4-16 notes) and musically accurate so the user can tap Play Section right on screen!',
+  ].join('\n');
+
+  const qBlock = cleanQuestion
+    ? `User's Question: "${cleanQuestion}"${hasVoiceAudio ? ' (also see Audio Clip 2 for spoken details)' : ''}`
+    : (hasVoiceAudio
+      ? "User's Question: [Spoken in Audio Clip 2 — listen carefully and answer their spoken question about Audio Clip 1!]"
+      : "User's Question: Identify the key, chords, and melody I played on my acoustic piano, celebrate one strength, and suggest one concrete next step or playable continuation.");
+
+  return `${role}\n${guidance}\n\n${clipLayout}\n- Song Context: ${songCtx}${expectedLine}\n\n${qBlock}`;
 }
 
 const AI_DEMO_PC_MAP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };

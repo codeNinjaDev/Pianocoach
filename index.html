@@ -338,31 +338,32 @@
   <!-- TOP NAVIGATION BAR (Clean single row; extra utility bar hidden behind Tools) -->
   <header class="sm:sticky top-0 z-30 bg-[var(--background)] border-b border-[var(--border)] px-3 sm:px-4 py-2">
     <div class="max-w-5xl mx-auto space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <div class="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight">KS</div>
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight shrink-0">KS</div>
           <div>
             <h1 class="text-sm font-bold tracking-tight leading-none">KeySense Coach</h1>
-            <div class="text-xs text-[var(--muted-foreground)] leading-tight">Handel Studio &amp; Adaptive Course</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] leading-tight">Piano &amp; Theory Coach</div>
           </div>
-          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold">0/24 Units</span>
+          <span id="topStreakPill" class="hidden sm:inline text-xs font-mono px-1.5 py-0.5 rounded-md bg-[var(--card)] border border-[var(--card-border)] text-[var(--success)] font-semibold whitespace-nowrap">0/24 Units</span>
         </div>
 
-        <nav class="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-1 bg-[var(--card)] p-1 sm:p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="handel" data-active="true">Handel</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="coach" data-active="false">Course</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="theory" data-active="false">Theory</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="sheet" data-active="false">Songs</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="audio" data-active="false">MP3</button>
-          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="jam" data-active="false">Jam</button>
-          <button type="button" class="main-tab-btn col-span-3 sm:col-span-1 min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 lg:px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="ask" data-active="false">Ask AI</button>
+        <nav class="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-0.5 sm:gap-1 bg-[var(--card)] p-1 sm:p-0.5 rounded-lg border border-[var(--card-border)] text-xs" aria-label="Primary Workspace">
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="handel" data-active="true">Handel</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="coach" data-active="false">Course</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="theory" data-active="false">Theory</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="sheet" data-active="false">Songs</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="audio" data-active="false">MP3</button>
+          <button type="button" class="main-tab-btn min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98]" data-tab="jam" data-active="false">Jam</button>
+          <button type="button" class="main-tab-btn col-span-3 sm:col-span-1 min-h-[44px] sm:min-h-[34px] flex items-center justify-center px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer text-center active:scale-[0.98] whitespace-nowrap" data-tab="ask" data-active="false">Ask AI</button>
         </nav>
 
-        <div class="flex items-center gap-1.5 text-xs">
-          <button id="midiBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer font-medium">MIDI</button>
-          <button id="midiOutBtn" type="button" class="hidden px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] cursor-pointer font-medium">Out: Piano</button>
-          <button id="soundBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">Sound: Ready</button>
-          <button id="toggleToolsBarBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">Tools ▾</button>
+        <div class="flex items-center gap-1 text-xs shrink-0">
+          <button id="midiBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer font-medium whitespace-nowrap">MIDI</button>
+          <button id="acousticMicBtn" type="button" title="Listen to a real acoustic piano via microphone (no MIDI cable needed)" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer font-medium whitespace-nowrap">🎤 Mic</button>
+          <button id="midiOutBtn" type="button" class="hidden px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] cursor-pointer font-medium whitespace-nowrap">Out: Piano</button>
+          <button id="soundBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer whitespace-nowrap">Sound: Ready</button>
+          <button id="toggleToolsBarBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer whitespace-nowrap">Tools ▾</button>
         </div>
       </div>
 
@@ -419,11 +420,12 @@
         <span class="text-[var(--muted-foreground)]">Stored only in your browser’s localStorage</span>
       </div>
       <p class="text-[var(--muted-foreground)] leading-relaxed">
-        Everything works 100% offline with the built-in music engine. Adding a personal Gemini API key (Gemini 4 Hydrogen) unlocks Ask AI take coaching, Google-grounded song chord lookup, and Photo/PDF chord sheet scanning.
+        Everything works 100% offline with the built-in music engine. Adding a personal Gemini API key (Gemini Helium) unlocks Ask AI MIDI &amp; acoustic piano coaching, Google-grounded song chord lookup, and Photo/PDF chord sheet scanning.
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <select id="aiProviderSelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs">
-          <option value="gemini">Google Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
+          <option value="gemini">Google Gemini Helium (gemini-helium — Recommended)</option>
+          <option value="gemini-4-hydrogen">Google Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
           <option value="openai">OpenAI (gpt-4o-mini)</option>
         </select>
         <input id="aiKeyInput" type="password" placeholder="Paste API key (optional)" class="flex-1 min-w-[200px] bg-[var(--background)] text-[var(--foreground)] border border-[var(--card-border)] rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--primary)]" />
@@ -831,12 +833,12 @@
             <div id="sessionBlocksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
           </div>
 
-          <!-- Gemini 4 Hydrogen AI Practice Coach & Saved 4-Bar Drills -->
+          <!-- Gemini Helium AI Practice Coach & Saved 4-Bar Drills -->
           <div id="aiCoachToolsCard" class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2.5 min-w-0 max-w-full">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <h3 class="text-sm sm:text-base font-extrabold text-[var(--foreground)]">✨ AI Practice Coach</h3>
-                <p class="text-xs text-[var(--muted-foreground)]">Custom 15-min plan or playable 4-bar drill for your weak spots (Gemini 4 Hydrogen).</p>
+                <p class="text-xs text-[var(--muted-foreground)]">Custom 15-min plan or playable 4-bar drill for your weak spots (Gemini Helium).</p>
               </div>
               <div class="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
                 <button id="aiSessionPlanBtn" type="button" class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] text-xs sm:text-sm font-bold cursor-pointer active:scale-[0.98] transition-transform">✨ AI Custom Plan</button>
@@ -845,7 +847,7 @@
             </div>
             <div id="aiSessionPlanBox" class="hidden p-3 rounded-xl bg-[var(--background)] border border-[var(--primary)] space-y-2 min-w-0 max-w-full">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-[var(--primary)]">✨ Gemini 4 Hydrogen Coach</span>
+                <span class="text-xs font-bold text-[var(--primary)]">✨ Gemini Helium Coach</span>
                 <button id="aiSessionPlanCloseBtn" type="button" class="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)] cursor-pointer">Close ✕</button>
               </div>
               <div id="aiSessionPlanText" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed whitespace-pre-line break-words min-w-0 max-w-full"></div>
@@ -1482,7 +1484,7 @@
         <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-bold text-[var(--foreground)]">Song Title Lookup &amp; Photo / PDF Scanner</h3>
-            <span class="text-[11px] font-mono text-[var(--primary)]">Gemini 4 Hydrogen</span>
+            <span class="text-[11px] font-mono text-[var(--primary)]">Gemini Helium</span>
           </div>
           <p class="text-xs text-[var(--muted-foreground)]">Type any song &amp; artist (e.g. "Hey Jude Beatles", "Clocks Coldplay") to match our offline library or look up real chords with Google Search grounding — or snap a photo / upload a PDF of any piano book or chord chart.</p>
           <div class="flex gap-2">
@@ -1782,7 +1784,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
             <h2 class="text-sm sm:text-base font-extrabold tracking-tight text-[var(--foreground)]">Record &amp; Ask Gemini</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Record a melody or chords on your piano, then speak or type any question.</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Record MIDI or real acoustic piano audio via mic, then speak or type any question for Gemini Helium.</p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <span id="askAiTakeBadge" class="px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--card-border)] font-mono text-[11px] text-[var(--muted-foreground)]">No take recorded yet</span>
@@ -1791,10 +1793,13 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
-          <button id="askAiRecBtn" type="button" class="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">● Record Take</button>
+          <button id="askAiRecBtn" type="button" class="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">● Record MIDI</button>
+          <button id="askAiAcousticRecBtn" type="button" class="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-bold cursor-pointer">🎙️ Record Acoustic</button>
           <button id="askAiPlayBtn" type="button" class="hidden min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-semibold cursor-pointer">▶ Play Take</button>
           <button id="askAiClearTakeBtn" type="button" class="hidden min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--background)] text-[var(--muted-foreground)] font-medium cursor-pointer">Clear Take</button>
         </div>
+
+        <div id="askAiAcousticStatus" class="hidden text-[11px] font-medium text-[var(--primary)]"></div>
 
         <div id="askAiTakeNotesPreview" class="hidden p-2.5 rounded-xl bg-[var(--background)] border border-[var(--card-border)] space-y-1 text-xs">
           <div id="askAiTakeMelodyLine" class="font-mono text-[var(--foreground)] break-words"></div>
@@ -1805,17 +1810,17 @@
       <!-- Spacious Multi-Turn Conversation + Voice/Text Prompt Bar -->
       <div class="p-3.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--primary)] space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-bold text-[var(--foreground)]">Gemini Piano Conversation</span>
+          <span class="text-xs font-bold text-[var(--foreground)]">Gemini Helium Piano Conversation</span>
           <button id="askAiClearChatBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--background)] text-[11px] font-medium text-[var(--muted-foreground)] cursor-pointer">New Chat</button>
         </div>
 
         <div id="askAiThread" class="space-y-2.5 min-h-[140px] max-h-[380px] overflow-y-auto pr-0.5 text-xs">
           <div id="askAiEmptyState" class="p-3.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--card-border)] text-[var(--muted-foreground)] leading-relaxed space-y-1.5">
-            <div class="font-semibold text-[var(--foreground)]">Try playing a few melody notes or chords, then ask:</div>
-            <div>• “What song is this melody from?”</div>
-            <div>• “What are the next notes in the melody?”</div>
+            <div class="font-semibold text-[var(--foreground)]">Play on a MIDI keyboard or tap 🎙️ Record Acoustic on a real piano, then ask:</div>
+            <div>• “What song is this melody from and what key is it in?”</div>
+            <div>• “Play the corrected melody section and explain what I missed.”</div>
             <div>• “What left-hand chords go along with what I just played?”</div>
-            <div class="text-[11px] pt-0.5">Every note, chord, voicing, and timestamp in Gemini’s reply becomes a clickable tap-to-hear pill.</div>
+            <div class="text-[11px] pt-0.5">Gemini Helium listens directly to acoustic piano audio or MIDI takes and replies with playable section cards &amp; tap-to-hear pills.</div>
           </div>
         </div>
 
@@ -8267,16 +8272,16 @@ class SoundEngine {
 }
 
 // ============================================================================
-// Optional BYO AI Key Tutor (Gemini 4 Hydrogen / OpenAI — 100% client-side)
+// Optional BYO AI Key Tutor (Gemini Helium / OpenAI — 100% client-side)
 // ============================================================================
-const GEMINI_DEFAULT_MODEL = 'gemini-4-hydrogen';
+const GEMINI_DEFAULT_MODEL = 'gemini-helium';
 
 const DEFAULT_COACH_SYSTEM = 'You are a warm, plain-English piano & music theory coach. Explain chords using musical gravity (Home, Journey, Tension), shared notes, and half-step magnets before naming jargon. Keep answers crisp and actionable.';
 
-const VALID_GEMINI_THINKING_LEVELS = new Set(['LOW', 'MEDIUM', 'HIGH', 'XHIGH']);
+const VALID_GEMINI_THINKING_LEVELS = new Set(['MINIMAL', 'LOW', 'MEDIUM', 'HIGH', 'XHIGH']);
 
 function resolveGeminiModel(provider) {
-  if (!provider || provider === 'gemini') return GEMINI_DEFAULT_MODEL;
+  if (!provider || provider === 'gemini' || provider === 'gemini-4-helium') return GEMINI_DEFAULT_MODEL;
   if (provider.startsWith('gemini-')) return provider;
   return GEMINI_DEFAULT_MODEL;
 }
@@ -8425,7 +8430,7 @@ async function callOptionalAiTutor({
   if (provider === 'openai') {
     const hasPdf = Array.isArray(attachments) && attachments.some(a => a?.mimeType === 'application/pdf');
     if (hasPdf) {
-      throw new Error('PDF sheet scanning requires Google Gemini 4 Hydrogen (switch AI provider in Tools → AI Key).');
+      throw new Error('PDF sheet scanning requires Google Gemini Helium (switch AI provider in Tools → AI Key).');
     }
     const userContent = Array.isArray(attachments) && attachments.length
       ? [
@@ -8464,7 +8469,7 @@ async function callOptionalAiTutor({
     const text = data.choices?.[0]?.message?.content || '';
     return returnMeta ? { text, sources: [], model: 'gpt-4o-mini', grounded: false } : text;
   } else {
-    // Google Gemini 4 Hydrogen API
+    // Google Gemini Helium API (gemini-helium)
     const modelId = resolveGeminiModel(provider);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
 
@@ -10709,7 +10714,7 @@ function tokenizeMusicText(rawText) {
 }
 
 // ----------------------------------------------------------------------------
-// 4. GEMINI 4 HYDROGEN 4-BAR PLAYABLE MICRO-ETUDE VALIDATOR (F15)
+// 4. GEMINI HELIUM 4-BAR PLAYABLE MICRO-ETUDE VALIDATOR (F15)
 // ----------------------------------------------------------------------------
 
 function coachFiniteNum(val) {
@@ -11005,7 +11010,7 @@ function parseAndValidateAiEtude(rawText) {
     isAiDrill: true,
     source: 'ai-drill',
     title,
-    composer: 'Gemini 4 Hydrogen Coach',
+    composer: 'Gemini Helium Coach',
     goal,
     audiateCue: goal,
     key,
@@ -11493,6 +11498,62 @@ function buildTakeAiQuestionPrompt({ take = null, rev = null, question = '', has
     : 'You are a warm, encouraging piano teacher using External Focus of Attention (focus on desired sound, resonance, and phrase shape, not finger anatomy). In 3-4 concise sentences: (1) celebrate one specific musical strength from this take, (2) give practical phrasing/rhythm/chord-accuracy advice referencing exact timestamps (e.g. 0:09), chord symbols, and concrete piano voicings (e.g. E3–G3–Bb3–C4), and (3) suggest one tasteful musical upgrade suited to this song.';
 
   return `${rolePrompt}\n\n${takeDataBlock}\n- Local Coach Win: ${rev?.win || ''}\n- Primary Focus: ${rev?.primaryFocus?.title || 'None'} — ${rev?.primaryFocus?.detail || ''}\n- Flagged Moments:\n${spotSummary}`;
+}
+
+/**
+ * Build the Gemini Helium multimodal prompt for a REAL ACOUSTIC PIANO audio
+ * recording captured via phone/tablet microphone (no MIDI piano required!).
+ * Supports single attachment (acoustic piano audio) or dual attachments
+ * (Audio Clip 1 = acoustic piano recording, Audio Clip 2 = spoken voice question).
+ */
+function buildAcousticTakeAiPrompt({ durationSec = 0, question = '', hasVoiceAudio = false, coachingSong = null, kidMode = false } = {}) {
+  const cleanQuestion = String(question || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 320);
+
+  const safeDur = Number.isFinite(Number(durationSec)) && Number(durationSec) > 0
+    ? Number(durationSec).toFixed(1)
+    : 'a few';
+
+  const songCtx = coachingSong
+    ? `${coachingSong.title}${coachingSong.keyLabel ? ` (${coachingSong.keyLabel}, ~${coachingSong.bpm} BPM)` : ''}`
+    : 'Not specified';
+  const expectedLine = coachingSong?.bars?.length
+    ? `\n- Expected Song Progression: ${coachingSong.bars.slice(0, 32).map(b => b.symbol).join(' | ')}`
+    : '';
+
+  const role = kidMode
+    ? 'You are a warm, playful piano teacher listening to a 7-year-old play a real acoustic piano via microphone. Answer their question clearly in 3-4 short sentences.'
+    : 'You are an expert pianist, musicologist, and warm piano coach listening directly to a real acoustic piano recorded through a device microphone (no MIDI cable).';
+
+  const clipLayout = hasVoiceAudio
+    ? [
+        'Attached Audio Clips (in exact order):',
+        `- Audio Clip 1 (~${safeDur}s): Real acoustic piano performance recorded by the user.`,
+        '- Audio Clip 2: The user\'s spoken voice question about Audio Clip 1. Listen closely, briefly echo what they asked in the first sentence, and answer it directly.',
+      ].join('\n')
+    : `Attached Audio Clip (~${safeDur}s): Real acoustic piano performance recorded live via microphone.`;
+
+  const guidance = [
+    'Listen carefully to the actual pitches, melody contour, harmony, key center, timing, and any missed/hesitant notes in the acoustic piano recording, then answer concisely (3-5 clear sentences, plain English, no fluff):',
+    '- If they ask what song it is or what key it is in, identify the most likely song(s), exact musical key, and the melody/chord pattern you heard.',
+    '- If they ask for the next note(s) or missed notes, give exact playable note names with octave numbers (e.g. Bb4, A4, F4, Eb4) so the app turns them into tap-to-hear pills.',
+    '- If they ask what chords go along with it, suggest concrete playable chord symbols and left-hand voicings (e.g. Bb, Eb, F7, C4–E4–G4) lined up with timestamps (e.g. 0:03).',
+    '- Format all note names with octaves (like E5), chord symbols (like Am7), voicings (like C4–E4–G4), and timestamps (like 0:03) cleanly so they become interactive clickable pills.',
+    '- Whenever demonstrating how a melody, missing notes, continuation, or chord section sounds (or when asked to play it), include 1 or 2 inline playable section cards on their own line using this exact syntax:',
+    '  [DEMO: Section Title | bpm=84 | notes=Bb4:1, A4:0.5, Bb4:1.5, F4:1, Eb4:1 | chords=Bb:2, Eb:2, F7:1]',
+    '  Rules for [DEMO: ...]: use note:beats (e.g. Bb4:1, E5:0.5, R:0.5 for rest, or C4+E4+G4:2 for simultaneous notes) and optional chords=Symbol:beats (e.g. Bb:2, Gm7:2, F7:2). Keep each section concise (4-16 notes) and musically accurate so the user can tap Play Section right on screen!',
+  ].join('\n');
+
+  const qBlock = cleanQuestion
+    ? `User's Question: "${cleanQuestion}"${hasVoiceAudio ? ' (also see Audio Clip 2 for spoken details)' : ''}`
+    : (hasVoiceAudio
+      ? "User's Question: [Spoken in Audio Clip 2 — listen carefully and answer their spoken question about Audio Clip 1!]"
+      : "User's Question: Identify the key, chords, and melody I played on my acoustic piano, celebrate one strength, and suggest one concrete next step or playable continuation.");
+
+  return `${role}\n${guidance}\n\n${clipLayout}\n- Song Context: ${songCtx}${expectedLine}\n\n${qBlock}`;
 }
 
 const AI_DEMO_PC_MAP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -12480,7 +12541,7 @@ function sanitizeSavedDrills(rawDrills) {
       ? item.key
       : (typeof item.key?.label === 'string' ? item.key.label : '');
     const key = spSanitizeText(rawKey, 40, 'C Major');
-    const composer = spSanitizeText(item.composer, 60, 'Gemini 4 Hydrogen Coach');
+    const composer = spSanitizeText(item.composer, 60, 'Gemini Helium Coach');
 
     out.push({
       id: cleanId,
@@ -16547,7 +16608,7 @@ function renderRhythmStripSvg(opts = {}) {
 // ============================================================================
 // KeySense Jam Studio Engine (Pure JS, Zero DOM Dependencies)
 // Features:
-//  1. Record Chords -> Offline + Gemini 4 Hydrogen AI Melody Partner
+//  1. Record Chords -> Offline + Gemini Helium AI Melody Partner
 //  2. 4-Bar Groove Looper (Ballad / Blues / 3/4 Waltz / Bossa) + Role Flip
 //  3. Live Safe-Notes Keyboard Highlighter (Chord Tones vs Scale Passing Notes)
 //  4. 4-Flavor Voicing Explorer (Triads / Smooth / Pop add9-7 / Jazz Shell)
@@ -16936,7 +16997,7 @@ function getSafeNotesForChordBar(bar, keyObj = { root: 0, mode: 'maj' }, groove 
 /**
  * Sanitize and parse a user's optional free-text melody style/vibe prompt
  * (e.g. "dreamy Studio Ghibli lullaby", "high sparkling fast run", "slow soulful blues")
- * so BOTH Gemini 4 Hydrogen and the offline melody engine honor the requested vibe.
+ * so BOTH Gemini Helium and the offline melody engine honor the requested vibe.
  */
 function parseMelodyPromptStyle(melodyPrompt) {
   const clean = String(melodyPrompt || '')
@@ -17161,7 +17222,7 @@ function extractRawNotesArrayFromAiObj(obj) {
 }
 
 /**
- * Build Gemini 4 Hydrogen strict-JSON payload for 4-Bar Loop AI Melody Partner.
+ * Build Gemini Helium strict-JSON payload for 4-Bar Loop AI Melody Partner.
  */
 function buildGeminiMelodyPromptPayload(flavoredBars, opts = {}) {
   const k = jamNormKey(opts.key || { root: 0, mode: 'maj' });
@@ -17270,7 +17331,7 @@ function parseAndValidateAiMelody(rawText, flavoredBars, groove = 'ballad') {
   validNotes.sort((a, b) => (a.beat - b.beat) || (a.midi - b.midi));
 
   const title = String(obj?.title || `AI ${grooveCfg.label} Melody`).replace(/[<>]/g, '').slice(0, 60);
-  const tip = String(obj?.tip || 'Generated by Gemini 4 Hydrogen to highlight chord tones over your progression.').replace(/[<>]/g, '').slice(0, 220);
+  const tip = String(obj?.tip || 'Generated by Gemini Helium to highlight chord tones over your progression.').replace(/[<>]/g, '').slice(0, 220);
 
   return {
     title,
@@ -17476,7 +17537,7 @@ function generateOfflineRecordingMelody(timeline, opts = {}) {
 }
 
 /**
- * Build Gemini 4 Hydrogen strict-JSON payload for a melody aligned to the user's exact MIDI recording!
+ * Build Gemini Helium strict-JSON payload for a melody aligned to the user's exact MIDI recording!
  */
 function buildGeminiRecordingMelodyPromptPayload(timeline, opts = {}) {
   const k = jamNormKey(opts.key || timeline?.key || { root: 0, mode: 'maj' });
@@ -17590,7 +17651,7 @@ function parseAndValidateRecordingMelody(rawText, durationMs = 6000) {
     source: 'ai',
     durationMs: safeDur,
     notes: validNotes,
-    tip: String(obj?.tip || 'Generated by Gemini 4 Hydrogen to sing cleanly above your recorded chords.').replace(/[<>]/g, '').slice(0, 220),
+    tip: String(obj?.tip || 'Generated by Gemini Helium to sing cleanly above your recorded chords.').replace(/[<>]/g, '').slice(0, 220),
   };
 }
 
@@ -21479,6 +21540,21 @@ function initApp() {
     voiceActiveBtn: null,
     voiceActiveStatusEl: null,
 
+    // Global Acoustic Piano Mic (live chord listening for real acoustic pianos without MIDI)
+    acousticMicRunning: false,
+    acousticMicStream: null,
+    acousticMicCtx: null,
+    acousticMicTimer: null,
+    acousticLastChordSymbol: '',
+
+    // Ask AI Real Acoustic Piano Audio Take (direct audio upload to Gemini Helium)
+    askAiAcousticRecording: false,
+    askAiAcousticSession: null,
+    askAiAcousticTake: null, // { mimeType, data, durationSec, blobUrl }
+    askAiAcousticAudioEl: null,
+    askAiAcousticPlaying: false,
+    askAiActiveTakeSource: 'midi', // 'midi' | 'acoustic'
+
     // Dedicated Music Theory & Anki Spaced Repetition state (Adult-owned, isolated from Kid/Handel)
     theory: sanitizeTheoryState(saved.theory),
     theorySubTab: 'lessons', // 'lessons' | 'gym'
@@ -22745,7 +22821,7 @@ function initApp() {
     state.aiSessionPlanOpen = true;
 
     if (!state.aiKey) {
-      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to unlock personalized 15-minute AI session plans. Your 4-part offline practice above is always ready at $0!';
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini Helium key in Tools ▾ → AI Key to unlock personalized 15-minute AI session plans. Your 4-part offline practice above is always ready at $0!';
       renderAiSessionPlanBox();
       return;
     }
@@ -22761,7 +22837,7 @@ function initApp() {
       btn.disabled = true;
       btn.textContent = 'Thinking…';
     }
-    state.aiSessionPlanByProfile[pid] = 'Crafting your custom 15-minute practice plan with Gemini 4 Hydrogen…';
+    state.aiSessionPlanByProfile[pid] = 'Crafting your custom 15-minute practice plan with Gemini Helium…';
     renderAiSessionPlanBox();
 
     try {
@@ -22797,7 +22873,7 @@ Keep it under 150 words, warm, musical, and immediately playable at the piano.`,
 
     if (!state.aiKey) {
       state.aiSessionPlanOpen = true;
-      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to compose custom 4-bar playable drills for your exact weak spots.';
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini Helium key in Tools ▾ → AI Key to compose custom 4-bar playable drills for your exact weak spots.';
       renderAiSessionPlanBox();
       return;
     }
@@ -22880,7 +22956,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         source: 'ai-drill',
         profileId: pid,
         title: piece.title,
-        composer: piece.composer || 'Gemini 4 Hydrogen Coach',
+        composer: piece.composer || 'Gemini Helium Coach',
         goal: piece.goal || piece.audiateCue || '',
         audiateCue: piece.audiateCue || piece.goal || '',
         key: piece.key || 'C Major',
@@ -25388,7 +25464,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     });
   }
 
-  // Song Title Lookup (Offline Library first -> Gemini 4 Hydrogen + Google Search Grounding)
+  // Song Title Lookup (Offline Library first -> Gemini Helium + Google Search Grounding)
   async function analyzeLinkOrTitle() {
     const raw = $('mediaUrlInput').value.trim();
     const out = $('linkResultBox');
@@ -25436,11 +25512,11 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       return;
     }
 
-    // 2. Gemini 4 Hydrogen (with Google Search Grounding) or OpenAI lookup
+    // 2. Gemini Helium (with Google Search Grounding) or OpenAI lookup
     let aiError = '';
     if (state.aiKey) {
       const isGemini = state.aiProvider !== 'openai';
-      const label = isGemini ? 'Gemini 4 Hydrogen + Google Search' : 'OpenAI';
+      const label = isGemini ? 'Gemini Helium + Google Search' : 'OpenAI';
       try {
         out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Looking up chords for "${escapeHtml(title)}" with ${label}…</div>`;
         const meta = await callOptionalAiTutor({
@@ -25501,7 +25577,7 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
         <p class="text-[var(--muted-foreground)] leading-relaxed">
           ${state.aiKey
             ? 'Try adding the artist name, snap a photo of the chord sheet below, or listen live via mic.'
-            : 'Add your Gemini 4 Hydrogen API key in Tools ▾ → AI Key to look up any song with Google Search grounding &amp; scan songbook photos — or use these 100% offline options:'}
+            : 'Add your Gemini Helium API key in Tools ▾ → AI Key to look up any song with Google Search grounding &amp; scan songbook photos — or use these 100% offline options:'}
         </p>
         <div class="flex flex-wrap gap-2">
           ${!state.aiKey ? '<button id="linkAddAiKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Add Gemini Key</button>' : ''}
@@ -25521,7 +25597,7 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
     });
   }
 
-  // Photo / PDF Chord Sheet Scanner (Gemini 4 Hydrogen native Vision & PDF)
+  // Photo / PDF Chord Sheet Scanner (Gemini Helium native Vision & PDF)
   async function scanChordSheetPhoto(file, { targetEl, autoOpen = false } = {}) {
     if (!file) return;
     const out = targetEl || $('linkResultBox');
@@ -25530,7 +25606,7 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
     if (!state.aiKey) {
       out.innerHTML = `
         <div class="space-y-2 text-xs">
-          <div class="font-semibold text-[var(--foreground)]">Photo &amp; PDF sheet scanning uses your Gemini 4 Hydrogen key</div>
+          <div class="font-semibold text-[var(--foreground)]">Photo &amp; PDF sheet scanning uses your Gemini Helium key</div>
           <p class="text-[var(--muted-foreground)]">Add your personal Gemini API key in <strong>Tools ▾ → AI Key</strong> (saved only in your browser) to scan piano books, lead sheets, and PDFs straight into a 4-step lesson.</p>
           <button id="photoAddKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Open AI Key Settings</button>
         </div>
@@ -25541,7 +25617,7 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
     }
 
     const fallbackTitle = file.name.replace(/\.[^.]+$/, '') || 'Scanned Sheet';
-    out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Reading "${escapeHtml(file.name)}" with Gemini 4 Hydrogen vision…</div>`;
+    out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Reading "${escapeHtml(file.name)}" with Gemini Helium vision…</div>`;
 
     try {
       const att = await fileToInlineAttachment(file);
@@ -25595,8 +25671,207 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
   }
 
+  // ==========================================================================
+  // GLOBAL ACOUSTIC PIANO MIC (Real Acoustic Piano Chord Listening — No MIDI!)
+  // ==========================================================================
+  function updateAcousticMicButtonUI() {
+    const btn = $('acousticMicBtn');
+    if (!btn) return;
+    if (state.acousticMicRunning) {
+      btn.textContent = '🎤 Live';
+      btn.setAttribute('aria-pressed', 'true');
+      btn.classList.add('border-[var(--success)]', 'text-[var(--success)]');
+      btn.classList.remove('border-[var(--card-border)]', 'text-[var(--foreground)]');
+    } else {
+      btn.textContent = '🎤 Mic';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.classList.remove('border-[var(--success)]', 'text-[var(--success)]');
+      btn.classList.add('border-[var(--card-border)]', 'text-[var(--foreground)]');
+    }
+  }
+
+  function stopAcousticPianoMic(clearDetectedNotes = true) {
+    if (!state.acousticMicRunning && !state.acousticMicStream && !state.acousticMicCtx) return;
+    state.acousticMicRunning = false;
+    state.acousticLastChordSymbol = '';
+    if (state.acousticMicTimer) {
+      clearInterval(state.acousticMicTimer);
+      state.acousticMicTimer = null;
+    }
+    if (state.acousticMicStream) {
+      try { state.acousticMicStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      state.acousticMicStream = null;
+    }
+    if (state.acousticMicCtx) {
+      state.acousticMicCtx.close().catch(() => {});
+      state.acousticMicCtx = null;
+    }
+    updateAcousticMicButtonUI();
+    const statusEl = $('pianoStatus');
+    const statusBar = $('pianoStatusBar');
+    if (statusEl && statusBar && statusEl.textContent.includes('Acoustic Piano Mic')) {
+      statusEl.textContent = '';
+      statusBar.classList.add('hidden');
+      statusBar.classList.remove('flex');
+    }
+    if (clearDetectedNotes && state.lastNoteSource === 'mic' && state.activeNotes.size > 0) {
+      state.activeNotes.clear();
+      onNotesChanged(false);
+    } else if (!state.activeNotes.size) {
+      const notesEl = $('liveNotesText');
+      if (notesEl) notesEl.textContent = 'Tap keys or play your MIDI keyboard';
+    }
+  }
+
+  async function toggleAcousticPianoMic() {
+    if (state.acousticMicRunning) {
+      stopAcousticPianoMic(true);
+      return;
+    }
+
+    // Avoid microphone contention with MP3 tab listener, voice dictation, or Ask AI acoustic recorder
+    if (state.micRunning) toggleMicCapture();
+    stopVoiceDictation();
+    if (state.askAiAcousticRecording) stopAskAiAcousticRecording(false);
+
+    const statusEl = $('pianoStatus');
+    const statusBar = $('pianoStatusBar');
+    const notesEl = $('liveNotesText');
+    const showAcousticMsg = (msg) => {
+      if (notesEl) notesEl.textContent = msg;
+      if (statusEl && statusBar) {
+        statusEl.textContent = msg;
+        statusBar.classList.remove('hidden');
+        statusBar.classList.add('flex');
+      }
+    };
+
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      showAcousticMsg('Microphone access is unavailable in this browser — open in Safari or Chrome.');
+      return;
+    }
+
+    let stream = null;
+    try {
+      // Disable voice-call DSP so phones/tablets don't suppress sustained acoustic piano chords
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    } catch (err) {
+      const name = err?.name || '';
+      const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+        ? 'Microphone permission blocked — allow Microphone in browser settings to listen to your acoustic piano.'
+        : `Could not open microphone (${name || err?.message || 'blocked'}).`;
+      showAcousticMsg(msg);
+      return;
+    }
+
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      try {
+        analyser.fftSize = 16384;
+      } catch (_) {
+        analyser.fftSize = 8192;
+      }
+      src.connect(analyser);
+
+      state.acousticMicStream = stream;
+      state.acousticMicCtx = ctx;
+      state.acousticMicRunning = true;
+      state.acousticLastChordSymbol = '';
+      updateAcousticMicButtonUI();
+      showAcousticMsg('Acoustic Piano Mic active — play chords on your real piano! (Best with headphones or low speaker volume)');
+
+      const timeBuf = new Float32Array(analyser.fftSize);
+      const globalChroma = new Float32Array(12);
+      let activeFrames = 0;
+      let streakSymbol = '';
+      let streakCount = 0;
+      let quietFrames = 0;
+
+      state.acousticMicTimer = setInterval(() => {
+        if (!state.acousticMicRunning) return;
+        // Guard against self-hearing when the app itself is playing a demo or backing loop
+        const appPlayingAudio = !!(
+          state.recPlaying ||
+          state.songPlaying ||
+          state.jamLoopPlaying ||
+          state.repDemoPlaying ||
+          state.audioPlaying ||
+          state.askAiAcousticPlaying ||
+          (state.aiDemoTimers && state.aiDemoTimers.length > 0)
+        );
+        if (appPlayingAudio) {
+          streakSymbol = '';
+          streakCount = 0;
+          return;
+        }
+
+        analyser.getFloatTimeDomainData(timeBuf);
+        const liveKey = activeFrames >= 6 ? estimateKeyFromChroma(globalChroma) : null;
+        const res = detectChordFromPcmFrame(timeBuf, ctx.sampleRate, liveKey, 0.014);
+
+        if (res.active) {
+          quietFrames = 0;
+          for (let c = 0; c < 12; c++) globalChroma[c] += res.chroma[c];
+          activeFrames++;
+        } else {
+          quietFrames++;
+          streakSymbol = '';
+          streakCount = 0;
+          if (quietFrames === 3 && state.lastNoteSource === 'mic' && state.activeNotes.size > 0) {
+            state.acousticLastChordSymbol = '';
+            state.activeNotes.clear();
+            onNotesChanged(false);
+          }
+          return;
+        }
+
+        if (res.chord && res.chord.baseSymbol) {
+          if (streakSymbol === res.chord.baseSymbol) {
+            streakCount++;
+          } else {
+            streakSymbol = res.chord.baseSymbol;
+            streakCount = 1;
+          }
+          if (streakCount === 2 && res.chord.baseSymbol !== state.acousticLastChordSymbol) {
+            state.acousticLastChordSymbol = res.chord.baseSymbol;
+            const voiced = buildVoicing(res.chord.root, res.chord.q, 0, 60);
+            const bassMidi = res.chord.bass !== undefined && res.chord.bass !== res.chord.root
+              ? (48 + ((res.chord.bass + 12) % 12))
+              : null;
+            const midis = bassMidi !== null && !voiced.includes(bassMidi)
+              ? [bassMidi, ...voiced].sort((a, b) => a - b)
+              : voiced;
+            state.activeNotes = new Set(midis);
+            state.lastNoteSource = 'mic';
+            onNotesChanged(true);
+            if (state.waterfallOpen) {
+              midis.forEach(m => waterfall.pulseNote(m, 650, 0.85));
+            }
+          }
+        }
+      }, 140);
+    } catch (err) {
+      try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      stopAcousticPianoMic(false);
+      showAcousticMsg(`Could not start acoustic piano listener (${err?.message || 'error'}).`);
+    }
+  }
+
   // Live Microphone Capture (linear-PCM Goertzel + bass tracking + post-stop Viterbi smoothing)
   async function toggleMicCapture() {
+    if (!state.micRunning && state.acousticMicRunning) {
+      stopAcousticPianoMic(true);
+    }
     const btn = $('micListenBtn');
     const status = $('micStatusText');
     const liveBar = $('micLiveBar');
@@ -25870,7 +26145,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       : Math.max(1, Math.min(3, prof.placedLevel || 1));
 
     if (!state.aiKey) {
-      state.songSimplifyStatus = 'Add a Gemini 4 Hydrogen key in Tools ▾ → AI Key for AI re-harmonization (offline Level dropdown works at $0!).';
+      state.songSimplifyStatus = 'Add a Gemini Helium key in Tools ▾ → AI Key for AI re-harmonization (offline Level dropdown works at $0!).';
       renderSongTab();
       return;
     }
@@ -25889,7 +26164,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       btn.disabled = true;
       btn.textContent = 'Simplifying…';
     }
-    state.songSimplifyStatus = `Re-harmonizing for Level ${targetLevel} with Gemini 4 Hydrogen…`;
+    state.songSimplifyStatus = `Re-harmonizing for Level ${targetLevel} with Gemini Helium…`;
     renderSongTab();
 
     try {
@@ -26703,7 +26978,7 @@ ${baseChart}`,
           useSearch: false,
         });
         state.recMelody = parseAndValidateRecordingMelody(rawReply, timeline.durationMs);
-        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.recMelody.title}"${promptNote} (${state.recMelody.notes.length} notes) synced to your exact recording!`;
+        state.jamStatusNote = `✨ Gemini Helium composed "${state.recMelody.title}"${promptNote} (${state.recMelody.notes.length} notes) synced to your exact recording!`;
       } else {
         state.recMelody = generateOfflineRecordingMelody(timeline, {
           key,
@@ -26770,7 +27045,7 @@ ${baseChart}`,
           useSearch: false,
         });
         state.jamMelody = parseAndValidateAiMelody(rawReply, bars, state.jamGroove);
-        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.jamMelody.title}"${promptNote} — tap ▶ Start Loop to hear it with your chords!`;
+        state.jamStatusNote = `✨ Gemini Helium composed "${state.jamMelody.title}"${promptNote} — tap ▶ Start Loop to hear it with your chords!`;
       } catch (err) {
         state.jamMelody = generateOfflineMelodyForLoop(bars, {
           key,
@@ -28827,6 +29102,8 @@ ${baseChart}`,
       return;
     }
     stopVoiceDictation();
+    if (state.acousticMicRunning) stopAcousticPianoMic(true);
+    if (state.askAiAcousticRecording) stopAskAiAcousticRecording(false);
 
     const canSendAudioToGemini = !!(
       state.aiKey &&
@@ -28836,7 +29113,7 @@ ${baseChart}`,
       typeof navigator.mediaDevices.getUserMedia === 'function'
     );
 
-    // Tier 1: Direct Mic Audio (MediaRecorder or 16kHz PCM WAV fallback) -> Gemini 4 Hydrogen
+    // Tier 1: Direct Mic Audio (MediaRecorder or 16kHz PCM WAV fallback) -> Gemini Helium
     // Works reliably inside iOS MIDI Browser (WKWebView), iOS Safari, Android Chrome & Desktop!
     if (canSendAudioToGemini) {
       let stream = null;
@@ -29231,9 +29508,342 @@ ${baseChart}`,
     });
   }
 
+  // ==========================================================================
+  // ASK AI REAL ACOUSTIC PIANO RECORDER (Direct Audio -> Gemini Helium!)
+  // ==========================================================================
+  function showAskAiAcousticStatus(msg) {
+    const el = $('askAiAcousticStatus');
+    if (!el) return;
+    if (!msg) {
+      el.textContent = '';
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+  function stopAskAiAcousticPlayback() {
+    if (state.askAiAcousticAudioEl) {
+      try {
+        state.askAiAcousticAudioEl.pause();
+        state.askAiAcousticAudioEl.currentTime = 0;
+      } catch (_) {}
+      state.askAiAcousticAudioEl = null;
+    }
+    if (state.askAiAcousticPlaying) {
+      state.askAiAcousticPlaying = false;
+      if (state.tab === 'ask') renderAskAiTab();
+    }
+  }
+
+  function playAskAiAcousticTake() {
+    if (state.askAiAcousticPlaying) {
+      stopAskAiAcousticPlayback();
+      return;
+    }
+    const at = state.askAiAcousticTake;
+    if (!at || !at.blobUrl) return;
+    stopMidiPlayback();
+    stopAiDemoPlayback();
+    stopPiecePlayback();
+    stopArrangedSong();
+    stopJamLoop();
+
+    try {
+      const audio = new Audio(at.blobUrl);
+      state.askAiAcousticAudioEl = audio;
+      state.askAiAcousticPlaying = true;
+      renderAskAiTab();
+      audio.onended = () => stopAskAiAcousticPlayback();
+      audio.onerror = () => stopAskAiAcousticPlayback();
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => stopAskAiAcousticPlayback());
+      }
+    } catch (_) {
+      stopAskAiAcousticPlayback();
+    }
+  }
+
+  function clearAskAiAcousticTake() {
+    stopAskAiAcousticPlayback();
+    if (state.askAiAcousticRecording && state.askAiAcousticSession) {
+      try { state.askAiAcousticSession.abort(); } catch (_) {}
+      state.askAiAcousticSession = null;
+      state.askAiAcousticRecording = false;
+    }
+    if (state.askAiAcousticTake?.blobUrl) {
+      try { URL.revokeObjectURL(state.askAiAcousticTake.blobUrl); } catch (_) {}
+    }
+    state.askAiAcousticTake = null;
+    state.askAiActiveTakeSource = 'midi';
+    showAskAiAcousticStatus('');
+    if (state.tab === 'ask') renderAskAiTab();
+  }
+
+  async function stopAskAiAcousticRecording(save = true) {
+    if (!state.askAiAcousticSession) {
+      state.askAiAcousticRecording = false;
+      if (state.tab === 'ask') renderAskAiTab();
+      return null;
+    }
+    const sess = state.askAiAcousticSession;
+    state.askAiAcousticSession = null;
+    if (save) {
+      return await sess.stopAndSave();
+    }
+    sess.abort();
+    state.askAiAcousticRecording = false;
+    if (state.tab === 'ask') renderAskAiTab();
+    return null;
+  }
+
+  async function toggleAskAiAcousticRecording() {
+    if (state.askAiAcousticRecording && state.askAiAcousticSession) {
+      await stopAskAiAcousticRecording(true);
+      return;
+    }
+
+    stopAskAiAcousticPlayback();
+    stopVoiceDictation();
+    stopAiDemoPlayback();
+    stopMidiPlayback();
+    stopPiecePlayback();
+    stopArrangedSong();
+    if (recorder.recording) toggleMidiRecording();
+    if (state.acousticMicRunning) stopAcousticPianoMic(true);
+    if (state.micRunning) toggleMicCapture();
+
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      showAskAiAcousticStatus('Microphone access is unavailable in this browser — open KeySense Coach in Safari or Chrome to record your acoustic piano.');
+      return;
+    }
+
+    let stream = null;
+    try {
+      // Disable voice-call DSP so phones/tablets capture rich, sustained acoustic piano resonance!
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    } catch (err) {
+      const name = err?.name || '';
+      const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+        ? 'Microphone permission blocked — allow Microphone in browser settings to record your acoustic piano.'
+        : `Could not open microphone (${name || err?.message || 'blocked'}).`;
+      showAskAiAcousticStatus(msg);
+      return;
+    }
+
+    const startMs = Date.now();
+    let stopped = false;
+    let tickTimer = null;
+    let maxTimer = null;
+    const btn = $('askAiAcousticRecBtn');
+
+    const updateRecLabel = () => {
+      if (!btn || !state.askAiAcousticRecording) return;
+      const sec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+      const mins = Math.floor(sec / 60);
+      const rem = String(sec % 60).padStart(2, '0');
+      btn.textContent = `■ Stop Acoustic ${mins}:${rem}`;
+    };
+
+    const cleanupStream = () => {
+      clearInterval(tickTimer);
+      clearTimeout(maxTimer);
+      try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+    };
+
+    const commitAcousticTake = ({ mimeType, data, durationSec, blob }) => {
+      if (state.askAiAcousticTake?.blobUrl) {
+        try { URL.revokeObjectURL(state.askAiAcousticTake.blobUrl); } catch (_) {}
+      }
+      let blobUrl = '';
+      try {
+        if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          blobUrl = URL.createObjectURL(blob);
+        }
+      } catch (_) {}
+      state.askAiAcousticTake = { mimeType, data, durationSec, blobUrl };
+      state.askAiActiveTakeSource = 'acoustic';
+      state.askAiAcousticRecording = false;
+      showAskAiAcousticStatus('');
+      renderAskAiTab();
+      return state.askAiAcousticTake;
+    };
+
+    state.askAiAcousticRecording = true;
+    showAskAiAcousticStatus('🎙️ Recording your acoustic piano — play your melody or chords, then tap ■ Stop Acoustic.');
+    renderAskAiTab();
+    updateRecLabel();
+
+    // Prefer native MediaRecorder (audio/mp4 on iOS Safari, audio/webm on Chrome/Android)
+    let startedMediaRecorder = false;
+    if (typeof window.MediaRecorder === 'function') {
+      try {
+        const preferred = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/aac'];
+        const chosenMime = typeof window.MediaRecorder.isTypeSupported === 'function'
+          ? (preferred.find(m => window.MediaRecorder.isTypeSupported(m)) || '')
+          : '';
+        const rec = chosenMime
+          ? new window.MediaRecorder(stream, { mimeType: chosenMime })
+          : new window.MediaRecorder(stream);
+        const chunks = [];
+        rec.ondataavailable = (ev) => {
+          if (ev && ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+
+        let shouldSave = false;
+        let resolveSave = null;
+        rec.onstop = async () => {
+          cleanupStream();
+          if (!shouldSave) {
+            state.askAiAcousticRecording = false;
+            renderAskAiTab();
+            if (resolveSave) resolveSave(null);
+            return;
+          }
+          const durationSec = Math.max(0.4, (Date.now() - startMs) / 1000);
+          const rawMime = (rec.mimeType || chosenMime || chunks[0]?.type || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
+          const blob = new Blob(chunks, { type: rawMime });
+          if (!blob.size) {
+            state.askAiAcousticRecording = false;
+            showAskAiAcousticStatus('No acoustic audio captured — tap 🎙️ Record Acoustic and try again.');
+            renderAskAiTab();
+            if (resolveSave) resolveSave(null);
+            return;
+          }
+          try {
+            const data = await blobToBase64(blob);
+            const savedTake = commitAcousticTake({ mimeType: rawMime, data, durationSec, blob });
+            if (resolveSave) resolveSave(savedTake);
+          } catch (readErr) {
+            state.askAiAcousticRecording = false;
+            showAskAiAcousticStatus(`Could not encode piano audio (${readErr?.message || 'error'}).`);
+            renderAskAiTab();
+            if (resolveSave) resolveSave(null);
+          }
+        };
+
+        rec.start();
+        startedMediaRecorder = true;
+
+        const stopAndSave = () => new Promise((resolve) => {
+          if (stopped) {
+            resolve(state.askAiAcousticTake || null);
+            return;
+          }
+          stopped = true;
+          shouldSave = true;
+          resolveSave = resolve;
+          if (btn) btn.textContent = 'Saving…';
+          try {
+            rec.stop();
+          } catch (_) {
+            cleanupStream();
+            state.askAiAcousticRecording = false;
+            renderAskAiTab();
+            resolve(null);
+          }
+        });
+        const abort = () => {
+          if (stopped) return;
+          stopped = true;
+          shouldSave = false;
+          try { if (rec.state !== 'inactive') rec.stop(); } catch (_) {}
+          cleanupStream();
+          state.askAiAcousticRecording = false;
+          showAskAiAcousticStatus('');
+        };
+
+        state.askAiAcousticSession = { stopAndSave, abort };
+        tickTimer = setInterval(updateRecLabel, 500);
+        maxTimer = setTimeout(() => {
+          if (state.askAiAcousticSession?.stopAndSave === stopAndSave) {
+            stopAskAiAcousticRecording(true);
+          }
+        }, 90000);
+        return;
+      } catch (_) {
+        startedMediaRecorder = false;
+      }
+    }
+
+    // Fallback for browsers without MediaRecorder: 16kHz Mono PCM WAV capture!
+    if (!startedMediaRecorder) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AC();
+        const src = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(4096, 1, 1);
+        const pcmChunks = [];
+        proc.onaudioprocess = (ev) => {
+          if (stopped) return;
+          const ch = ev.inputBuffer.getChannelData(0);
+          pcmChunks.push(new Float32Array(ch));
+        };
+        src.connect(proc);
+        proc.connect(ctx.destination);
+
+        const cleanupPcm = () => {
+          try { proc.disconnect(); } catch (_) {}
+          try { src.disconnect(); } catch (_) {}
+          try { ctx.close(); } catch (_) {}
+          cleanupStream();
+        };
+
+        const stopAndSave = async () => {
+          if (stopped) return state.askAiAcousticTake || null;
+          stopped = true;
+          const sampleRate = ctx.sampleRate || 44100;
+          cleanupPcm();
+          const durationSec = Math.max(0.4, (Date.now() - startMs) / 1000);
+          const down = downsampleFloatChunks(pcmChunks, sampleRate, 16000);
+          if (down.length < 400) {
+            state.askAiAcousticRecording = false;
+            showAskAiAcousticStatus('No acoustic audio captured — tap 🎙️ Record Acoustic and try again.');
+            renderAskAiTab();
+            return null;
+          }
+          const wavBuf = encodePcmToWavBuffer(down, 16000);
+          const data = arrayBufferToBase64(wavBuf);
+          const blob = new Blob([wavBuf], { type: 'audio/wav' });
+          return commitAcousticTake({ mimeType: 'audio/wav', data, durationSec, blob });
+        };
+
+        const abort = () => {
+          if (stopped) return;
+          stopped = true;
+          cleanupPcm();
+          state.askAiAcousticRecording = false;
+          showAskAiAcousticStatus('');
+        };
+
+        state.askAiAcousticSession = { stopAndSave, abort };
+        tickTimer = setInterval(updateRecLabel, 500);
+        maxTimer = setTimeout(() => {
+          if (state.askAiAcousticSession?.stopAndSave === stopAndSave) {
+            stopAskAiAcousticRecording(true);
+          }
+        }, 90000);
+      } catch (err) {
+        cleanupStream();
+        state.askAiAcousticRecording = false;
+        showAskAiAcousticStatus(`Could not start acoustic recorder (${err?.message || 'error'}).`);
+        renderAskAiTab();
+      }
+    }
+  }
+
   function renderAskAiTab() {
     const badge = $('askAiTakeBadge');
     const recBtn = $('askAiRecBtn');
+    const acousticBtn = $('askAiAcousticRecBtn');
     const playBtn = $('askAiPlayBtn');
     const clearTakeBtn = $('askAiClearTakeBtn');
     const previewBox = $('askAiTakeNotesPreview');
@@ -29244,6 +29854,10 @@ ${baseChart}`,
 
     const take = recorder.lastTake;
     const rev = state.coachReview;
+    const acousticTake = state.askAiAcousticTake;
+    const hasMidiTake = !!(take && take.noteCount > 0 && !recorder.recording);
+    const hasAcousticTake = !!(acousticTake && acousticTake.data && !state.askAiAcousticRecording);
+    const usingAcoustic = hasAcousticTake && (state.askAiActiveTakeSource === 'acoustic' || !hasMidiTake);
 
     if (recBtn) {
       if (recorder.recording) {
@@ -29251,24 +29865,52 @@ ${baseChart}`,
         const mins = Math.floor(sec / 60);
         const rem = String(sec % 60).padStart(2, '0');
         const count = recorder.events.filter(e => e.type === 'noteOn').length;
-        recBtn.textContent = `■ Stop Recording ${mins}:${rem}${count ? ` (${count})` : ''}`;
+        recBtn.textContent = `■ Stop MIDI ${mins}:${rem}${count ? ` (${count})` : ''}`;
         recBtn.classList.remove('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
         recBtn.classList.add('bg-[var(--error)]', 'text-white');
       } else {
-        recBtn.textContent = take?.noteCount ? '● Record New Take' : '● Record Take';
+        recBtn.textContent = hasMidiTake ? '● New MIDI Take' : '● Record MIDI';
         recBtn.classList.remove('bg-[var(--error)]', 'text-white');
         recBtn.classList.add('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
       }
     }
 
-    const hasTake = !!(take && take.noteCount > 0 && !recorder.recording);
-    if (playBtn) {
-      playBtn.classList.toggle('hidden', !hasTake);
-      if (hasTake) playBtn.textContent = state.recPlaying ? '■ Stop' : `▶ Play Take (${take.noteCount})`;
+    if (acousticBtn) {
+      if (state.askAiAcousticRecording) {
+        acousticBtn.classList.remove('border-[var(--primary)]', 'bg-[var(--background)]', 'text-[var(--primary)]');
+        acousticBtn.classList.add('border-[var(--error)]', 'bg-[var(--error)]', 'text-white');
+      } else {
+        acousticBtn.textContent = hasAcousticTake ? '🎙️ New Acoustic' : '🎙️ Record Acoustic';
+        acousticBtn.classList.remove('border-[var(--error)]', 'bg-[var(--error)]', 'text-white');
+        acousticBtn.classList.add('border-[var(--primary)]', 'bg-[var(--background)]', 'text-[var(--primary)]');
+      }
     }
-    if (clearTakeBtn) clearTakeBtn.classList.toggle('hidden', !hasTake);
 
-    if (hasTake) {
+    const hasAnyTake = usingAcoustic || hasMidiTake;
+    if (playBtn) {
+      playBtn.classList.toggle('hidden', !hasAnyTake);
+      if (usingAcoustic) {
+        const secStr = (acousticTake.durationSec || 1).toFixed(1);
+        playBtn.textContent = state.askAiAcousticPlaying ? '■ Stop' : `▶ Play Acoustic (${secStr}s)`;
+      } else if (hasMidiTake) {
+        playBtn.textContent = state.recPlaying ? '■ Stop' : `▶ Play Take (${take.noteCount})`;
+      }
+    }
+    if (clearTakeBtn) clearTakeBtn.classList.toggle('hidden', !hasAnyTake);
+
+    if (usingAcoustic) {
+      const secStr = (acousticTake.durationSec || 1).toFixed(1);
+      if (badge) {
+        badge.textContent = `🎙️ Acoustic piano · ${secStr}s`;
+        badge.classList.add('border-[var(--primary)]', 'text-[var(--primary)]');
+        badge.classList.remove('border-[var(--card-border)]', 'text-[var(--muted-foreground)]');
+      }
+      if (previewBox && melodyLine && metaLine) {
+        previewBox.classList.remove('hidden');
+        melodyLine.textContent = `🎙️ Real acoustic piano recording (${secStr}s · ${acousticTake.mimeType})`;
+        metaLine.textContent = 'Ready for Gemini Helium — tap a quick question below, type, or tap 🎤 Speak!';
+      }
+    } else if (hasMidiTake) {
       const summary = summarizeTakeForAiPrompt(take, rev);
       const durSec = ((take.durationMs || 0) / 1000).toFixed(1);
       if (badge) {
@@ -29289,7 +29931,9 @@ ${baseChart}`,
       }
     } else {
       if (badge) {
-        badge.textContent = recorder.recording ? 'Recording your piano…' : 'No take recorded yet';
+        badge.textContent = state.askAiAcousticRecording
+          ? 'Recording acoustic piano…'
+          : (recorder.recording ? 'Recording MIDI piano…' : 'No take recorded yet');
         badge.classList.remove('border-[var(--primary)]', 'text-[var(--primary)]');
         badge.classList.add('border-[var(--card-border)]', 'text-[var(--muted-foreground)]');
       }
@@ -29309,7 +29953,7 @@ ${baseChart}`,
           const box = document.createElement('div');
           box.id = 'askAiEmptyState';
           box.className = 'p-3.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--card-border)] text-[var(--muted-foreground)] leading-relaxed space-y-1.5';
-          box.innerHTML = '<div class="font-semibold text-[var(--foreground)]">Try playing a few melody notes or chords, then ask:</div><div>• “What song is this melody from?”</div><div>• “Play the corrected melody section and explain what I missed.”</div><div>• “What left-hand chords go along with what I just played?”</div><div class="text-[11px] pt-0.5">Gemini can play full melody &amp; chord sections right inline, plus clickable note &amp; chord pills.</div>';
+          box.innerHTML = '<div class="font-semibold text-[var(--foreground)]">Play on a MIDI keyboard or tap 🎙️ Record Acoustic on a real piano, then ask:</div><div>• “What song is this melody from and what key is it in?”</div><div>• “Play the corrected melody section and explain what I missed.”</div><div>• “What left-hand chords go along with what I just played?”</div><div class="text-[11px] pt-0.5">Gemini Helium listens directly to acoustic piano audio or MIDI takes and replies with playable section cards &amp; tap-to-hear pills.</div>';
           thread.appendChild(box);
         }
       } else {
@@ -29338,17 +29982,25 @@ ${baseChart}`,
     if (state.askAiLoading) return;
     const input = $('askAiInput');
     const q = String(questionOverride || input?.value || '').trim();
-    const hasAudio = !!(voiceAttachment && voiceAttachment.data && voiceAttachment.mimeType);
-    if (!q && !hasAudio) return;
+    const hasVoiceAudio = !!(voiceAttachment && voiceAttachment.data && voiceAttachment.mimeType);
+    if (!q && !hasVoiceAudio) return;
     if (input) input.value = '';
     stopVoiceDictation();
     stopAiDemoPlayback();
+    stopAskAiAcousticPlayback();
 
+    if (state.askAiAcousticRecording) {
+      await stopAskAiAcousticRecording(true);
+    }
     if (recorder.recording) toggleMidiRecording();
 
+    const acousticTake = state.askAiAcousticTake;
     const take = recorder.lastTake;
+    const hasMidiTake = !!(take && take.noteCount > 0);
+    const useAcoustic = !!(acousticTake && acousticTake.data && (state.askAiActiveTakeSource === 'acoustic' || !hasMidiTake));
+
     let rev = state.coachReview;
-    if (take && take.noteCount >= 2 && (!rev || !rev.ready)) {
+    if (!useAcoustic && take && take.noteCount >= 2 && (!rev || !rev.ready)) {
       const pid = take._profileId || getEffectiveProfileId();
       rev = analyzeMidiTake(take, { kidMode: pid === 'kid', expectedSong: getActiveCoachingSong() });
       rev._profileId = pid;
@@ -29359,9 +30011,13 @@ ${baseChart}`,
     state.askAiMessages.push({ role: 'user', text: userBubbleText });
     const pendingMsg = {
       role: 'ai',
-      text: hasAudio
-        ? 'Listening to your voice question & piano take with Gemini…'
-        : 'Listening to your recording and asking Gemini…',
+      text: useAcoustic
+        ? (hasVoiceAudio
+          ? 'Listening to your acoustic piano audio & voice question with Gemini Helium…'
+          : 'Listening directly to your acoustic piano recording with Gemini Helium…')
+        : (hasVoiceAudio
+          ? 'Listening to your voice question & MIDI take with Gemini Helium…'
+          : 'Listening to your recording and asking Gemini Helium…'),
       pending: true,
     };
     state.askAiMessages.push(pendingMsg);
@@ -29376,11 +30032,22 @@ ${baseChart}`,
     };
 
     if (!state.aiKey) {
-      const summary = take?.noteCount ? summarizeTakeForAiPrompt(take, rev) : null;
-      const takeInfo = summary?.melodyNotesText
-        ? `Captured notes: ${summary.melodyNotesText}${summary.melodyIntervalsText ? ` (intervals: ${summary.melodyIntervalsText})` : ''}. `
-        : 'No recording captured yet — tap ● Record Take and play a melody or chords. ';
-      finishReply(`${takeInfo}Add your Gemini API key in Tools ▾ → AI Key (you can tap Hide Keys ▾ on the piano bar to clear the screen while pasting!) to ask Gemini custom questions about your takes.`);
+      const takeInfo = useAcoustic
+        ? `Captured ${(acousticTake.durationSec || 1).toFixed(1)}s of acoustic piano audio. `
+        : (hasMidiTake
+          ? (() => {
+              const summary = summarizeTakeForAiPrompt(take, rev);
+              return summary?.melodyNotesText
+                ? `Captured notes: ${summary.melodyNotesText}${summary.melodyIntervalsText ? ` (intervals: ${summary.melodyIntervalsText})` : ''}. `
+                : `Captured ${take.noteCount} MIDI notes. `;
+            })()
+          : 'No recording captured yet — tap 🎙️ Record Acoustic on a real piano or ● Record MIDI. ');
+      finishReply(`${takeInfo}Add your Gemini Helium API key in Tools ▾ → AI Key (tap Hide Keys ▾ to clear the piano while pasting!) so Gemini Helium can listen and answer.`);
+      return;
+    }
+
+    if (useAcoustic && state.aiProvider === 'openai') {
+      finishReply('Direct acoustic piano audio listening uses Google Gemini Helium — switch AI provider to Gemini Helium in Tools ▾ → AI Key.');
       return;
     }
 
@@ -29390,17 +30057,34 @@ ${baseChart}`,
       .map(m => `${m.role === 'user' ? 'Student' : 'Gemini'}: ${m.text}`)
       .join('\n');
 
-    const basePrompt = buildTakeAiQuestionPrompt({
-      take,
-      rev,
-      question: q,
-      hasVoiceAudio: hasAudio,
-      coachingSong: getActiveCoachingSong(),
-      kidMode: getEffectiveProfileId() === 'kid',
-    });
+    const basePrompt = useAcoustic
+      ? buildAcousticTakeAiPrompt({
+          durationSec: acousticTake.durationSec,
+          question: q,
+          hasVoiceAudio,
+          coachingSong: getActiveCoachingSong(),
+          kidMode: getEffectiveProfileId() === 'kid',
+        })
+      : buildTakeAiQuestionPrompt({
+          take,
+          rev,
+          question: q,
+          hasVoiceAudio,
+          coachingSong: getActiveCoachingSong(),
+          kidMode: getEffectiveProfileId() === 'kid',
+        });
+
     const fullPrompt = priorTurns
       ? `${basePrompt}\n\nRecent Conversation About This Take:\n${priorTurns}`
       : basePrompt;
+
+    const attachments = [];
+    if (useAcoustic) {
+      attachments.push({ mimeType: acousticTake.mimeType, data: acousticTake.data });
+    }
+    if (hasVoiceAudio) {
+      attachments.push({ mimeType: voiceAttachment.mimeType, data: voiceAttachment.data });
+    }
 
     try {
       const reply = await callOptionalAiTutor({
@@ -29408,11 +30092,11 @@ ${baseChart}`,
         apiKey: state.aiKey,
         thinkingLevel: 'LOW',
         prompt: fullPrompt,
-        attachments: hasAudio ? [{ mimeType: voiceAttachment.mimeType, data: voiceAttachment.data }] : [],
+        attachments,
       });
-      finishReply(reply || 'Gemini returned an empty response — try asking again!');
+      finishReply(reply || 'Gemini Helium returned an empty response — try asking again!');
     } catch (err) {
-      finishReply(`Could not reach Gemini (${err.message || 'network error'}). Check your API key in Tools ▾ → AI Key and try again.`);
+      finishReply(`Could not reach Gemini Helium (${err.message || 'network error'}). Check your API key in Tools ▾ → AI Key and try again.`);
     }
   }
 
@@ -29423,7 +30107,7 @@ ${baseChart}`,
     const cleanQ = typeof customQuestion === 'string' ? customQuestion.trim() : '';
     const hasAudio = !!(voiceAttachment && voiceAttachment.data && voiceAttachment.mimeType);
     if (!state.aiKey) {
-      out.textContent = 'Tip: Local Coach already works 100% offline above! To ask Gemini custom questions or get AI coaching on your takes, add your Gemini 4 Hydrogen (or OpenAI) key in Tools ▾ → AI Key (tap Hide Keys ▾ to clear the piano while pasting!).';
+      out.textContent = 'Tip: Local Coach already works 100% offline above! To ask Gemini custom questions or get AI coaching on your takes, add your Gemini Helium (or OpenAI) key in Tools ▾ → AI Key (tap Hide Keys ▾ to clear the piano while pasting!).';
       out.classList.remove('hidden');
       return;
     }
@@ -29499,6 +30183,8 @@ ${baseChart}`,
       return;
     }
     stopVoiceDictation();
+    stopAskAiAcousticPlayback();
+    if (state.askAiAcousticRecording) stopAskAiAcousticRecording(false);
     stopAiDemoPlayback();
     stopPiecePlayback();
     stopMidiPlayback();
@@ -29507,6 +30193,7 @@ ${baseChart}`,
       clearInterval(state.recTickTimer);
       state.recTickTimer = null;
       const take = recorder.stop();
+      if (take && take.noteCount > 0) state.askAiActiveTakeSource = 'midi';
       updateRecUI();
       if (take && take.noteCount >= 2) {
         const pid = getEffectiveProfileId();
@@ -29540,6 +30227,7 @@ ${baseChart}`,
       if (state.tab === 'ask') renderAskAiTab();
       return;
     }
+    state.askAiActiveTakeSource = 'midi';
     state.coachReview = null;
     state.coachOpen = false;
     state.activeGutFeel = null;
@@ -29882,8 +30570,19 @@ ${baseChart}`,
   $('pianoCollapseBtn').addEventListener('click', togglePianoKeysMinimized);
   $('askAiToggleKeysBtn').addEventListener('click', togglePianoKeysMinimized);
   $('askAiRecBtn').addEventListener('click', toggleMidiRecording);
-  $('askAiPlayBtn').addEventListener('click', toggleMidiPlayback);
-  $('askAiClearTakeBtn').addEventListener('click', clearRecordedMidi);
+  $('askAiAcousticRecBtn').addEventListener('click', toggleAskAiAcousticRecording);
+  $('askAiPlayBtn').addEventListener('click', () => {
+    const hasMidiTake = !!(recorder.lastTake && recorder.lastTake.noteCount > 0);
+    const useAcoustic = !!(state.askAiAcousticTake?.data && (state.askAiActiveTakeSource === 'acoustic' || !hasMidiTake));
+    if (useAcoustic) playAskAiAcousticTake();
+    else toggleMidiPlayback();
+  });
+  $('askAiClearTakeBtn').addEventListener('click', () => {
+    const hasMidiTake = !!(recorder.lastTake && recorder.lastTake.noteCount > 0);
+    const useAcoustic = !!(state.askAiAcousticTake?.data && (state.askAiActiveTakeSource === 'acoustic' || !hasMidiTake));
+    if (useAcoustic) clearAskAiAcousticTake();
+    else clearRecordedMidi();
+  });
   $('askAiClearChatBtn').addEventListener('click', () => {
     stopVoiceDictation();
     state.askAiMessages = [];
@@ -31061,6 +31760,7 @@ ${baseChart}`,
     sound.playChord([60, 64, 67], 0.03, 1.0);
   });
   $('midiBtn').addEventListener('click', () => connectMIDI(false));
+  $('acousticMicBtn').addEventListener('click', toggleAcousticPianoMic);
   $('midiOutBtn').addEventListener('click', () => {
     if (!sound.midiOut) return;
     if (sound.useMidiOut) sound.panicMidiOut();

@@ -69,6 +69,7 @@ import {
   matchTargetNotes,
   summarizeTakeForAiPrompt,
   buildTakeAiQuestionPrompt,
+  buildAcousticTakeAiPrompt,
   parseAiPlayableDemos,
 } from './coach.js';
 import {
@@ -424,6 +425,21 @@ export function initApp() {
     voiceMediaSession: null,
     voiceActiveBtn: null,
     voiceActiveStatusEl: null,
+
+    // Global Acoustic Piano Mic (live chord listening for real acoustic pianos without MIDI)
+    acousticMicRunning: false,
+    acousticMicStream: null,
+    acousticMicCtx: null,
+    acousticMicTimer: null,
+    acousticLastChordSymbol: '',
+
+    // Ask AI Real Acoustic Piano Audio Take (direct audio upload to Gemini Helium)
+    askAiAcousticRecording: false,
+    askAiAcousticSession: null,
+    askAiAcousticTake: null, // { mimeType, data, durationSec, blobUrl }
+    askAiAcousticAudioEl: null,
+    askAiAcousticPlaying: false,
+    askAiActiveTakeSource: 'midi', // 'midi' | 'acoustic'
 
     // Dedicated Music Theory & Anki Spaced Repetition state (Adult-owned, isolated from Kid/Handel)
     theory: sanitizeTheoryState(saved.theory),
@@ -1691,7 +1707,7 @@ export function initApp() {
     state.aiSessionPlanOpen = true;
 
     if (!state.aiKey) {
-      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to unlock personalized 15-minute AI session plans. Your 4-part offline practice above is always ready at $0!';
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini Helium key in Tools ▾ → AI Key to unlock personalized 15-minute AI session plans. Your 4-part offline practice above is always ready at $0!';
       renderAiSessionPlanBox();
       return;
     }
@@ -1707,7 +1723,7 @@ export function initApp() {
       btn.disabled = true;
       btn.textContent = 'Thinking…';
     }
-    state.aiSessionPlanByProfile[pid] = 'Crafting your custom 15-minute practice plan with Gemini 4 Hydrogen…';
+    state.aiSessionPlanByProfile[pid] = 'Crafting your custom 15-minute practice plan with Gemini Helium…';
     renderAiSessionPlanBox();
 
     try {
@@ -1743,7 +1759,7 @@ Keep it under 150 words, warm, musical, and immediately playable at the piano.`,
 
     if (!state.aiKey) {
       state.aiSessionPlanOpen = true;
-      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini 4 Hydrogen key in Tools ▾ → AI Key to compose custom 4-bar playable drills for your exact weak spots.';
+      state.aiSessionPlanByProfile[pid] = 'Add a free Google Gemini Helium key in Tools ▾ → AI Key to compose custom 4-bar playable drills for your exact weak spots.';
       renderAiSessionPlanBox();
       return;
     }
@@ -1826,7 +1842,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
         source: 'ai-drill',
         profileId: pid,
         title: piece.title,
-        composer: piece.composer || 'Gemini 4 Hydrogen Coach',
+        composer: piece.composer || 'Gemini Helium Coach',
         goal: piece.goal || piece.audiateCue || '',
         audiateCue: piece.audiateCue || piece.goal || '',
         key: piece.key || 'C Major',
@@ -4334,7 +4350,7 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
     });
   }
 
-  // Song Title Lookup (Offline Library first -> Gemini 4 Hydrogen + Google Search Grounding)
+  // Song Title Lookup (Offline Library first -> Gemini Helium + Google Search Grounding)
   async function analyzeLinkOrTitle() {
     const raw = $('mediaUrlInput').value.trim();
     const out = $('linkResultBox');
@@ -4382,11 +4398,11 @@ Include 16 to 48 musical notes across beats 0..15.5 (4 bars in 4/4), balanced ac
       return;
     }
 
-    // 2. Gemini 4 Hydrogen (with Google Search Grounding) or OpenAI lookup
+    // 2. Gemini Helium (with Google Search Grounding) or OpenAI lookup
     let aiError = '';
     if (state.aiKey) {
       const isGemini = state.aiProvider !== 'openai';
-      const label = isGemini ? 'Gemini 4 Hydrogen + Google Search' : 'OpenAI';
+      const label = isGemini ? 'Gemini Helium + Google Search' : 'OpenAI';
       try {
         out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Looking up chords for "${escapeHtml(title)}" with ${label}…</div>`;
         const meta = await callOptionalAiTutor({
@@ -4447,7 +4463,7 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
         <p class="text-[var(--muted-foreground)] leading-relaxed">
           ${state.aiKey
             ? 'Try adding the artist name, snap a photo of the chord sheet below, or listen live via mic.'
-            : 'Add your Gemini 4 Hydrogen API key in Tools ▾ → AI Key to look up any song with Google Search grounding &amp; scan songbook photos — or use these 100% offline options:'}
+            : 'Add your Gemini Helium API key in Tools ▾ → AI Key to look up any song with Google Search grounding &amp; scan songbook photos — or use these 100% offline options:'}
         </p>
         <div class="flex flex-wrap gap-2">
           ${!state.aiKey ? '<button id="linkAddAiKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Add Gemini Key</button>' : ''}
@@ -4467,7 +4483,7 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
     });
   }
 
-  // Photo / PDF Chord Sheet Scanner (Gemini 4 Hydrogen native Vision & PDF)
+  // Photo / PDF Chord Sheet Scanner (Gemini Helium native Vision & PDF)
   async function scanChordSheetPhoto(file, { targetEl, autoOpen = false } = {}) {
     if (!file) return;
     const out = targetEl || $('linkResultBox');
@@ -4476,7 +4492,7 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
     if (!state.aiKey) {
       out.innerHTML = `
         <div class="space-y-2 text-xs">
-          <div class="font-semibold text-[var(--foreground)]">Photo &amp; PDF sheet scanning uses your Gemini 4 Hydrogen key</div>
+          <div class="font-semibold text-[var(--foreground)]">Photo &amp; PDF sheet scanning uses your Gemini Helium key</div>
           <p class="text-[var(--muted-foreground)]">Add your personal Gemini API key in <strong>Tools ▾ → AI Key</strong> (saved only in your browser) to scan piano books, lead sheets, and PDFs straight into a 4-step lesson.</p>
           <button id="photoAddKeyBtn" type="button" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Open AI Key Settings</button>
         </div>
@@ -4487,7 +4503,7 @@ Write 2 short plain-English sentences explaining what makes this chord progressi
     }
 
     const fallbackTitle = file.name.replace(/\.[^.]+$/, '') || 'Scanned Sheet';
-    out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Reading "${escapeHtml(file.name)}" with Gemini 4 Hydrogen vision…</div>`;
+    out.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Reading "${escapeHtml(file.name)}" with Gemini Helium vision…</div>`;
 
     try {
       const att = await fileToInlineAttachment(file);
@@ -4541,8 +4557,207 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
     }
   }
 
+  // ==========================================================================
+  // GLOBAL ACOUSTIC PIANO MIC (Real Acoustic Piano Chord Listening — No MIDI!)
+  // ==========================================================================
+  function updateAcousticMicButtonUI() {
+    const btn = $('acousticMicBtn');
+    if (!btn) return;
+    if (state.acousticMicRunning) {
+      btn.textContent = '🎤 Live';
+      btn.setAttribute('aria-pressed', 'true');
+      btn.classList.add('border-[var(--success)]', 'text-[var(--success)]');
+      btn.classList.remove('border-[var(--card-border)]', 'text-[var(--foreground)]');
+    } else {
+      btn.textContent = '🎤 Mic';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.classList.remove('border-[var(--success)]', 'text-[var(--success)]');
+      btn.classList.add('border-[var(--card-border)]', 'text-[var(--foreground)]');
+    }
+  }
+
+  function stopAcousticPianoMic(clearDetectedNotes = true) {
+    if (!state.acousticMicRunning && !state.acousticMicStream && !state.acousticMicCtx) return;
+    state.acousticMicRunning = false;
+    state.acousticLastChordSymbol = '';
+    if (state.acousticMicTimer) {
+      clearInterval(state.acousticMicTimer);
+      state.acousticMicTimer = null;
+    }
+    if (state.acousticMicStream) {
+      try { state.acousticMicStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      state.acousticMicStream = null;
+    }
+    if (state.acousticMicCtx) {
+      state.acousticMicCtx.close().catch(() => {});
+      state.acousticMicCtx = null;
+    }
+    updateAcousticMicButtonUI();
+    const statusEl = $('pianoStatus');
+    const statusBar = $('pianoStatusBar');
+    if (statusEl && statusBar && statusEl.textContent.includes('Acoustic Piano Mic')) {
+      statusEl.textContent = '';
+      statusBar.classList.add('hidden');
+      statusBar.classList.remove('flex');
+    }
+    if (clearDetectedNotes && state.lastNoteSource === 'mic' && state.activeNotes.size > 0) {
+      state.activeNotes.clear();
+      onNotesChanged(false);
+    } else if (!state.activeNotes.size) {
+      const notesEl = $('liveNotesText');
+      if (notesEl) notesEl.textContent = 'Tap keys or play your MIDI keyboard';
+    }
+  }
+
+  async function toggleAcousticPianoMic() {
+    if (state.acousticMicRunning) {
+      stopAcousticPianoMic(true);
+      return;
+    }
+
+    // Avoid microphone contention with MP3 tab listener, voice dictation, or Ask AI acoustic recorder
+    if (state.micRunning) toggleMicCapture();
+    stopVoiceDictation();
+    if (state.askAiAcousticRecording) stopAskAiAcousticRecording(false);
+
+    const statusEl = $('pianoStatus');
+    const statusBar = $('pianoStatusBar');
+    const notesEl = $('liveNotesText');
+    const showAcousticMsg = (msg) => {
+      if (notesEl) notesEl.textContent = msg;
+      if (statusEl && statusBar) {
+        statusEl.textContent = msg;
+        statusBar.classList.remove('hidden');
+        statusBar.classList.add('flex');
+      }
+    };
+
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      showAcousticMsg('Microphone access is unavailable in this browser — open in Safari or Chrome.');
+      return;
+    }
+
+    let stream = null;
+    try {
+      // Disable voice-call DSP so phones/tablets don't suppress sustained acoustic piano chords
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    } catch (err) {
+      const name = err?.name || '';
+      const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+        ? 'Microphone permission blocked — allow Microphone in browser settings to listen to your acoustic piano.'
+        : `Could not open microphone (${name || err?.message || 'blocked'}).`;
+      showAcousticMsg(msg);
+      return;
+    }
+
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      try {
+        analyser.fftSize = 16384;
+      } catch (_) {
+        analyser.fftSize = 8192;
+      }
+      src.connect(analyser);
+
+      state.acousticMicStream = stream;
+      state.acousticMicCtx = ctx;
+      state.acousticMicRunning = true;
+      state.acousticLastChordSymbol = '';
+      updateAcousticMicButtonUI();
+      showAcousticMsg('Acoustic Piano Mic active — play chords on your real piano! (Best with headphones or low speaker volume)');
+
+      const timeBuf = new Float32Array(analyser.fftSize);
+      const globalChroma = new Float32Array(12);
+      let activeFrames = 0;
+      let streakSymbol = '';
+      let streakCount = 0;
+      let quietFrames = 0;
+
+      state.acousticMicTimer = setInterval(() => {
+        if (!state.acousticMicRunning) return;
+        // Guard against self-hearing when the app itself is playing a demo or backing loop
+        const appPlayingAudio = !!(
+          state.recPlaying ||
+          state.songPlaying ||
+          state.jamLoopPlaying ||
+          state.repDemoPlaying ||
+          state.audioPlaying ||
+          state.askAiAcousticPlaying ||
+          (state.aiDemoTimers && state.aiDemoTimers.length > 0)
+        );
+        if (appPlayingAudio) {
+          streakSymbol = '';
+          streakCount = 0;
+          return;
+        }
+
+        analyser.getFloatTimeDomainData(timeBuf);
+        const liveKey = activeFrames >= 6 ? estimateKeyFromChroma(globalChroma) : null;
+        const res = detectChordFromPcmFrame(timeBuf, ctx.sampleRate, liveKey, 0.014);
+
+        if (res.active) {
+          quietFrames = 0;
+          for (let c = 0; c < 12; c++) globalChroma[c] += res.chroma[c];
+          activeFrames++;
+        } else {
+          quietFrames++;
+          streakSymbol = '';
+          streakCount = 0;
+          if (quietFrames === 3 && state.lastNoteSource === 'mic' && state.activeNotes.size > 0) {
+            state.acousticLastChordSymbol = '';
+            state.activeNotes.clear();
+            onNotesChanged(false);
+          }
+          return;
+        }
+
+        if (res.chord && res.chord.baseSymbol) {
+          if (streakSymbol === res.chord.baseSymbol) {
+            streakCount++;
+          } else {
+            streakSymbol = res.chord.baseSymbol;
+            streakCount = 1;
+          }
+          if (streakCount === 2 && res.chord.baseSymbol !== state.acousticLastChordSymbol) {
+            state.acousticLastChordSymbol = res.chord.baseSymbol;
+            const voiced = buildVoicing(res.chord.root, res.chord.q, 0, 60);
+            const bassMidi = res.chord.bass !== undefined && res.chord.bass !== res.chord.root
+              ? (48 + ((res.chord.bass + 12) % 12))
+              : null;
+            const midis = bassMidi !== null && !voiced.includes(bassMidi)
+              ? [bassMidi, ...voiced].sort((a, b) => a - b)
+              : voiced;
+            state.activeNotes = new Set(midis);
+            state.lastNoteSource = 'mic';
+            onNotesChanged(true);
+            if (state.waterfallOpen) {
+              midis.forEach(m => waterfall.pulseNote(m, 650, 0.85));
+            }
+          }
+        }
+      }, 140);
+    } catch (err) {
+      try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      stopAcousticPianoMic(false);
+      showAcousticMsg(`Could not start acoustic piano listener (${err?.message || 'error'}).`);
+    }
+  }
+
   // Live Microphone Capture (linear-PCM Goertzel + bass tracking + post-stop Viterbi smoothing)
   async function toggleMicCapture() {
+    if (!state.micRunning && state.acousticMicRunning) {
+      stopAcousticPianoMic(true);
+    }
     const btn = $('micListenBtn');
     const status = $('micStatusText');
     const liveBar = $('micLiveBar');
@@ -4816,7 +5031,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       : Math.max(1, Math.min(3, prof.placedLevel || 1));
 
     if (!state.aiKey) {
-      state.songSimplifyStatus = 'Add a Gemini 4 Hydrogen key in Tools ▾ → AI Key for AI re-harmonization (offline Level dropdown works at $0!).';
+      state.songSimplifyStatus = 'Add a Gemini Helium key in Tools ▾ → AI Key for AI re-harmonization (offline Level dropdown works at $0!).';
       renderSongTab();
       return;
     }
@@ -4835,7 +5050,7 @@ Write 2 short plain-English sentences highlighting the coolest chord color or ha
       btn.disabled = true;
       btn.textContent = 'Simplifying…';
     }
-    state.songSimplifyStatus = `Re-harmonizing for Level ${targetLevel} with Gemini 4 Hydrogen…`;
+    state.songSimplifyStatus = `Re-harmonizing for Level ${targetLevel} with Gemini Helium…`;
     renderSongTab();
 
     try {
@@ -5649,7 +5864,7 @@ ${baseChart}`,
           useSearch: false,
         });
         state.recMelody = parseAndValidateRecordingMelody(rawReply, timeline.durationMs);
-        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.recMelody.title}"${promptNote} (${state.recMelody.notes.length} notes) synced to your exact recording!`;
+        state.jamStatusNote = `✨ Gemini Helium composed "${state.recMelody.title}"${promptNote} (${state.recMelody.notes.length} notes) synced to your exact recording!`;
       } else {
         state.recMelody = generateOfflineRecordingMelody(timeline, {
           key,
@@ -5716,7 +5931,7 @@ ${baseChart}`,
           useSearch: false,
         });
         state.jamMelody = parseAndValidateAiMelody(rawReply, bars, state.jamGroove);
-        state.jamStatusNote = `✨ Gemini 4 Hydrogen composed "${state.jamMelody.title}"${promptNote} — tap ▶ Start Loop to hear it with your chords!`;
+        state.jamStatusNote = `✨ Gemini Helium composed "${state.jamMelody.title}"${promptNote} — tap ▶ Start Loop to hear it with your chords!`;
       } catch (err) {
         state.jamMelody = generateOfflineMelodyForLoop(bars, {
           key,
@@ -7773,6 +7988,8 @@ ${baseChart}`,
       return;
     }
     stopVoiceDictation();
+    if (state.acousticMicRunning) stopAcousticPianoMic(true);
+    if (state.askAiAcousticRecording) stopAskAiAcousticRecording(false);
 
     const canSendAudioToGemini = !!(
       state.aiKey &&
@@ -7782,7 +7999,7 @@ ${baseChart}`,
       typeof navigator.mediaDevices.getUserMedia === 'function'
     );
 
-    // Tier 1: Direct Mic Audio (MediaRecorder or 16kHz PCM WAV fallback) -> Gemini 4 Hydrogen
+    // Tier 1: Direct Mic Audio (MediaRecorder or 16kHz PCM WAV fallback) -> Gemini Helium
     // Works reliably inside iOS MIDI Browser (WKWebView), iOS Safari, Android Chrome & Desktop!
     if (canSendAudioToGemini) {
       let stream = null;
@@ -8177,9 +8394,342 @@ ${baseChart}`,
     });
   }
 
+  // ==========================================================================
+  // ASK AI REAL ACOUSTIC PIANO RECORDER (Direct Audio -> Gemini Helium!)
+  // ==========================================================================
+  function showAskAiAcousticStatus(msg) {
+    const el = $('askAiAcousticStatus');
+    if (!el) return;
+    if (!msg) {
+      el.textContent = '';
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+  function stopAskAiAcousticPlayback() {
+    if (state.askAiAcousticAudioEl) {
+      try {
+        state.askAiAcousticAudioEl.pause();
+        state.askAiAcousticAudioEl.currentTime = 0;
+      } catch (_) {}
+      state.askAiAcousticAudioEl = null;
+    }
+    if (state.askAiAcousticPlaying) {
+      state.askAiAcousticPlaying = false;
+      if (state.tab === 'ask') renderAskAiTab();
+    }
+  }
+
+  function playAskAiAcousticTake() {
+    if (state.askAiAcousticPlaying) {
+      stopAskAiAcousticPlayback();
+      return;
+    }
+    const at = state.askAiAcousticTake;
+    if (!at || !at.blobUrl) return;
+    stopMidiPlayback();
+    stopAiDemoPlayback();
+    stopPiecePlayback();
+    stopArrangedSong();
+    stopJamLoop();
+
+    try {
+      const audio = new Audio(at.blobUrl);
+      state.askAiAcousticAudioEl = audio;
+      state.askAiAcousticPlaying = true;
+      renderAskAiTab();
+      audio.onended = () => stopAskAiAcousticPlayback();
+      audio.onerror = () => stopAskAiAcousticPlayback();
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => stopAskAiAcousticPlayback());
+      }
+    } catch (_) {
+      stopAskAiAcousticPlayback();
+    }
+  }
+
+  function clearAskAiAcousticTake() {
+    stopAskAiAcousticPlayback();
+    if (state.askAiAcousticRecording && state.askAiAcousticSession) {
+      try { state.askAiAcousticSession.abort(); } catch (_) {}
+      state.askAiAcousticSession = null;
+      state.askAiAcousticRecording = false;
+    }
+    if (state.askAiAcousticTake?.blobUrl) {
+      try { URL.revokeObjectURL(state.askAiAcousticTake.blobUrl); } catch (_) {}
+    }
+    state.askAiAcousticTake = null;
+    state.askAiActiveTakeSource = 'midi';
+    showAskAiAcousticStatus('');
+    if (state.tab === 'ask') renderAskAiTab();
+  }
+
+  async function stopAskAiAcousticRecording(save = true) {
+    if (!state.askAiAcousticSession) {
+      state.askAiAcousticRecording = false;
+      if (state.tab === 'ask') renderAskAiTab();
+      return null;
+    }
+    const sess = state.askAiAcousticSession;
+    state.askAiAcousticSession = null;
+    if (save) {
+      return await sess.stopAndSave();
+    }
+    sess.abort();
+    state.askAiAcousticRecording = false;
+    if (state.tab === 'ask') renderAskAiTab();
+    return null;
+  }
+
+  async function toggleAskAiAcousticRecording() {
+    if (state.askAiAcousticRecording && state.askAiAcousticSession) {
+      await stopAskAiAcousticRecording(true);
+      return;
+    }
+
+    stopAskAiAcousticPlayback();
+    stopVoiceDictation();
+    stopAiDemoPlayback();
+    stopMidiPlayback();
+    stopPiecePlayback();
+    stopArrangedSong();
+    if (recorder.recording) toggleMidiRecording();
+    if (state.acousticMicRunning) stopAcousticPianoMic(true);
+    if (state.micRunning) toggleMicCapture();
+
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      showAskAiAcousticStatus('Microphone access is unavailable in this browser — open KeySense Coach in Safari or Chrome to record your acoustic piano.');
+      return;
+    }
+
+    let stream = null;
+    try {
+      // Disable voice-call DSP so phones/tablets capture rich, sustained acoustic piano resonance!
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    } catch (err) {
+      const name = err?.name || '';
+      const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+        ? 'Microphone permission blocked — allow Microphone in browser settings to record your acoustic piano.'
+        : `Could not open microphone (${name || err?.message || 'blocked'}).`;
+      showAskAiAcousticStatus(msg);
+      return;
+    }
+
+    const startMs = Date.now();
+    let stopped = false;
+    let tickTimer = null;
+    let maxTimer = null;
+    const btn = $('askAiAcousticRecBtn');
+
+    const updateRecLabel = () => {
+      if (!btn || !state.askAiAcousticRecording) return;
+      const sec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+      const mins = Math.floor(sec / 60);
+      const rem = String(sec % 60).padStart(2, '0');
+      btn.textContent = `■ Stop Acoustic ${mins}:${rem}`;
+    };
+
+    const cleanupStream = () => {
+      clearInterval(tickTimer);
+      clearTimeout(maxTimer);
+      try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+    };
+
+    const commitAcousticTake = ({ mimeType, data, durationSec, blob }) => {
+      if (state.askAiAcousticTake?.blobUrl) {
+        try { URL.revokeObjectURL(state.askAiAcousticTake.blobUrl); } catch (_) {}
+      }
+      let blobUrl = '';
+      try {
+        if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          blobUrl = URL.createObjectURL(blob);
+        }
+      } catch (_) {}
+      state.askAiAcousticTake = { mimeType, data, durationSec, blobUrl };
+      state.askAiActiveTakeSource = 'acoustic';
+      state.askAiAcousticRecording = false;
+      showAskAiAcousticStatus('');
+      renderAskAiTab();
+      return state.askAiAcousticTake;
+    };
+
+    state.askAiAcousticRecording = true;
+    showAskAiAcousticStatus('🎙️ Recording your acoustic piano — play your melody or chords, then tap ■ Stop Acoustic.');
+    renderAskAiTab();
+    updateRecLabel();
+
+    // Prefer native MediaRecorder (audio/mp4 on iOS Safari, audio/webm on Chrome/Android)
+    let startedMediaRecorder = false;
+    if (typeof window.MediaRecorder === 'function') {
+      try {
+        const preferred = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/aac'];
+        const chosenMime = typeof window.MediaRecorder.isTypeSupported === 'function'
+          ? (preferred.find(m => window.MediaRecorder.isTypeSupported(m)) || '')
+          : '';
+        const rec = chosenMime
+          ? new window.MediaRecorder(stream, { mimeType: chosenMime })
+          : new window.MediaRecorder(stream);
+        const chunks = [];
+        rec.ondataavailable = (ev) => {
+          if (ev && ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+
+        let shouldSave = false;
+        let resolveSave = null;
+        rec.onstop = async () => {
+          cleanupStream();
+          if (!shouldSave) {
+            state.askAiAcousticRecording = false;
+            renderAskAiTab();
+            if (resolveSave) resolveSave(null);
+            return;
+          }
+          const durationSec = Math.max(0.4, (Date.now() - startMs) / 1000);
+          const rawMime = (rec.mimeType || chosenMime || chunks[0]?.type || 'audio/mp4').split(';')[0].trim() || 'audio/mp4';
+          const blob = new Blob(chunks, { type: rawMime });
+          if (!blob.size) {
+            state.askAiAcousticRecording = false;
+            showAskAiAcousticStatus('No acoustic audio captured — tap 🎙️ Record Acoustic and try again.');
+            renderAskAiTab();
+            if (resolveSave) resolveSave(null);
+            return;
+          }
+          try {
+            const data = await blobToBase64(blob);
+            const savedTake = commitAcousticTake({ mimeType: rawMime, data, durationSec, blob });
+            if (resolveSave) resolveSave(savedTake);
+          } catch (readErr) {
+            state.askAiAcousticRecording = false;
+            showAskAiAcousticStatus(`Could not encode piano audio (${readErr?.message || 'error'}).`);
+            renderAskAiTab();
+            if (resolveSave) resolveSave(null);
+          }
+        };
+
+        rec.start();
+        startedMediaRecorder = true;
+
+        const stopAndSave = () => new Promise((resolve) => {
+          if (stopped) {
+            resolve(state.askAiAcousticTake || null);
+            return;
+          }
+          stopped = true;
+          shouldSave = true;
+          resolveSave = resolve;
+          if (btn) btn.textContent = 'Saving…';
+          try {
+            rec.stop();
+          } catch (_) {
+            cleanupStream();
+            state.askAiAcousticRecording = false;
+            renderAskAiTab();
+            resolve(null);
+          }
+        });
+        const abort = () => {
+          if (stopped) return;
+          stopped = true;
+          shouldSave = false;
+          try { if (rec.state !== 'inactive') rec.stop(); } catch (_) {}
+          cleanupStream();
+          state.askAiAcousticRecording = false;
+          showAskAiAcousticStatus('');
+        };
+
+        state.askAiAcousticSession = { stopAndSave, abort };
+        tickTimer = setInterval(updateRecLabel, 500);
+        maxTimer = setTimeout(() => {
+          if (state.askAiAcousticSession?.stopAndSave === stopAndSave) {
+            stopAskAiAcousticRecording(true);
+          }
+        }, 90000);
+        return;
+      } catch (_) {
+        startedMediaRecorder = false;
+      }
+    }
+
+    // Fallback for browsers without MediaRecorder: 16kHz Mono PCM WAV capture!
+    if (!startedMediaRecorder) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AC();
+        const src = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(4096, 1, 1);
+        const pcmChunks = [];
+        proc.onaudioprocess = (ev) => {
+          if (stopped) return;
+          const ch = ev.inputBuffer.getChannelData(0);
+          pcmChunks.push(new Float32Array(ch));
+        };
+        src.connect(proc);
+        proc.connect(ctx.destination);
+
+        const cleanupPcm = () => {
+          try { proc.disconnect(); } catch (_) {}
+          try { src.disconnect(); } catch (_) {}
+          try { ctx.close(); } catch (_) {}
+          cleanupStream();
+        };
+
+        const stopAndSave = async () => {
+          if (stopped) return state.askAiAcousticTake || null;
+          stopped = true;
+          const sampleRate = ctx.sampleRate || 44100;
+          cleanupPcm();
+          const durationSec = Math.max(0.4, (Date.now() - startMs) / 1000);
+          const down = downsampleFloatChunks(pcmChunks, sampleRate, 16000);
+          if (down.length < 400) {
+            state.askAiAcousticRecording = false;
+            showAskAiAcousticStatus('No acoustic audio captured — tap 🎙️ Record Acoustic and try again.');
+            renderAskAiTab();
+            return null;
+          }
+          const wavBuf = encodePcmToWavBuffer(down, 16000);
+          const data = arrayBufferToBase64(wavBuf);
+          const blob = new Blob([wavBuf], { type: 'audio/wav' });
+          return commitAcousticTake({ mimeType: 'audio/wav', data, durationSec, blob });
+        };
+
+        const abort = () => {
+          if (stopped) return;
+          stopped = true;
+          cleanupPcm();
+          state.askAiAcousticRecording = false;
+          showAskAiAcousticStatus('');
+        };
+
+        state.askAiAcousticSession = { stopAndSave, abort };
+        tickTimer = setInterval(updateRecLabel, 500);
+        maxTimer = setTimeout(() => {
+          if (state.askAiAcousticSession?.stopAndSave === stopAndSave) {
+            stopAskAiAcousticRecording(true);
+          }
+        }, 90000);
+      } catch (err) {
+        cleanupStream();
+        state.askAiAcousticRecording = false;
+        showAskAiAcousticStatus(`Could not start acoustic recorder (${err?.message || 'error'}).`);
+        renderAskAiTab();
+      }
+    }
+  }
+
   function renderAskAiTab() {
     const badge = $('askAiTakeBadge');
     const recBtn = $('askAiRecBtn');
+    const acousticBtn = $('askAiAcousticRecBtn');
     const playBtn = $('askAiPlayBtn');
     const clearTakeBtn = $('askAiClearTakeBtn');
     const previewBox = $('askAiTakeNotesPreview');
@@ -8190,6 +8740,10 @@ ${baseChart}`,
 
     const take = recorder.lastTake;
     const rev = state.coachReview;
+    const acousticTake = state.askAiAcousticTake;
+    const hasMidiTake = !!(take && take.noteCount > 0 && !recorder.recording);
+    const hasAcousticTake = !!(acousticTake && acousticTake.data && !state.askAiAcousticRecording);
+    const usingAcoustic = hasAcousticTake && (state.askAiActiveTakeSource === 'acoustic' || !hasMidiTake);
 
     if (recBtn) {
       if (recorder.recording) {
@@ -8197,24 +8751,52 @@ ${baseChart}`,
         const mins = Math.floor(sec / 60);
         const rem = String(sec % 60).padStart(2, '0');
         const count = recorder.events.filter(e => e.type === 'noteOn').length;
-        recBtn.textContent = `■ Stop Recording ${mins}:${rem}${count ? ` (${count})` : ''}`;
+        recBtn.textContent = `■ Stop MIDI ${mins}:${rem}${count ? ` (${count})` : ''}`;
         recBtn.classList.remove('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
         recBtn.classList.add('bg-[var(--error)]', 'text-white');
       } else {
-        recBtn.textContent = take?.noteCount ? '● Record New Take' : '● Record Take';
+        recBtn.textContent = hasMidiTake ? '● New MIDI Take' : '● Record MIDI';
         recBtn.classList.remove('bg-[var(--error)]', 'text-white');
         recBtn.classList.add('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
       }
     }
 
-    const hasTake = !!(take && take.noteCount > 0 && !recorder.recording);
-    if (playBtn) {
-      playBtn.classList.toggle('hidden', !hasTake);
-      if (hasTake) playBtn.textContent = state.recPlaying ? '■ Stop' : `▶ Play Take (${take.noteCount})`;
+    if (acousticBtn) {
+      if (state.askAiAcousticRecording) {
+        acousticBtn.classList.remove('border-[var(--primary)]', 'bg-[var(--background)]', 'text-[var(--primary)]');
+        acousticBtn.classList.add('border-[var(--error)]', 'bg-[var(--error)]', 'text-white');
+      } else {
+        acousticBtn.textContent = hasAcousticTake ? '🎙️ New Acoustic' : '🎙️ Record Acoustic';
+        acousticBtn.classList.remove('border-[var(--error)]', 'bg-[var(--error)]', 'text-white');
+        acousticBtn.classList.add('border-[var(--primary)]', 'bg-[var(--background)]', 'text-[var(--primary)]');
+      }
     }
-    if (clearTakeBtn) clearTakeBtn.classList.toggle('hidden', !hasTake);
 
-    if (hasTake) {
+    const hasAnyTake = usingAcoustic || hasMidiTake;
+    if (playBtn) {
+      playBtn.classList.toggle('hidden', !hasAnyTake);
+      if (usingAcoustic) {
+        const secStr = (acousticTake.durationSec || 1).toFixed(1);
+        playBtn.textContent = state.askAiAcousticPlaying ? '■ Stop' : `▶ Play Acoustic (${secStr}s)`;
+      } else if (hasMidiTake) {
+        playBtn.textContent = state.recPlaying ? '■ Stop' : `▶ Play Take (${take.noteCount})`;
+      }
+    }
+    if (clearTakeBtn) clearTakeBtn.classList.toggle('hidden', !hasAnyTake);
+
+    if (usingAcoustic) {
+      const secStr = (acousticTake.durationSec || 1).toFixed(1);
+      if (badge) {
+        badge.textContent = `🎙️ Acoustic piano · ${secStr}s`;
+        badge.classList.add('border-[var(--primary)]', 'text-[var(--primary)]');
+        badge.classList.remove('border-[var(--card-border)]', 'text-[var(--muted-foreground)]');
+      }
+      if (previewBox && melodyLine && metaLine) {
+        previewBox.classList.remove('hidden');
+        melodyLine.textContent = `🎙️ Real acoustic piano recording (${secStr}s · ${acousticTake.mimeType})`;
+        metaLine.textContent = 'Ready for Gemini Helium — tap a quick question below, type, or tap 🎤 Speak!';
+      }
+    } else if (hasMidiTake) {
       const summary = summarizeTakeForAiPrompt(take, rev);
       const durSec = ((take.durationMs || 0) / 1000).toFixed(1);
       if (badge) {
@@ -8235,7 +8817,9 @@ ${baseChart}`,
       }
     } else {
       if (badge) {
-        badge.textContent = recorder.recording ? 'Recording your piano…' : 'No take recorded yet';
+        badge.textContent = state.askAiAcousticRecording
+          ? 'Recording acoustic piano…'
+          : (recorder.recording ? 'Recording MIDI piano…' : 'No take recorded yet');
         badge.classList.remove('border-[var(--primary)]', 'text-[var(--primary)]');
         badge.classList.add('border-[var(--card-border)]', 'text-[var(--muted-foreground)]');
       }
@@ -8255,7 +8839,7 @@ ${baseChart}`,
           const box = document.createElement('div');
           box.id = 'askAiEmptyState';
           box.className = 'p-3.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--card-border)] text-[var(--muted-foreground)] leading-relaxed space-y-1.5';
-          box.innerHTML = '<div class="font-semibold text-[var(--foreground)]">Try playing a few melody notes or chords, then ask:</div><div>• “What song is this melody from?”</div><div>• “Play the corrected melody section and explain what I missed.”</div><div>• “What left-hand chords go along with what I just played?”</div><div class="text-[11px] pt-0.5">Gemini can play full melody &amp; chord sections right inline, plus clickable note &amp; chord pills.</div>';
+          box.innerHTML = '<div class="font-semibold text-[var(--foreground)]">Play on a MIDI keyboard or tap 🎙️ Record Acoustic on a real piano, then ask:</div><div>• “What song is this melody from and what key is it in?”</div><div>• “Play the corrected melody section and explain what I missed.”</div><div>• “What left-hand chords go along with what I just played?”</div><div class="text-[11px] pt-0.5">Gemini Helium listens directly to acoustic piano audio or MIDI takes and replies with playable section cards &amp; tap-to-hear pills.</div>';
           thread.appendChild(box);
         }
       } else {
@@ -8284,17 +8868,25 @@ ${baseChart}`,
     if (state.askAiLoading) return;
     const input = $('askAiInput');
     const q = String(questionOverride || input?.value || '').trim();
-    const hasAudio = !!(voiceAttachment && voiceAttachment.data && voiceAttachment.mimeType);
-    if (!q && !hasAudio) return;
+    const hasVoiceAudio = !!(voiceAttachment && voiceAttachment.data && voiceAttachment.mimeType);
+    if (!q && !hasVoiceAudio) return;
     if (input) input.value = '';
     stopVoiceDictation();
     stopAiDemoPlayback();
+    stopAskAiAcousticPlayback();
 
+    if (state.askAiAcousticRecording) {
+      await stopAskAiAcousticRecording(true);
+    }
     if (recorder.recording) toggleMidiRecording();
 
+    const acousticTake = state.askAiAcousticTake;
     const take = recorder.lastTake;
+    const hasMidiTake = !!(take && take.noteCount > 0);
+    const useAcoustic = !!(acousticTake && acousticTake.data && (state.askAiActiveTakeSource === 'acoustic' || !hasMidiTake));
+
     let rev = state.coachReview;
-    if (take && take.noteCount >= 2 && (!rev || !rev.ready)) {
+    if (!useAcoustic && take && take.noteCount >= 2 && (!rev || !rev.ready)) {
       const pid = take._profileId || getEffectiveProfileId();
       rev = analyzeMidiTake(take, { kidMode: pid === 'kid', expectedSong: getActiveCoachingSong() });
       rev._profileId = pid;
@@ -8305,9 +8897,13 @@ ${baseChart}`,
     state.askAiMessages.push({ role: 'user', text: userBubbleText });
     const pendingMsg = {
       role: 'ai',
-      text: hasAudio
-        ? 'Listening to your voice question & piano take with Gemini…'
-        : 'Listening to your recording and asking Gemini…',
+      text: useAcoustic
+        ? (hasVoiceAudio
+          ? 'Listening to your acoustic piano audio & voice question with Gemini Helium…'
+          : 'Listening directly to your acoustic piano recording with Gemini Helium…')
+        : (hasVoiceAudio
+          ? 'Listening to your voice question & MIDI take with Gemini Helium…'
+          : 'Listening to your recording and asking Gemini Helium…'),
       pending: true,
     };
     state.askAiMessages.push(pendingMsg);
@@ -8322,11 +8918,22 @@ ${baseChart}`,
     };
 
     if (!state.aiKey) {
-      const summary = take?.noteCount ? summarizeTakeForAiPrompt(take, rev) : null;
-      const takeInfo = summary?.melodyNotesText
-        ? `Captured notes: ${summary.melodyNotesText}${summary.melodyIntervalsText ? ` (intervals: ${summary.melodyIntervalsText})` : ''}. `
-        : 'No recording captured yet — tap ● Record Take and play a melody or chords. ';
-      finishReply(`${takeInfo}Add your Gemini API key in Tools ▾ → AI Key (you can tap Hide Keys ▾ on the piano bar to clear the screen while pasting!) to ask Gemini custom questions about your takes.`);
+      const takeInfo = useAcoustic
+        ? `Captured ${(acousticTake.durationSec || 1).toFixed(1)}s of acoustic piano audio. `
+        : (hasMidiTake
+          ? (() => {
+              const summary = summarizeTakeForAiPrompt(take, rev);
+              return summary?.melodyNotesText
+                ? `Captured notes: ${summary.melodyNotesText}${summary.melodyIntervalsText ? ` (intervals: ${summary.melodyIntervalsText})` : ''}. `
+                : `Captured ${take.noteCount} MIDI notes. `;
+            })()
+          : 'No recording captured yet — tap 🎙️ Record Acoustic on a real piano or ● Record MIDI. ');
+      finishReply(`${takeInfo}Add your Gemini Helium API key in Tools ▾ → AI Key (tap Hide Keys ▾ to clear the piano while pasting!) so Gemini Helium can listen and answer.`);
+      return;
+    }
+
+    if (useAcoustic && state.aiProvider === 'openai') {
+      finishReply('Direct acoustic piano audio listening uses Google Gemini Helium — switch AI provider to Gemini Helium in Tools ▾ → AI Key.');
       return;
     }
 
@@ -8336,17 +8943,34 @@ ${baseChart}`,
       .map(m => `${m.role === 'user' ? 'Student' : 'Gemini'}: ${m.text}`)
       .join('\n');
 
-    const basePrompt = buildTakeAiQuestionPrompt({
-      take,
-      rev,
-      question: q,
-      hasVoiceAudio: hasAudio,
-      coachingSong: getActiveCoachingSong(),
-      kidMode: getEffectiveProfileId() === 'kid',
-    });
+    const basePrompt = useAcoustic
+      ? buildAcousticTakeAiPrompt({
+          durationSec: acousticTake.durationSec,
+          question: q,
+          hasVoiceAudio,
+          coachingSong: getActiveCoachingSong(),
+          kidMode: getEffectiveProfileId() === 'kid',
+        })
+      : buildTakeAiQuestionPrompt({
+          take,
+          rev,
+          question: q,
+          hasVoiceAudio,
+          coachingSong: getActiveCoachingSong(),
+          kidMode: getEffectiveProfileId() === 'kid',
+        });
+
     const fullPrompt = priorTurns
       ? `${basePrompt}\n\nRecent Conversation About This Take:\n${priorTurns}`
       : basePrompt;
+
+    const attachments = [];
+    if (useAcoustic) {
+      attachments.push({ mimeType: acousticTake.mimeType, data: acousticTake.data });
+    }
+    if (hasVoiceAudio) {
+      attachments.push({ mimeType: voiceAttachment.mimeType, data: voiceAttachment.data });
+    }
 
     try {
       const reply = await callOptionalAiTutor({
@@ -8354,11 +8978,11 @@ ${baseChart}`,
         apiKey: state.aiKey,
         thinkingLevel: 'LOW',
         prompt: fullPrompt,
-        attachments: hasAudio ? [{ mimeType: voiceAttachment.mimeType, data: voiceAttachment.data }] : [],
+        attachments,
       });
-      finishReply(reply || 'Gemini returned an empty response — try asking again!');
+      finishReply(reply || 'Gemini Helium returned an empty response — try asking again!');
     } catch (err) {
-      finishReply(`Could not reach Gemini (${err.message || 'network error'}). Check your API key in Tools ▾ → AI Key and try again.`);
+      finishReply(`Could not reach Gemini Helium (${err.message || 'network error'}). Check your API key in Tools ▾ → AI Key and try again.`);
     }
   }
 
@@ -8369,7 +8993,7 @@ ${baseChart}`,
     const cleanQ = typeof customQuestion === 'string' ? customQuestion.trim() : '';
     const hasAudio = !!(voiceAttachment && voiceAttachment.data && voiceAttachment.mimeType);
     if (!state.aiKey) {
-      out.textContent = 'Tip: Local Coach already works 100% offline above! To ask Gemini custom questions or get AI coaching on your takes, add your Gemini 4 Hydrogen (or OpenAI) key in Tools ▾ → AI Key (tap Hide Keys ▾ to clear the piano while pasting!).';
+      out.textContent = 'Tip: Local Coach already works 100% offline above! To ask Gemini custom questions or get AI coaching on your takes, add your Gemini Helium (or OpenAI) key in Tools ▾ → AI Key (tap Hide Keys ▾ to clear the piano while pasting!).';
       out.classList.remove('hidden');
       return;
     }
@@ -8445,6 +9069,8 @@ ${baseChart}`,
       return;
     }
     stopVoiceDictation();
+    stopAskAiAcousticPlayback();
+    if (state.askAiAcousticRecording) stopAskAiAcousticRecording(false);
     stopAiDemoPlayback();
     stopPiecePlayback();
     stopMidiPlayback();
@@ -8453,6 +9079,7 @@ ${baseChart}`,
       clearInterval(state.recTickTimer);
       state.recTickTimer = null;
       const take = recorder.stop();
+      if (take && take.noteCount > 0) state.askAiActiveTakeSource = 'midi';
       updateRecUI();
       if (take && take.noteCount >= 2) {
         const pid = getEffectiveProfileId();
@@ -8486,6 +9113,7 @@ ${baseChart}`,
       if (state.tab === 'ask') renderAskAiTab();
       return;
     }
+    state.askAiActiveTakeSource = 'midi';
     state.coachReview = null;
     state.coachOpen = false;
     state.activeGutFeel = null;
@@ -8828,8 +9456,19 @@ ${baseChart}`,
   $('pianoCollapseBtn').addEventListener('click', togglePianoKeysMinimized);
   $('askAiToggleKeysBtn').addEventListener('click', togglePianoKeysMinimized);
   $('askAiRecBtn').addEventListener('click', toggleMidiRecording);
-  $('askAiPlayBtn').addEventListener('click', toggleMidiPlayback);
-  $('askAiClearTakeBtn').addEventListener('click', clearRecordedMidi);
+  $('askAiAcousticRecBtn').addEventListener('click', toggleAskAiAcousticRecording);
+  $('askAiPlayBtn').addEventListener('click', () => {
+    const hasMidiTake = !!(recorder.lastTake && recorder.lastTake.noteCount > 0);
+    const useAcoustic = !!(state.askAiAcousticTake?.data && (state.askAiActiveTakeSource === 'acoustic' || !hasMidiTake));
+    if (useAcoustic) playAskAiAcousticTake();
+    else toggleMidiPlayback();
+  });
+  $('askAiClearTakeBtn').addEventListener('click', () => {
+    const hasMidiTake = !!(recorder.lastTake && recorder.lastTake.noteCount > 0);
+    const useAcoustic = !!(state.askAiAcousticTake?.data && (state.askAiActiveTakeSource === 'acoustic' || !hasMidiTake));
+    if (useAcoustic) clearAskAiAcousticTake();
+    else clearRecordedMidi();
+  });
   $('askAiClearChatBtn').addEventListener('click', () => {
     stopVoiceDictation();
     state.askAiMessages = [];
@@ -10007,6 +10646,7 @@ ${baseChart}`,
     sound.playChord([60, 64, 67], 0.03, 1.0);
   });
   $('midiBtn').addEventListener('click', () => connectMIDI(false));
+  $('acousticMicBtn').addEventListener('click', toggleAcousticPianoMic);
   $('midiOutBtn').addEventListener('click', () => {
     if (!sound.midiOut) return;
     if (sound.useMidiOut) sound.panicMidiOut();

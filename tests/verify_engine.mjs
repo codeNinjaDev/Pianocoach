@@ -640,10 +640,12 @@ test('Calibrates cleanly on real mid-register ballad playing (Hey Jude F3–C4 R
   assert.ok(rev.secondaryTips.some(t => t.type === 'pedal'), 'Should detect half-step Fmaj7 -> F7 pedal blur while crediting syncopated lifts');
 });
 
-console.log('\n9. Gemini 4 Hydrogen Client & AI ChordPro Sheet Extraction');
-test('Builds valid Gemini 4 Hydrogen payload with thinkingLevel, Google Search grounding, and multimodal inline_data', () => {
-  assert.equal(GEMINI_DEFAULT_MODEL, 'gemini-4-hydrogen');
-  assert.equal(resolveGeminiModel('gemini'), 'gemini-4-hydrogen');
+console.log('\n9. Gemini Helium Client & AI ChordPro Sheet Extraction');
+test('Builds valid Gemini Helium payload with thinkingLevel, Google Search grounding, and multimodal inline_data', () => {
+  assert.equal(GEMINI_DEFAULT_MODEL, 'gemini-helium');
+  assert.equal(resolveGeminiModel('gemini'), 'gemini-helium');
+  assert.equal(resolveGeminiModel('gemini-4-helium'), 'gemini-helium');
+  assert.equal(resolveGeminiModel('gemini-4-hydrogen'), 'gemini-4-hydrogen');
 
   const payload = buildGeminiRequestPayload({
     prompt: 'Transcribe this chord chart',
@@ -652,13 +654,15 @@ test('Builds valid Gemini 4 Hydrogen payload with thinkingLevel, Google Search g
     thinkingLevel: 'MEDIUM',
   });
   assert.equal(payload.generationConfig.thinkingConfig.thinkingLevel, 'MEDIUM');
-  assert.equal(payload.generationConfig.thinkingConfig.thinkingBudget, undefined, 'Must not set deprecated thinkingBudget on Gemini 4');
+  assert.equal(payload.generationConfig.thinkingConfig.thinkingBudget, undefined, 'Must not set deprecated thinkingBudget on Gemini Helium');
   assert.deepEqual(payload.tools, [{ google_search: {} }]);
   assert.equal(payload.contents[0].parts.length, 2);
   assert.deepEqual(payload.contents[0].parts[0].inline_data, { mime_type: 'image/jpeg', data: 'QUJD' });
 
-  // Invalid MINIMAL level should safely clamp to LOW (avoiding HTTP 400 on Hydrogen)
-  const safePayload = buildGeminiRequestPayload({ prompt: 'Hi', thinkingLevel: 'MINIMAL' });
+  // Gemini Helium supports MINIMAL natively, while unrecognized thinkingLevel clamps safely to LOW
+  const minPayload = buildGeminiRequestPayload({ prompt: 'Hi', thinkingLevel: 'MINIMAL' });
+  assert.equal(minPayload.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
+  const safePayload = buildGeminiRequestPayload({ prompt: 'Hi', thinkingLevel: 'TURBO' });
   assert.equal(safePayload.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
 
   // Thought parts must be excluded from final text, and grounding sources extracted cleanly
@@ -1467,7 +1471,7 @@ test('Phase 2 Hardening: rejects hostile uint32/VLQ .mid buffers, fixes Arabesqu
 });
 
 // ============================================================================
-// 13. Phase 3: Gemini 4 Hydrogen JSON Mode, 4-Bar Micro-Etude & Song Simplifier
+// 13. Phase 3: Gemini Helium JSON Mode, 4-Bar Micro-Etude & Song Simplifier
 // ============================================================================
 import {
   parseAndValidateAiEtude,
@@ -1475,14 +1479,15 @@ import {
   matchTargetNotes,
   summarizeTakeForAiPrompt,
   buildTakeAiQuestionPrompt,
+  buildAcousticTakeAiPrompt,
   parseAiPlayableDemos,
 } from '../src/coach.js';
 
-console.log('\n13. Phase 3: Gemini 4 Hydrogen JSON Mode, 4-Bar Micro-Etude & Song Simplifier');
+console.log('\n13. Phase 3: Gemini Helium JSON Mode, 4-Bar Micro-Etude & Song Simplifier');
 
 test('buildGeminiRequestPayload supports responseMimeType JSON mode, blocks google_search+JSON conflict, and enforces valid thinkingLevel', () => {
-  assert.equal(GEMINI_DEFAULT_MODEL, 'gemini-4-hydrogen');
-  assert.equal(resolveGeminiModel('gemini'), 'gemini-4-hydrogen');
+  assert.equal(GEMINI_DEFAULT_MODEL, 'gemini-helium');
+  assert.equal(resolveGeminiModel('gemini'), 'gemini-helium');
 
   // JSON mode with useSearch: true MUST omit tools (Gemini rejects tools + application/json)
   const jsonPayload = buildGeminiRequestPayload({
@@ -1500,7 +1505,7 @@ test('buildGeminiRequestPayload supports responseMimeType JSON mode, blocks goog
   const searchPayload = buildGeminiRequestPayload({
     prompt: 'Look up Hey Jude chords',
     useSearch: true,
-    thinkingLevel: 'MINIMAL', // invalid -> clamped to LOW
+    thinkingLevel: 'INVALID_LEVEL', // invalid -> clamped to LOW
     responseMimeType: null,
   });
   assert.equal(searchPayload.generationConfig.responseMimeType, undefined);
@@ -2112,7 +2117,7 @@ test('extractChordLoopFromMidiTake detects 4-bar chord loop from raw MIDI events
   assert.ok(safeBlues.blueNoteMidis.includes(63), 'Blues mode must include blue note Eb4 (63)');
 });
 
-test('Offline + Gemini 4 Hydrogen AI Melody Partner generate valid, playable melodies and engrave cleanly on Grand Staff', () => {
+test('Offline + Gemini Helium AI Melody Partner generate valid, playable melodies and engrave cleanly on Grand Staff', () => {
   const key = { root: 0, mode: 'maj', label: 'C Major' };
   const bars = applyVoicingFlavor(buildPresetBars('pop_1564', key), 'pop', key);
 
@@ -3849,6 +3854,28 @@ test('18.3 MidiRecorder burst sorting & resolveRecordedTakeNotes preserve exact 
   // Pedal lifted at 2700 - 1498 = 1202ms, so durMs must extend past finger release (402ms) to ~1202ms!
   assert.ok(lhC.durMs >= 1190 && lhC.durMs <= 1215, `Expected sustain-extended LH duration ~1202ms, got ${lhC.durMs}ms`);
   assert.ok(rhC.durMs >= 1190 && rhC.durMs <= 1215, `Expected sustain-extended RH duration ~1200ms, got ${rhC.durMs}ms`);
+});
+
+test('18.4 buildAcousticTakeAiPrompt builds clean single & dual-clip Gemini Helium prompts for real acoustic pianos', () => {
+  const singlePrompt = buildAcousticTakeAiPrompt({
+    durationSec: 6.4,
+    question: 'What song is this and what key am I playing in?',
+    hasVoiceAudio: false,
+  });
+  assert.ok(singlePrompt.includes('real acoustic piano'), 'Should identify input as a real acoustic piano');
+  assert.ok(singlePrompt.includes('6.4s'), 'Should include acoustic clip duration');
+  assert.ok(singlePrompt.includes('User\'s Question: "What song is this and what key am I playing in?"'));
+  assert.ok(singlePrompt.includes('[DEMO:'), 'Acoustic prompt must include inline [DEMO: ...] playable section instructions');
+
+  const dualPrompt = buildAcousticTakeAiPrompt({
+    durationSec: 8.2,
+    question: '',
+    hasVoiceAudio: true,
+    coachingSong: { title: 'Let It Be', keyLabel: 'C Major', bpm: 76, bars: [{ symbol: 'C' }, { symbol: 'G' }] },
+  });
+  assert.ok(dualPrompt.includes('Audio Clip 1 (~8.2s)'), 'Dual-audio prompt must label Audio Clip 1 as the acoustic piano recording');
+  assert.ok(dualPrompt.includes('Audio Clip 2'), 'Dual-audio prompt must label Audio Clip 2 as the spoken voice question');
+  assert.ok(dualPrompt.includes('Let It Be'), 'Should include active song context when provided');
 });
 
 console.log(`\nSummary: ${passed} tests passed.\n`);

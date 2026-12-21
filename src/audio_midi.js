@@ -1245,16 +1245,16 @@ export class SoundEngine {
 }
 
 // ============================================================================
-// Optional BYO AI Key Tutor (Gemini 4 Hydrogen / OpenAI — 100% client-side)
+// Optional BYO AI Key Tutor (Gemini Helium / OpenAI — 100% client-side)
 // ============================================================================
-export const GEMINI_DEFAULT_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_DEFAULT_MODEL = 'gemini-helium';
 
 const DEFAULT_COACH_SYSTEM = 'You are a warm, plain-English piano & music theory coach. Explain chords using musical gravity (Home, Journey, Tension), shared notes, and half-step magnets before naming jargon. Keep answers crisp and actionable.';
 
-const VALID_GEMINI_THINKING_LEVELS = new Set(['LOW', 'MEDIUM', 'HIGH', 'XHIGH']);
+const VALID_GEMINI_THINKING_LEVELS = new Set(['MINIMAL', 'LOW', 'MEDIUM', 'HIGH', 'XHIGH']);
 
 export function resolveGeminiModel(provider) {
-  if (!provider || provider === 'gemini') return GEMINI_DEFAULT_MODEL;
+  if (!provider || provider === 'gemini' || provider === 'gemini-4-helium') return GEMINI_DEFAULT_MODEL;
   if (provider.startsWith('gemini-')) return provider;
   return GEMINI_DEFAULT_MODEL;
 }
@@ -1403,7 +1403,7 @@ export async function callOptionalAiTutor({
   if (provider === 'openai') {
     const hasPdf = Array.isArray(attachments) && attachments.some(a => a?.mimeType === 'application/pdf');
     if (hasPdf) {
-      throw new Error('PDF sheet scanning requires Google Gemini 4 Hydrogen (switch AI provider in Tools → AI Key).');
+      throw new Error('PDF sheet scanning requires Google Gemini Helium (switch AI provider in Tools → AI Key).');
     }
     const userContent = Array.isArray(attachments) && attachments.length
       ? [
@@ -1442,7 +1442,7 @@ export async function callOptionalAiTutor({
     const text = data.choices?.[0]?.message?.content || '';
     return returnMeta ? { text, sources: [], model: 'gpt-4o-mini', grounded: false } : text;
   } else {
-    // Google Gemini 4 Hydrogen API
+    // Google Gemini Helium API (gemini-helium)
     const modelId = resolveGeminiModel(provider);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
 

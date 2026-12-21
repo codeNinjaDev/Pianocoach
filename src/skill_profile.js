@@ -838,7 +838,7 @@ export function sanitizeSavedDrills(rawDrills) {
       ? item.key
       : (typeof item.key?.label === 'string' ? item.key.label : '');
     const key = spSanitizeText(rawKey, 40, 'C Major');
-    const composer = spSanitizeText(item.composer, 60, 'Gemini 4 Hydrogen Coach');
+    const composer = spSanitizeText(item.composer, 60, 'Gemini Helium Coach');
 
     out.push({
       id: cleanId,

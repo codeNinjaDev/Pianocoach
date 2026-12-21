@@ -735,7 +735,7 @@ def run_tests():
 
         page.route("**/generativelanguage.googleapis.com/**", mock_gemini_route)
         page.locator("#settingsBtn").click()
-        assert "gemini-4-hydrogen" in page.locator("#aiProviderSelect").inner_text()
+        assert "gemini-helium" in page.locator("#aiProviderSelect").inner_text()
         page.locator("#aiKeyInput").fill("test-gemini-key")
         page.locator("#saveSettingsBtn").click()
         page.locator('.main-tab-btn[data-tab="audio"]').click()
@@ -743,13 +743,13 @@ def run_tests():
         page.locator("#analyzeLinkBtn").click()
         page.wait_for_selector("#openAiSongBtn", timeout=5000)
         assert "Google Search Grounded" in page.locator("#linkResultBox").inner_text()
-        assert "/models/gemini-4-hydrogen:generateContent" in captured_requests[0]["url"]
+        assert "/models/gemini-helium:generateContent" in captured_requests[0]["url"]
         tiny_png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
         page.locator("#sheetPhotoInput").set_input_files({"name": "chart.png", "mimeType": "image/png", "buffer": tiny_png})
         page.wait_for_function("document.querySelector('#linkResultBox')?.innerText?.includes('Scanned via Vision')", timeout=5000)
         page.locator("#openAiSongBtn").click()
         assert "Scanned Ballad" in page.locator("#songHeaderTitle").inner_text()
-        print("  PASS  Songs, MIDI Recorder, 88-Key Waterfall, Audio DSP, Jam Compass & Gemini 4 Hydrogen Lookup/Vision")
+        print("  PASS  Songs, MIDI Recorder, 88-Key Waterfall, Audio DSP, Jam Compass & Gemini Helium Lookup/Vision")
         page.close()
 
         # 8. Phase 3 E2E (inside revamped Drills tab) + keysense_coach_v1 v1->v2 localStorage migration
@@ -828,7 +828,7 @@ def run_tests():
         p3_page.locator("#aiSessionPlanBtn").click()
         p3_page.wait_for_selector('#aiSessionPlanText button[data-pill-type="chord"]', timeout=5000)
         assert "SECRET_THOUGHT_PLAN" not in p3_page.locator("#aiSessionPlanText").inner_text()
-        assert "/models/gemini-4-hydrogen:generateContent" in p3_requests[0]["url"]
+        assert "/models/gemini-helium:generateContent" in p3_requests[0]["url"]
         assert p3_requests[0]["body"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW"
         assert "tools" not in p3_requests[0]["body"]
 
@@ -1415,8 +1415,13 @@ def run_tests():
             body = json.loads(route.request.post_data or "{}")
             parts = body.get("contents", [{}])[0].get("parts", [])
             prompt_txt = next((p.get("text", "") for p in parts if "text" in p), "")
-            inline_att = next((p.get("inline_data") for p in parts if "inline_data" in p), None)
-            ask_captured.append({"text": prompt_txt, "inline": inline_att})
+            inline_atts = [p.get("inline_data") for p in parts if "inline_data" in p]
+            ask_captured.append({
+                "url": route.request.url,
+                "text": prompt_txt,
+                "inline": inline_atts[0] if inline_atts else None,
+                "inlines": inline_atts,
+            })
             reply = (
                 "That melody is the Jurassic Park main theme in Bb Major! Here is the full opening phrase with warm left-hand chords:\n"
                 "[DEMO: Jurassic Park Opening (Bb Major) | bpm=84 | notes=Bb4:1, A4:0.5, Bb4:1.5, F4:1, Eb4:1 | chords=Bb:2, Eb:2, F7:1]\n"
@@ -1426,16 +1431,23 @@ def run_tests():
             route.fulfill(status=200, content_type="application/json", body=json.dumps(resp))
 
         ask_page.route("**/generativelanguage.googleapis.com/**", mock_ask_gemini)
-        # Simulate iOS MIDI Browser (WKWebView): NO SpeechRecognition, YES getUserMedia + MediaRecorder (audio/mp4)
+        # Simulate iOS Safari/MIDI Browser: NO SpeechRecognition, YES getUserMedia + MediaRecorder (audio/mp4)
         ask_page.add_init_script("""
           delete window.SpeechRecognition;
           delete window.webkitSpeechRecognition;
           if (!navigator.mediaDevices) {
             Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
           }
-          navigator.mediaDevices.getUserMedia = async () => ({
-            getTracks: () => [{ stop: () => {} }],
-          });
+          navigator.mediaDevices.getUserMedia = async () => {
+            try {
+              const AC = window.AudioContext || window.webkitAudioContext;
+              const ctx = new AC();
+              const dest = ctx.createMediaStreamDestination();
+              return dest.stream;
+            } catch (_) {
+              return { getTracks: () => [{ stop: () => {} }] };
+            }
+          };
           window.MediaRecorder = class MockIosMediaRecorder {
             static isTypeSupported(t) { return t === 'audio/mp4'; }
             constructor(stream, opts) {
@@ -1446,7 +1458,7 @@ def run_tests():
             stop() {
               this.state = 'inactive';
               if (this.ondataavailable) {
-                this.ondataavailable({ data: new Blob(['fake-ios-m4a-voice-question'], { type: this.mimeType }) });
+                this.ondataavailable({ data: new Blob(['fake-ios-m4a-audio-clip'], { type: this.mimeType }) });
               }
               if (this.onstop) this.onstop();
             }
@@ -1454,6 +1466,15 @@ def run_tests():
         """)
         ask_page.goto(url, wait_until="domcontentloaded")
         ask_page.wait_for_selector("#pianoKeys button")
+
+        # Verify Global Acoustic Piano Mic toggle in top header (#acousticMicBtn)
+        assert "Mic" in ask_page.locator("#acousticMicBtn").inner_text()
+        ask_page.locator("#acousticMicBtn").click()
+        ask_page.wait_for_function("() => document.getElementById('acousticMicBtn').textContent.includes('Live')", timeout=3000)
+        assert ask_page.locator("#acousticMicBtn").get_attribute("aria-pressed") == "true"
+        ask_page.locator("#acousticMicBtn").click()
+        ask_page.wait_for_function("() => document.getElementById('acousticMicBtn').textContent.includes('Mic')", timeout=3000)
+        assert ask_page.locator("#acousticMicBtn").get_attribute("aria-pressed") == "false"
 
         # Test collapsible piano dock (Hide Keys / Show Keys) before opening Settings!
         dock_expanded_h = ask_page.locator("#pianoDock").bounding_box()["height"]
@@ -1465,7 +1486,7 @@ def run_tests():
         dock_collapsed_h = ask_page.locator("#pianoDock").bounding_box()["height"]
         assert dock_collapsed_h < dock_expanded_h - 80, f"Collapsed dock ({dock_collapsed_h}px) must shrink significantly vs expanded ({dock_expanded_h}px)"
 
-        # Open Settings cleanly while keys are collapsed and save Gemini API key
+        # Open Settings cleanly while keys are collapsed and save Gemini Helium API key
         ask_page.locator("#toggleToolsBarBtn").click()
         ask_page.locator("#settingsBtn").click()
         assert ask_page.locator("#aiKeyInput").is_visible()
@@ -1489,13 +1510,14 @@ def run_tests():
         assert ask_page.locator("#askAiTakeNotesPreview").is_visible()
         assert "-1, +1, -5, -2" in ask_page.locator("#askAiTakeMetaLine").inner_text()
 
-        # Test iOS-compatible Voice Capture via #askAiMicBtn (Tap Speak -> Tap Send -> inline_data audio/mp4 to Gemini!)
+        # Test iOS-compatible Voice Capture via #askAiMicBtn (Tap Speak -> Tap Send -> inline_data audio/mp4 to Gemini Helium!)
         ask_page.locator("#askAiMicBtn").click()
         ask_page.wait_for_function("() => document.getElementById('askAiMicBtn').textContent.includes('Send')", timeout=3000)
         ask_page.locator("#askAiMicBtn").click()
         ask_page.wait_for_selector("#askAiThread .ai-demo-card button[data-ai-demo-play]", timeout=5000)
         assert len(ask_captured) == 1
-        assert ask_captured[0]["inline"] is not None, "iOS MIDI Browser mic must send inline_data audio attachment to Gemini"
+        assert "/models/gemini-helium:generateContent" in ask_captured[0]["url"]
+        assert ask_captured[0]["inline"] is not None, "iOS MIDI Browser mic must send inline_data audio attachment to Gemini Helium"
         assert ask_captured[0]["inline"]["mime_type"] == "audio/mp4"
         assert "-1, +1, -5, -2" in ask_captured[0]["text"]
         assert "Voice question" in ask_page.locator("#askAiThread").inner_text()
@@ -1509,23 +1531,35 @@ def run_tests():
         assert "Play Section" in play_sec_btn.inner_text()
         ask_page.screenshot(path=f"{SCREENSHOT_DIR}/13_ask_ai_tablet.png", full_page=False)
 
-        # Test collapsing piano keys right from Ask AI tab + typing a follow-up question
+        # Test Real Acoustic Piano Recording in Ask AI (#askAiAcousticRecBtn -> Gemini Helium direct audio!)
+        ask_page.locator("#askAiAcousticRecBtn").click()
+        ask_page.wait_for_function("() => document.getElementById('askAiAcousticRecBtn').textContent.includes('Stop Acoustic')", timeout=3000)
+        ask_page.wait_for_timeout(120)
+        ask_page.locator("#askAiAcousticRecBtn").click()
+        ask_page.wait_for_function("() => document.getElementById('askAiTakeBadge').textContent.includes('Acoustic piano')", timeout=3000)
+        assert "Play Acoustic" in ask_page.locator("#askAiPlayBtn").inner_text()
+
+        # Test collapsing piano keys right from Ask AI tab + asking Gemini Helium about the acoustic piano recording
         ask_page.locator("#askAiToggleKeysBtn").click()
         assert ask_page.locator("#pianoStage").is_hidden()
-        ask_page.locator("#askAiInput").fill("What chords go with that?")
+        ask_page.locator("#askAiInput").fill("What song did I play on my acoustic piano and what chords go with it?")
         ask_page.locator("#askAiInput").press("Enter")
         ask_page.wait_for_function("() => document.querySelectorAll('#askAiThread > div').length >= 4", timeout=5000)
         assert len(ask_captured) == 2
-        assert "What chords go with that?" in ask_captured[1]["text"]
+        assert "/models/gemini-helium:generateContent" in ask_captured[1]["url"]
+        assert len(ask_captured[1]["inlines"]) == 1, "Acoustic piano take must attach inline_data audio to Gemini Helium"
+        assert ask_captured[1]["inlines"][0]["mime_type"] == "audio/mp4"
+        assert "real acoustic piano" in ask_captured[1]["text"]
+        assert "What song did I play on my acoustic piano" in ask_captured[1]["text"]
         ask_page.screenshot(path=f"{SCREENSHOT_DIR}/14_ask_ai_collapsed_keys.png", full_page=False)
 
-        # Mobile 390x844 overflow check on Ask AI tab
+        # Mobile 390x844 overflow check on Ask AI tab (including header #acousticMicBtn & #askAiAcousticRecBtn)
         ask_page.set_viewport_size({"width": 390, "height": 844})
         ask_page.wait_for_timeout(100)
         ask_mobile_ov = assert_no_overflow(ask_page, "Mobile Ask AI (390x844)")
         ask_page.screenshot(path=f"{SCREENSHOT_DIR}/15_ask_ai_mobile.png", full_page=False)
         ask_page.close()
-        print(f"  PASS  Section 12: Dedicated Ask AI Tab + iOS Multimodal Voice Mic + Playable Section Cards + Collapsible Piano Keys (mobile={ask_mobile_ov}px)")
+        print(f"  PASS  Section 12: Gemini Helium + Acoustic Piano Mic + Ask AI Acoustic/Voice Multimodal + Playable Sections (mobile={ask_mobile_ov}px)")
 
         browser.close()
 
